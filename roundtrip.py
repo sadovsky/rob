@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
-"""Round-trip check: parse the address+bytes column out of 1942.html and
-verify that reconstructing those 32 KB byte-for-byte reproduces the original
-PRG. This catches line-emission bugs (skipped bytes, double-emit, off-by-one
-addresses) regardless of how the rest of the line is formatted."""
+"""Round-trip check: parse the address+bytes column out of the generated
+listing and verify that reconstructing those 32 KB byte-for-byte reproduces
+the original PRG. This catches line-emission bugs (skipped bytes,
+double-emit, off-by-one addresses) regardless of how the rest of the line
+is formatted.
 
+Usage: python3 roundtrip.py [rom.nes [listing.html]]   (default: 1942)
+"""
+
+import os
 import re
 import sys
 
-PRG = open('1942.nes', 'rb').read()[16:16 + 32768]
+ROM = sys.argv[1] if len(sys.argv) > 1 else '1942.nes'
+LISTING = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(ROM)[0] + '.html'
+PRG = open(ROM, 'rb').read()[16:16 + 32768]
+TAG = re.compile(r'<[^>]*>')
 
 # Each disassembly line begins with: "xxxx: bb bb bb..." (4-hex addr + colon
 # + space, then space-separated 2-hex bytes; possibly trailing " ..").
@@ -17,7 +25,8 @@ reconstructed = bytearray(0x8000)
 seen = bytearray(0x8000)  # 1 if this byte was emitted somewhere
 errors = []
 
-for lineno, line in enumerate(open('1942.html'), 1):
+for lineno, line in enumerate(open(LISTING), 1):
+    line = TAG.sub('', line)       # labels/links/dimming are markup only
     # The "bb .." abbreviation hides bytes for big data rows. To validate
     # round-trip we want every byte present, so look for either the bytes
     # column directly, OR the operand column ".byte $aa, $bb, $cc, ..." for
