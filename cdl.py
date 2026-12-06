@@ -124,6 +124,38 @@ class EmuError(Exception):
     pass
 
 
+MOVIE_RESET = 0x10000      # in a movie step's action: the reset button
+
+
+# Undocumented opcodes that behave the same on every 2A03 and that a few
+# games (and many glitched code paths) execute: opcode -> (name, mode, cycles).
+UNDOC = {}
+for _n, _cy, _tab in (
+        ('nop', {'imp': 2, 'imm': 2, 'zp': 3, 'zpx': 4, 'abs': 4, 'abx': 4},
+         {'imp': (0x1a, 0x3a, 0x5a, 0x7a, 0xda, 0xfa), 'imm': (0x80, 0x82, 0x89, 0xc2, 0xe2),
+          'zp': (0x04, 0x44, 0x64), 'zpx': (0x14, 0x34, 0x54, 0x74, 0xd4, 0xf4),
+          'abs': (0x0c,), 'abx': (0x1c, 0x3c, 0x5c, 0x7c, 0xdc, 0xfc)}),
+        ('lax', {'zp': 3, 'zpy': 4, 'abs': 4, 'aby': 4, 'inx': 6, 'iny': 5},
+         {'zp': (0xa7,), 'zpy': (0xb7,), 'abs': (0xaf,), 'aby': (0xbf,), 'inx': (0xa3,), 'iny': (0xb3,)}),
+        ('sax', {'zp': 3, 'zpy': 4, 'abs': 4, 'inx': 6},
+         {'zp': (0x87,), 'zpy': (0x97,), 'abs': (0x8f,), 'inx': (0x83,)}),
+        ('sbc', {'imm': 2}, {'imm': (0xeb,)}),
+        ('anc', {'imm': 2}, {'imm': (0x0b, 0x2b)}),
+        ('alr', {'imm': 2}, {'imm': (0x4b,)}),
+        ('arr', {'imm': 2}, {'imm': (0x6b,)}),
+        ('sbx', {'imm': 2}, {'imm': (0xcb,)})):
+    for _m, _codes in _tab.items():
+        for _c in _codes:
+            UNDOC[_c] = (_n, _m, _cy[_m])
+_RMW_CY = {'zp': 5, 'zpx': 6, 'abs': 6, 'abx': 7, 'aby': 7, 'inx': 8, 'iny': 8}
+for _n, _base in (('slo', 0x00), ('rla', 0x20), ('sre', 0x40), ('rra', 0x60), ('dcp', 0xc0), ('isb', 0xe0)):
+    for _m, _off in (('zp', 0x07), ('zpx', 0x17), ('abs', 0x0f), ('abx', 0x1f), ('aby', 0x1b),
+                     ('inx', 0x03), ('iny', 0x13)):
+        UNDOC[_base + _off] = (_n, _m, _RMW_CY[_m])
+UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2,
+             'abs': 3, 'abx': 3, 'aby': 3}
+
+
 # Boards whose PRG is bank-switched, as emulated here.
 MMC3_LIKE = (4, 118, 119, 206)
 BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
@@ -133,8 +165,6 @@ BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32
 class Tracer:
     def __init__(self, prg, chr_rom=b'', mapper=None):
         self.mem = bytearray(0x10000)
-        if POWER_ON_RAM == 'fceux':        # 00 00 00 00 ff ff ff ff ...
-            self.mem[:0x800] = bytes([0, 0, 0, 0, 255, 255, 255, 255]) * 0x100
         self.mapper = mapper
         self.banked = mapper in BANKED_MAPPERS
         self.rom = bytes(prg)
@@ -163,12 +193,17 @@ class Tracer:
         self.readers = set()                # (pc << 16) | addr read from PRG
         self.indirect = {}                  # target -> {(kind, src_pc)}
         self.jsr_returns = set()
+        self.undoc = set()                  # (pc, opcode) of undocumented opcodes run
+        self.ram_exec = {}                  # pc below $8000 -> opcode executed there
         self.idle = {}                      # branch pc -> pure-loop cycles (0 = not idle)
         self.reset()
 
     def reset(self):
         m = self.mem
-        m[0:0x800] = bytes(0x800)
+        if POWER_ON_RAM == 'fceux':        # 00 00 00 00 ff ff ff ff ...
+            m[0:0x800] = bytes([0, 0, 0, 0, 255, 255, 255, 255]) * 0x100
+        else:
+            m[0:0x800] = bytes(0x800)
         self.a = self.x = self.y = 0
         self.sp = 0xfd
         self.c = self.v = self.d = 0
@@ -200,6 +235,17 @@ class Tracer:
                 self.mreg[8] = 1
             self._remap()
             self.pc = m[0xfffc] | (m[0xfffd] << 8)
+
+    def soft_reset(self):
+        """The console's reset button: the CPU restarts at the reset vector
+        with RAM, the stack contents and the cartridge's mapper untouched."""
+        self.sp = (self.sp - 3) & 0xff
+        self.i = 1
+        self.pc = self.mem[0xfffc] | (self.mem[0xfffd] << 8)
+        self.ctrl = self.mask = 0
+        self.nmi = False
+        self.irq_line = False
+        self.latch = 0
 
     # ---- bank switching ------------------------------------------------
     def _remap(self):
@@ -397,7 +443,9 @@ class Tracer:
         """Advance one video frame with the given joypad bitmasks
         (scenarios.py layout: A=1 B=2 SELECT=4 START=8 U=16 D=32 L=64 R=128)."""
         self.pad[0] = action & 0xff
-        self.pad[1] = action2 | action >> 8      # movies carry pad 2 in the high byte
+        self.pad[1] = action2 | (action >> 8) & 0xff   # movies carry pad 2 in the high byte
+        if action & MOVIE_RESET:
+            self.soft_reset()
         self.vbl = 1
         if self.ctrl & 0x80:
             self.nmi = True
@@ -550,6 +598,7 @@ class Tracer:
         readers_add = self.readers.add
         indirect = self.indirect
         jsr_returns = self.jsr_returns
+        ram_exec = self.ram_exec
         io_read = self._io_read
         io_write = self._io_write
         ops = OPS
@@ -595,11 +644,120 @@ class Tracer:
             op = mem[pc]
             ent = ops[op]
             if ent is None:
-                self._save(a, x, y, sp, pc, c, v, rz, rn)
-                raise EmuError(f'undocumented opcode ${op:02x} at ${pc:04x} '
-                               f'(frame {self.frames})')
+                und = UNDOC.get(op)
+                if und is None:
+                    self._save(a, x, y, sp, pc, c, v, rz, rn)
+                    raise EmuError(f'undocumented opcode ${op:02x} at ${pc:04x} '
+                                   f'(frame {self.frames})')
+                # Rare, so written for clarity rather than speed.
+                name, um, ucy = und
+                if pc >= 0x8000:
+                    code[pc - 0x8000] = 1
+                self.undoc.add((ipc, op))
+                cyc += ucy
+                b1 = mem[pc + 1]
+                b2 = mem[(pc + 2) & 0xffff]
+                pc += UNDOC_LEN[um]
+                if um == 'imm':
+                    val = b1
+                elif um != 'imp':
+                    if um == 'zp':
+                        ea = b1
+                    elif um == 'zpx':
+                        ea = (b1 + x) & 0xff
+                    elif um == 'zpy':
+                        ea = (b1 + y) & 0xff
+                    elif um == 'abs':
+                        ea = b1 | (b2 << 8)
+                    elif um == 'abx':
+                        ea = ((b1 | (b2 << 8)) + x) & 0xffff
+                    elif um == 'aby':
+                        ea = ((b1 | (b2 << 8)) + y) & 0xffff
+                    elif um == 'inx':
+                        zp = (b1 + x) & 0xff
+                        ea = mem[zp] | (mem[(zp + 1) & 0xff] << 8)
+                    else:
+                        ea = ((mem[b1] | (mem[(b1 + 1) & 0xff] << 8)) + y) & 0xffff
+                    if name != 'sax':
+                        if ea >= 0x8000:
+                            val = mem[ea]
+                            data[ea - 0x8000] = 1
+                            readers_add((ipc << 16) | ea)
+                        elif ea < 0x2000:
+                            ea &= 0x7ff
+                            val = mem[ea]
+                        else:
+                            val = io_read(ea)
+                out = None
+                if name == 'lax':
+                    a = x = rz = rn = val
+                elif name == 'sax':
+                    out = a & x
+                elif name == 'sbc':
+                    t = a - val - (1 - c)
+                    v = 1 if ((a ^ val) & (a ^ t) & 0x80) else 0
+                    c = 1 if t >= 0 else 0
+                    a = rz = rn = t & 0xff
+                elif name == 'anc':
+                    a = rz = rn = a & val
+                    c = a >> 7
+                elif name == 'alr':
+                    t = a & val
+                    c = t & 1
+                    a = rz = rn = t >> 1
+                elif name == 'arr':
+                    t = ((a & val) >> 1) | (c << 7)
+                    a = rz = rn = t
+                    c = (t >> 6) & 1
+                    v = ((t >> 6) ^ (t >> 5)) & 1
+                elif name == 'sbx':
+                    t = (a & x) - val
+                    c = 1 if t >= 0 else 0
+                    x = rz = rn = t & 0xff
+                elif name == 'slo':
+                    c = val >> 7
+                    out = (val << 1) & 0xff
+                    a = rz = rn = a | out
+                elif name == 'rla':
+                    t = (val << 1) | c
+                    c = t >> 8
+                    out = t & 0xff
+                    a = rz = rn = a & out
+                elif name == 'sre':
+                    c = val & 1
+                    out = val >> 1
+                    a = rz = rn = a ^ out
+                elif name == 'rra':
+                    t = val | (c << 8)
+                    c = t & 1
+                    out = t >> 1
+                    t = a + out + c
+                    v = 1 if (~(a ^ out) & (a ^ t) & 0x80) else 0
+                    c = 1 if t > 0xff else 0
+                    a = rz = rn = t & 0xff
+                elif name == 'dcp':
+                    out = (val - 1) & 0xff
+                    t = a - out
+                    c = 1 if t >= 0 else 0
+                    rz = rn = t & 0xff
+                elif name == 'isb':
+                    out = (val + 1) & 0xff
+                    t = a - out - (1 - c)
+                    v = 1 if ((a ^ out) & (a ^ t) & 0x80) else 0
+                    c = 1 if t >= 0 else 0
+                    a = rz = rn = t & 0xff
+                if out is not None:
+                    if ea < 0x2000:
+                        mem[ea & 0x7ff] = out
+                    else:
+                        io_write(ea, out)
+                        if self.switched:
+                            self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                continue
             if pc >= 0x8000:
                 code[pc - 0x8000] = 1
+            else:
+                ram_exec[pc] = op            # code the game copied into RAM
             kind, mode, cy, need, pen = ent
             cyc += cy
 
@@ -950,8 +1108,8 @@ POWER_ON_RAM = None
 
 def movie_steps(path):
     """Read an FCEUX .fm2 movie (the format TASVideos publishes) as
-    [(action, 1), ...]; controller 2 rides in bits 8-15 of action. Reset/power commands inside the
-    movie are ignored. Our timing is approximate, so a tool-assisted run
+    [(action, 1), ...]; controller 2 rides in bits 8-15 of action and a
+    press of the reset button is the MOVIE_RESET bit (power cycles are ignored). Our timing is approximate, so a tool-assisted run
     will drift out of sync sooner or later; it still takes the tracer far
     deeper into a game than random play does while it holds."""
     order = (0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01)   # R L D U T S B A
@@ -964,6 +1122,8 @@ def movie_steps(path):
                 continue
             cols = line.rstrip('\n').split('|')
             mask = 0
+            if cols[1].strip().isdigit() and int(cols[1]) & 1:
+                mask = MOVIE_RESET               # the reset button was pressed
             for shift, pad in ((0, cols[2:3]), (8, cols[3:4])):
                 for bit, ch in zip(order, pad[0] if pad else ''):
                     if ch not in '. ':
@@ -1224,6 +1384,15 @@ def _ranges(flags, base=0x8000):
     return out
 
 
+def _op_len(op):
+    """Length of the instruction that starts with byte `op`: 1 for a byte
+    that is no opcode (a Game Genie run can execute one)."""
+    ent = disasm.OPCODES.get(op)
+    if ent:
+        return disasm.MODE_LEN[ent[1]]
+    return UNDOC_LEN[UNDOC[op][1]] if op in UNDOC else 1
+
+
 class CDL:
     """In-memory view of a <rom>.cdl.json file.
 
@@ -1245,6 +1414,39 @@ class CDL:
         self.runs = []
         self.rom_md5 = ''
         self.ram = {}                     # 'addr' -> fact dict (RamObserver)
+        self.ram_code = {}                # PRG offset/addr -> (RAM address, length)
+
+    def _absorb_ram(self, t):
+        """Code the game copied into RAM and ran there (The Legend of
+        Zelda keeps its common routines at $6c90 on) never shows up as
+        executed ROM. Find each executed stretch of RAM in the PRG image
+        and, when it occurs exactly once, log those ROM bytes as executed
+        and remember where the copy lives."""
+        if not t.ram_exec:
+            return
+        pcs = sorted(t.ram_exec)
+        runs, lo, end = [], pcs[0], pcs[0]
+        for pc in pcs:
+            if pc - end > 32:
+                runs.append((lo, end))
+                lo = pc
+            ent = disasm.OPCODES.get(t.ram_exec[pc])
+            ln = disasm.MODE_LEN[ent[1]] if ent else UNDOC_LEN[UNDOC[t.ram_exec[pc]][1]]
+            end = max(end, pc + ln)
+        runs.append((lo, end))
+        prg = bytes(self.prg)
+        for lo, end in runs:
+            blob = bytes(t.mem[lo:end])
+            at = prg.find(blob) if len(blob) >= 6 else -1
+            if at < 0 or prg.find(blob, at + 1) >= 0:
+                continue                      # not in ROM as is, or ambiguous
+            for pc in pcs:
+                if lo <= pc < end and prg[at + pc - lo] == t.ram_exec[pc]:
+                    self.code[at + pc - lo] = 1
+            key = at + self.base
+            old = self.ram_code.get(key)
+            if old is None or old[1] < end - lo:
+                self.ram_code[key] = (lo, end - lo)
 
     def _absorb_banked(self, t):
         t.flush()
@@ -1310,6 +1512,7 @@ class CDL:
         return v
 
     def absorb(self, tracer):
+        self._absorb_ram(tracer)
         if self.banked:
             return self._absorb_banked(tracer)
         if tracer.banked:
@@ -1381,8 +1584,7 @@ class CDL:
             if self.code[off]:
                 # A Game Genie run can execute a byte that is no opcode
                 # in the unpatched ROM: log it as one byte.
-                ent = disasm.OPCODES.get(self.prg[off])
-                ln = disasm.MODE_LEN[ent[1]] if ent else 1
+                ln = _op_len(self.prg[off])
                 ln = min(ln, 0x2000 - (off & 0x1fff)) if self.banked else ln
                 covered[off:off + ln] = b'\x01' * ln
 
@@ -1407,6 +1609,8 @@ class CDL:
                 for t, srcs in sorted(self.indirect.items())},
             'readers': readers,
         }
+        if self.ram_code:
+            doc['ram_code'] = [[hx(k), hx(a), n] for k, (a, n) in sorted(self.ram_code.items())]
         if self.banked:
             doc['maps'] = [list(k) + v for k, v in sorted(self.maps.items())]
         with open(path, 'w') as f:
@@ -1448,6 +1652,7 @@ class CDL:
         self.rom_md5 = doc.get('rom_md5', '')
         self.runs = doc.get('runs', [])
         self.ram = doc.get('ram', {})
+        self.ram_code = {int(k, 16): (int(a, 16), n) for k, a, n in doc.get('ram_code', [])}
 
         def span(s):
             lo, _, hi = s.partition('-')
@@ -1457,7 +1662,7 @@ class CDL:
             a = lo
             while a <= hi:
                 self.code[a - base] = 1
-                a += disasm.MODE_LEN[disasm.OPCODES[prg[a - base]][1]]
+                a += _op_len(prg[a - base])
         for s in doc.get('data', []):
             lo, hi = span(s)
             for a in range(lo, hi + 1):

@@ -46,9 +46,12 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   it automatically): some games read RAM they never initialised.
   An .fm2's second controller is replayed too; scripted button steps drive
   controller 1 only. `--genie` takes one code per flag (repeat the flag).
-  Code a game copies into RAM and runs below $8000 (Zelda does) is not
-  logged, and who/calls name such addresses wrongly: map them back to the
-  ROM image by hand.
+  Code a game copies into RAM and runs below $8000 (Zelda does) is logged
+  against the ROM bytes it was copied from, and the listing header says
+  where each copy runs. who/calls still report the RAM addresses.
+  The reset button in an .fm2 is replayed. The stable undocumented opcodes
+  (NOP variants, LAX, SAX, DCP, ISB, SLO, RLA, SRE, RRA...) run; the
+  listing shows them as bytes.
   Options go after the script in lab.py commands (`view out.png SCRIPT --from s`).
 - `lab.py game.nes cover SCRIPT --from x.state --cdl game.cdl.json` adds a
   scripted run to the execution log. In menu-driven games (RPGs, strategy)

@@ -1726,9 +1726,15 @@ class Listing:
 
     def preamble(self):
         dis = self.dis
+        extra = []
+        if dis.cdl is not None and getattr(dis.cdl, 'ram_code', None):
+            rows = ', '.join(f'<code>${a:04x}</code> runs at <code>${ram:04x}-${ram + n - 1:04x}</code>'
+                             for a, (ram, n) in sorted(dis.cdl.ram_code.items()))
+            extra.append('Some code is copied into RAM and runs there, so its jumps and calls '
+                         f'name RAM addresses and not the ROM addresses shown: {rows}.')
         return preamble_html(self.title, dis.stats(), dis.size,
                              dis.cdl.runs if dis.cdl is not None else None,
-                             meta_notes(self.meta))
+                             meta_notes(self.meta), extra)
 
     # -- driver --------------------------------------------------------
     def build(self):

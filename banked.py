@@ -535,6 +535,15 @@ class Book:
             'switchable bank carry its number (<code>L03_8123</code>); a '
             'jump into an address range that several banks share is only '
             'resolved when the execution log shows which bank was there.']
+        if an.log is not None and getattr(an.log, 'ram_code', None):
+            rows = ', '.join(
+                f'ROM ${off:05x} (bank {off // (an.native * 0x2000):02x}) runs at '
+                f'<code>${ram:04x}-${ram + n - 1:04x}</code>'
+                for off, (ram, n) in sorted(an.log.ram_code.items()))
+            extra.append(
+                'Some code is copied into RAM and runs there, so its jumps and '
+                'calls name RAM addresses and not the ROM addresses shown in '
+                f'the listing: {rows}.')
         return disasm.preamble_html(
             self.title, an.stats(), len(an.prg),
             an.log.runs if an.log is not None else None,
