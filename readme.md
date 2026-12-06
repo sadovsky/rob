@@ -160,6 +160,30 @@ python3 propagate.py ../dissassembly/NES --sources SLUG [SLUG ...] --verbose
 python3 propagate.py ../dissassembly/NES --sources ... --write
 ```
 
+## Tested on
+
+The pipeline has produced a listing for 755 commercial NES titles (the
+USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
+AxROM and others), with no failures on that set. None of that output is
+distributed here; the list is only to say what the tools have been run on.
+
+Thirty-two of those were then annotated in depth by experiment with
+`lab.py` (save states, RAM pokes, patches, input movies), and each of
+their listings was checked with `roundtrip.py` to reconstruct the ROM
+exactly:
+
+1942, 1943, Battletoads, Bionic Commando, Blaster Master, Bubble Bobble,
+Castlevania, Castlevania II: Simon's Quest, Contra, Crystalis, Double
+Dragon, Dragon Warrior, DuckTales, Faxanadu, Final Fantasy, Kirby's
+Adventure, The Legend of Zelda, Little Samson, Mega Man, Mega Man 2, Mega
+Man 3, Metroid, Ninja Gaiden, Ninja Gaiden II, River City Ransom,
+StarTropics, Super C, Super Mario Bros., Super Mario Bros. 2, Super Mario
+Bros. 3, Tetris, Zelda II: The Adventure of Link.
+
+Reaching a listing does not mean the tracer played the whole game: on most
+titles random and coverage-guided play gets through the menus and the
+first stages, and the rest of the code is found statically.
+
 ## Scope and limits
 
 - **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
