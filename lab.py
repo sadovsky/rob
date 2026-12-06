@@ -640,7 +640,7 @@ def cmd_calls(args, ix):
         if op == 0x20:
             tgt = mem[(pc + 1) & 0xffff] | (mem[(pc + 2) & 0xffff] << 8)
             depth[0] += 1
-            events.append((depth[0], tgt))
+            events.append((depth[0], tgt, b.key(tgt)))   # bank as mapped now
         elif op in (0x60, 0x40):
             depth[0] = max(0, depth[0] - 1)
     b.stepping(hook)
@@ -650,15 +650,17 @@ def cmd_calls(args, ix):
 
     def name_now():
         while len(named) < len(events):
-            d, tgt = events[len(named)]
-            named.append((d, ix.routine(b.key(tgt), exact=False) if ix
-                          else f'${tgt:04x}'))
+            d, tgt, key = events[len(named)]
+            nm_ = ix.routine(key, exact=False) if ix else f'${tgt:04x}'
+            if nm_.startswith('+$'):          # no label near: bank:address
+                nm_ = f'{key >> 13:02x}:{tgt:04x}'
+            named.append((d, nm_))
     b.play([last], each=lambda n, tok: name_now())
     name_now()
-    # NB: names are resolved at the end of the frame, so a call made while
-    # another bank was mapped can be shown under the wrong bank's name.
-    print(f'calls in the last frame ({len(named)} jsr; names resolved with '
-          f'the banks mapped at the end of the frame):')
+    # A call through a RAM or fixed-bank trampoline that switches banks
+    # after the jsr is still named by the bank mapped at the jsr.
+    print(f'calls in the last frame ({len(named)} jsr; each named by the '
+          f'bank mapped when it was made):')
     out = []
     for d, name in named:
         line = '  ' * min(d, 12) + name
