@@ -219,6 +219,7 @@ class Tracer:
         self.vaddr = 0
         self.vbuf = 0
         self.oamaddr = 0
+        self.scx = self.scy = self.sc_nt = 0    # last scroll written (for lab.py view)
         self.pad = [0, 0]
         self.pad_shift = [0, 0]
         self.strobe = 0
@@ -416,7 +417,7 @@ class Tracer:
     _STATE = ('a', 'x', 'y', 'sp', 'pc', 'c', 'v', 'd', 'i', 'rz', 'rn',
               'ctrl', 'mask', 'vbl', 's0', 'nmi', 'latch', 'vaddr', 'vbuf',
               'oamaddr', 'strobe', 'frames', 'poll', 'irq_line', 'irq_latch',
-              'irq_cnt', 'irq_reload', 'irq_en')
+              'irq_cnt', 'irq_reload', 'irq_en', 'scx', 'scy', 'sc_nt')
 
     def snapshot(self):
         """Machine state (not the trace logs) as an opaque value."""
@@ -541,6 +542,7 @@ class Tracer:
                 # NMI before its handler's state is ready (Metroid) breaks
                 # if the write happens to land inside our vblank window.
                 self.ctrl = val
+                self.sc_nt = val & 3
             elif r == 1:
                 self.mask = val
             elif r == 3:
@@ -549,6 +551,11 @@ class Tracer:
                 self.oam[self.oamaddr] = val
                 self.oamaddr = (self.oamaddr + 1) & 0xff
             elif r == 5:
+                if self.latch == 0:
+                    self.scx = val
+                    self.sc_nt = self.ctrl & 3
+                else:
+                    self.scy = val
                 self.latch ^= 1
             elif r == 6:
                 if self.latch == 0:

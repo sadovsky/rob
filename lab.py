@@ -121,6 +121,7 @@ class Bench:
             f'({hits} ROM byte{"s" if hits != 1 else ""} patched)'))
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'])
+        self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
         # A banked board with a single fixed 32 KB PRG (Tetris on MMC1) is
         # listed by CPU address like any unbanked game.
@@ -362,9 +363,12 @@ def _chr_reader(t):
     return lambda a: t.vram[a]                  # CNROM: tracer swaps vram
 
 
-def render(t):
-    """The current frame as a PIL image: the nametable PPUCTRL selects
-    (scroll position is not tracked) with sprites on top."""
+def render(t, scroll=True):
+    """The current frame as a PIL image, sprites on top. With `scroll`
+    the background is drawn at the last scroll position the game wrote
+    this frame; that is right for a full-screen playfield, and shows
+    whichever part was set last when the game splits the screen (status
+    bars). Without it the nametable PPUCTRL selects is drawn unscrolled."""
     from PIL import Image
     rd = _chr_reader(t)
     v = t.vram
@@ -382,22 +386,45 @@ def render(t):
         return cache[k]
     img = Image.new('RGB', (256, 240))
     p = img.load()
-    nt = 0x2000 + 0x400 * (t.ctrl & 3)
-    if not any(v[nt:nt + 0x3c0]):
-        nt = 0x2000
     bg = 0x1000 if t.ctrl & 0x10 else 0
-    for ty in range(30):
-        for tx in range(32):
+    vert = getattr(t, 'mirror_v', None)      # header: vertical mirroring?
+
+    def table(k):
+        """Where logical nametable k lives: itself if the game wrote it,
+        else its mirror (the tracer keeps the four tables unfolded)."""
+        order = [k, k ^ 2, k ^ 1] if vert else [k, k ^ 1, k ^ 2]
+        for j in order + [0]:
+            base = 0x2000 + 0x400 * j
+            if any(v[base:base + 0x3c0]):
+                return base
+        return 0x2000
+    if scroll:
+        ox, oy, k0 = t.scx, t.scy if t.scy < 240 else 0, t.sc_nt
+    else:
+        ox = oy = 0
+        k0 = t.ctrl & 3
+    bases = {k: table(k) for k in range(4)}
+    for sy in range(-(oy & 7), 240, 8):
+        wy = oy + sy
+        ky = (wy // 240) & 1
+        ty = (wy % 240) // 8
+        for sx in range(-(ox & 7), 256, 8):
+            wx = ox + sx
+            tx = (wx % 256) // 8
+            nt = bases[k0 ^ ((wx // 256) & 1) ^ (ky << 1)]
             n = v[nt + ty * 32 + tx]
             at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
             pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
             px = tile(bg, n)
             for y in range(8):
+                if not 0 <= sy + y < 240:
+                    continue
                 row = px[y]
                 for x in range(8):
-                    c = row[x]
-                    p[tx * 8 + x, ty * 8 + y] = NES_PALETTE[
-                        v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
+                    if 0 <= sx + x < 256:
+                        c = row[x]
+                        p[sx + x, sy + y] = NES_PALETTE[
+                            v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
     tall = bool(t.ctrl & 0x20)
     sp = 0x1000 if t.ctrl & 8 else 0
     for s in range(63, -1, -1):
@@ -425,12 +452,12 @@ def cmd_view(args, ix):
     shots = []
     if args.every:
         b.play(parse_script(args.script or ''),
-               each=lambda n, tok: shots.append((n, render(b.t)))
+               each=lambda n, tok: shots.append((n, render(b.t, not args.no_scroll)))
                if n % args.every == 0 else None)
     else:
         b.play(parse_script(args.script or ''))
     if not shots:
-        shots = [(b.t.frames, render(b.t))]
+        shots = [(b.t.frames, render(b.t, not args.no_scroll))]
     shots = shots[:48]
     cols = min(len(shots), 6)
     rows = (len(shots) + cols - 1) // cols
@@ -443,7 +470,8 @@ def cmd_view(args, ix):
     sheet.save(args.out)
     print(f'wrote {args.out}: {len(shots)} frame(s)'
           + (f' at script frames {[n for n, _ in shots]}' if len(shots) > 1 else '')
-          + f'; ppuctrl=${b.t.ctrl:02x} ppumask=${b.t.mask:02x}')
+          + f'; ppuctrl=${b.t.ctrl:02x} ppumask=${b.t.mask:02x}'
+          + ('' if args.no_scroll else f' scroll={b.t.scx},{b.t.scy} table {b.t.sc_nt}'))
 
 
 # ---------------------------------------------------------------------
@@ -936,6 +964,8 @@ def main():
     add('run', cmd_run).add_argument('--save')
     p = add('view', cmd_view, 'out', script='opt')
     p.add_argument('--every', type=int, default=0)
+    p.add_argument('--no-scroll', action='store_true',
+                   help='draw the nametable PPUCTRL selects, ignoring scroll')
     p = add('changes', cmd_changes)
     p.add_argument('--noise', help='script whose changing bytes are left out')
     p.add_argument('--ignore', help='file of hex addresses to leave out')
