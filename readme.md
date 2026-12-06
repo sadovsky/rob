@@ -6,9 +6,14 @@ An annotated 6502 disassembler for NES games. Point it at an iNES ROM and it
 produces a single self-contained HTML page with hyperlinked cross-references,
 auto-generated labels, and named NES hardware registers.
 
+**This is a research project about annotated assembly**: how to recover and
+explain the structure of old software. No ROM images are distributed, and no
+graphics, audio or other game assets are extracted or reconstructed by it.
+
 ## What it does
 
-- Parses iNES headers and extracts the 32 KB PRG ROM.
+- Parses iNES headers and reads the PRG ROM: fixed 16/32 KB carts directly,
+  bank-switched carts (MMC1, MMC3, UxROM and others) through `banked.py`.
 - Finds code in three tiers, strongest evidence first:
   1. **proven** — recursive descent from the NMI / RESET / IRQ vectors,
      plus (when an execution log exists, see below) every opcode the CPU
@@ -24,6 +29,11 @@ auto-generated labels, and named NES hardware registers.
      PRG, or collision with decoded code or known data discards the lot.
 - Detects calls that never return (code followed by garbage after a
   `JSR`), so a coroutine "kill self" does not drag data into the listing.
+- Understands the idioms that defeat plain recursive descent:
+  jump engines (`jsr JumpEngine` followed by an inline pointer table),
+  the BIT-skip trick (a `$2c` byte hiding an instruction that other code
+  jumps into), and always-taken branches (`lda #1 / bne`) followed by
+  data.
 - Renders pointer tables as `.word Label` rows, with their kind and size.
 - Auto-labels jump/branch targets (`L_xxxx`) and referenced data
   (`D_xxxx`); every name is a link to its definition.
@@ -45,9 +55,15 @@ where every indirect jump or RTS dispatch landed. `disasm.py` picks up
 
 ```
 python3 cdl.py 1942.nes                 # default 1942 run set (~8 min)
+python3 cdl.py game.nes --explore 24000 # coverage-guided play, any game
 python3 cdl.py 1942.nes --merge --random 20000 --seed 7 --genie SZXLKEVK
 python3 cdl.py 1942.nes --score         # grade static-only analysis
 ```
+
+`--explore` needs no per-game script: it keeps a pool of save states and
+rewinds to them to chase code it has not run yet. While it plays it also
+watches RAM and reports bytes it can identify by behaviour (the
+controller mirror, per-frame counters).
 
 `--score` is the regression test for the static tiers: it disassembles
 without the log and checks the result against it. On 1942, static
@@ -55,10 +71,102 @@ analysis alone finds 5277/5277 executed opcodes with 0 misaligned
 instructions (the previous single-pass heuristics: 87.5%, 15 misaligned,
 157 data bytes decoded as code).
 
+## Golden set (`golden.py`)
+
+doppelganger's hand-made Super Mario Bros. disassembly is the answer key.
+`golden.py` parses it and grades rob's output for the same ROM: which
+instructions were found, whether anything the human called data was
+decoded as code, and how many pointer words and named routines were
+located.
+
+```
+python3 golden.py smb1.nes SuperMarioBros.html
+```
+
+Static analysis alone currently scores 10690/10701 instructions (99.9%),
+0 bytes of false code, 0 misaligned instructions, 247/250 pointer words.
+Run it (and `cdl.py 1942.nes --score`) after any change to code discovery.
+
+## Batch (`batch.py`)
+
+Builds a listing for every supported ROM in a directory, one dump per
+title (`[a1]` alternates, bad dumps and hacks are skipped):
+
+```
+python3 batch.py /path/to/roms --cheats /path/to/libretro-database --out ../dissassembly
+```
+
+Per game it records an execution log with `--explore`, then seeds labels:
+`GG_*` names on the bytes each Game Genie code patches, RAM names from raw
+cheats, RAM names inferred by following an "infinite X" patch to the
+variable it protects, and RAM identified by observation. Output goes to
+`<out>/NES/{html,json,labels,traces}/` with an index. Label files are
+only ever added to, so hand edits survive re-runs. The results are
+published at [sadovsky/dissassembly](https://github.com/sadovsky/dissassembly).
+
+## Bank-switched cartridges (`banked.py`)
+
+Most NES games have more PRG than fits in the CPU's 32 KB window and swap
+banks in and out. `banked.py` handles those:
+
+```
+python3 cdl.py game.nes --explore 24000      # log is kept per ROM offset
+python3 banked.py game.nes --json game.json  # one page, a section per bank
+python3 banked.py game.nes --score           # grade static-only analysis
+```
+
+- The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ, UxROM,
+  AxROM, Color Dreams, GxROM, BNROM, NINA-03/06, Camerica) and records every
+  arrangement of banks the game used, and which slots ran code under each.
+- From that, each 8 KB unit of PRG gets a home address and the set of
+  units that are always mapped beside it. One disassembly pass runs per
+  distinct arrangement, with every other slot treated as absent.
+- A jump from the fixed bank into switchable address space could be meant
+  for any bank, so it is only trusted where the log saw it happen;
+  otherwise the target has to pass the same all-or-nothing test as any
+  other guess. Entry points one pass finds in a bank it merely borrows
+  are handed to the pass that owns that bank.
+- Names in a switchable bank carry its number (`L03_8123`); the fixed bank
+  keeps plain names. Writes to mapper registers are named
+  (`sta MMC3_BankSelect`). Label files use `bb:aaaa` keys for ROM.
+
+On the titles checked so far (Little Samson, Mega Man 2, Contra, Metroid,
+Battletoads, Super Mario Bros. 3) static analysis alone finds 23-98% of
+the code the tracer executed, with 0-1 misaligned instructions and almost
+nothing decoded as code that the CPU read as data. With the log, executed
+code is proven and the rest is layered on top.
+
+## Annotating by experiment (`lab.py`)
+
+Names and comments beyond the automatic ones are worked out by running
+experiments on the tracer, usually by an LLM following
+[ANNOTATING.md](ANNOTATING.md). `lab.py` is the bench:
+
+```
+python3 lab.py game.nes --listing game.json run "idle*300 start*6 idle*120" --save title.state
+python3 lab.py game.nes --listing game.json changes "right*60" --from play.state
+python3 lab.py game.nes --listing game.json who 0597 "right*45" --from play.state
+python3 lab.py game.nes --listing game.json view shot.png "idle*10" --from play.state
+```
+
+- Scripts mix button steps (`right+a*24`), `poke:ADDR=VAL`,
+  `hold:ADDR=VAL ... release` and `movie:run.fm2:LO-HI`.
+- Commands cover RAM changes and diffs, freezing a byte, Game Genie
+  patches, who reads or writes an address, calls made in a frame, sprite
+  and screen rendering, and merging a scripted run into the execution log
+  (`cover`).
+- Published tool-assisted runs (FCEUX `.fm2`, BizHawk `.bk2`) can be
+  replayed with `cdl.py --movie` or the `movie:` step to reach deep into a
+  game. Timing is approximate, so a run holds sync for a while and then
+  drifts; it must have been recorded on the same ROM revision.
+- Every name records its evidence in its comment; the notes an annotator
+  leaves in `_meta.annotation` are printed at the top of the listing.
+
 ## Scope and limits
 
-- **Mapper 0 (NROM-256) only.** 32 KB PRG mapped at `$8000-$ffff`, no
-  bank switching.
+- **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
+  bank-switched boards listed above. Not supported: MMC5, MMC2, RAMBO-1,
+  Sunsoft FME-7 and a few one-off boards.
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate
@@ -78,6 +186,7 @@ RAM-diffing probe (`scenarios.py`, `drift.py`) additionally needs
 python3 disasm.py 1942.nes              # writes 1942.html
 python3 disasm.py 1942.nes --no-cdl     # static analysis only
 python3 disasm.py 1942.nes --no-heuristics   # proven + table tiers only
+python3 disasm.py 1942.nes --json 1942.json  # also write the listing as JSON
 ```
 
 Open the resulting HTML file in any browser. Click any name to jump to
@@ -133,6 +242,12 @@ Re-run `python3 disasm.py 1942.nes` after any `labels.json` edit.
 
 - `disasm.py` — the disassembler and HTML renderer.
 - `cdl.py` — tracing 6502 + execution log.
+- `banked.py` — bank-switched ROMs: planning, analysis, listing.
+- `batch.py` — whole-collection pipeline.
+- `lab.py` — experiment bench for annotation; `ANNOTATING.md` — the guide.
+- `games/*.py` — helpers to fetch an input movie and set up or install
+  one game's annotation pass.
+- `golden.py` — grader against the human SMB1 disassembly.
 - `1942.cdl.json` — the recorded log for 1942 (addresses only, no ROM data).
 - `scenarios.py`, `drift.py` — scripted RAM-diff harness (nes-py).
 - `fiber_trace.py`, `genie.py`, `genie_candidates.py` — 1942 analysis helpers.

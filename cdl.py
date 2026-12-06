@@ -121,12 +121,38 @@ class EmuError(Exception):
     pass
 
 
+# Boards whose PRG is bank-switched, as emulated here.
+MMC3_LIKE = (4, 118, 119, 206)
+BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
+BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32
+
+
 class Tracer:
-    def __init__(self, prg, chr_rom=b''):
+    def __init__(self, prg, chr_rom=b'', mapper=None):
         self.mem = bytearray(0x10000)
-        self.mem[0x8000:] = prg
+        if POWER_ON_RAM == 'fceux':        # 00 00 00 00 ff ff ff ff ...
+            self.mem[:0x800] = bytes([0, 0, 0, 0, 255, 255, 255, 255]) * 0x100
+        self.mapper = mapper
+        self.banked = mapper in BANKED_MAPPERS
+        self.rom = bytes(prg)
+        if self.banked:
+            # Trace logs are kept per ROM offset. `code`/`data` below are
+            # 32 KB windows onto them that are swapped along with the PRG
+            # banks, so the CPU loop indexes them by address as usual.
+            self.nunits = len(prg) // 0x2000
+            self.rom_code = bytearray(len(prg))
+            self.rom_data = bytearray(len(prg))
+            self.slots = [-1, -1, -1, -1]   # ROM offset mapped at each 8 KB slot
+            self.ctxs = {}                  # slots -> [readers, indirect, idle, exec mask]
+            self.fold = 0
+        else:
+            self.mem[0x8000:] = bytes(prg) * (0x8000 // len(prg))
+            self.fold = 0x8000 - len(prg)   # 16 KB PRG: low mirror -> high
+        self.switched = False
         self.vram = bytearray(0x4000)
-        self.vram[:len(chr_rom)] = chr_rom[:0x2000]
+        self.chr = bytes(chr_rom)
+        n = min(len(chr_rom), 0x2000)       # CNROM powers up on bank 0
+        self.vram[:n] = chr_rom[:n]
         self.oam = bytearray(256)
         # Trace logs (indexed by PRG offset, i.e. addr - $8000).
         self.code = bytearray(0x8000)       # 1 = opcode byte executed here
@@ -149,6 +175,7 @@ class Tracer:
         self.pc = m[0xfffc] | (m[0xfffd] << 8)
         self.ctrl = self.mask = 0
         self.vbl = self.s0 = 0
+        self.poll = 0
         self.nmi = False
         self.latch = 0
         self.vaddr = 0
@@ -158,13 +185,216 @@ class Tracer:
         self.pad_shift = [0, 0]
         self.strobe = 0
         self.frames = 0
+        self.irq_line = False
+        self.irq_latch = self.irq_cnt = 0
+        self.irq_reload = self.irq_en = False
+        self.oam_page = 2
+        self.mreg = [0] * 10
+        if self.banked:
+            if self.mapper == 1:
+                self.mreg[2] = 0x0c         # MMC1 powers up with the last bank fixed
+            elif self.mapper in MMC3_LIKE:
+                self.mreg[8] = 1
+            self._remap()
+            self.pc = m[0xfffc] | (m[0xfffd] << 8)
+
+    # ---- bank switching ------------------------------------------------
+    def _remap(self):
+        """Recompute which ROM offset sits in each 8 KB slot from the
+        mapper registers and apply any change."""
+        r = self.mreg
+        m = self.mapper
+        n8 = self.nunits
+        if m in (2, 71):
+            b = r[0] * 2
+            want = (b, b + 1, n8 - 2, n8 - 1)
+        elif m in BANK32:
+            b = r[0] * 4
+            want = (b, b + 1, b + 2, b + 3)
+        elif m == 232:
+            blk = r[1] * 4
+            b = (blk + r[0]) * 2
+            last = (blk + 3) * 2
+            want = (b, b + 1, last, last + 1)
+        elif m == 1:
+            mode = (r[2] >> 2) & 3
+            p = r[5] & 0x0f
+            big = len(self.rom) > 0x40000   # 512 KB boards: CHR bit 4 picks the half
+            outer = (r[3] & 0x10) if big else 0
+            last = (outer | 0x0f) if big else n8 // 2 - 1
+            if mode < 2:
+                lo = outer | (p & 0x0e)
+                hi = lo + 1
+            elif mode == 2:
+                lo, hi = outer, outer | p
+            else:
+                lo, hi = outer | p, last
+            want = (lo * 2, lo * 2 + 1, hi * 2, hi * 2 + 1)
+        else:                               # MMC3 family
+            if r[0] & 0x40:
+                want = (n8 - 2, r[8], r[7], n8 - 1)
+            else:
+                want = (r[7], r[8], n8 - 2, n8 - 1)
+        want = [(w % n8) * 0x2000 for w in want]
+        if want == self.slots:
+            return
+        self._close_ctx()
+        mem, rom = self.mem, self.rom
+        for slot in range(4):
+            off = want[slot]
+            old = self.slots[slot]
+            if old == off:
+                continue
+            w = slot << 13
+            if old >= 0:
+                self._store(slot)
+            mem[0x8000 + w:0xa000 + w] = rom[off:off + 0x2000]
+            self.code[w:w + 0x2000] = self.rom_code[off:off + 0x2000]
+            self.data[w:w + 0x2000] = self.rom_data[off:off + 0x2000]
+            self.slots[slot] = off
+        self._open_ctx()
+        self.switched = True
+
+    def _store(self, slot):
+        """Copy one slot's log window back to the per-ROM-offset logs."""
+        off = self.slots[slot]
+        w = slot << 13
+        for win, store in ((self.code, self.rom_code), (self.data, self.rom_data)):
+            if self.slots.count(off) > 1:   # same bank visible twice: merge
+                store[off:off + 0x2000] = bytes(
+                    p | q for p, q in zip(store[off:off + 0x2000],
+                                          win[w:w + 0x2000]))
+            else:
+                store[off:off + 0x2000] = win[w:w + 0x2000]
+
+    def _close_ctx(self):
+        """Note which slots ran code under the mapping that is ending."""
+        if self.slots[0] < 0:
+            return
+        code = self.code
+        mask = 0
+        for slot in range(4):
+            w = slot << 13
+            if code.count(1, w, w + 0x2000) > self._cnt[slot]:
+                mask |= 1 << slot
+        self._ctx[3] |= mask
+
+    def _open_ctx(self):
+        ctx = self.ctxs.get(tuple(self.slots))
+        if ctx is None:
+            ctx = self.ctxs[tuple(self.slots)] = [set(), {}, {}, 0]
+        self._ctx = ctx
+        self.readers, self.indirect, self.idle = ctx[0], ctx[1], ctx[2]
+        code = self.code
+        self._cnt = [code.count(1, s << 13, (s << 13) + 0x2000) for s in range(4)]
+
+    def flush(self):
+        """Bring the per-ROM-offset logs up to date (banked boards)."""
+        if self.banked:
+            self._close_ctx()
+            for slot in range(4):
+                self._store(slot)
+            self._open_ctx()
+
+    def coverage(self):
+        """A number that grows whenever something new is executed or read."""
+        if self.banked:
+            self.flush()
+            return self.rom_code.count(1) * 4 + self.rom_data.count(1)
+        return self.code.count(1) * 4 + self.data.count(1)
+
+    def _mapper_write(self, addr, val):
+        r = self.mreg
+        m = self.mapper
+        if m == 1:
+            if val & 0x80:
+                r[0] = r[1] = 0
+                r[2] |= 0x0c
+            else:
+                r[0] |= (val & 1) << r[1]
+                r[1] += 1
+                if r[1] == 5:
+                    r[2 + ((addr >> 13) & 3)] = r[0]
+                    r[0] = r[1] = 0
+        elif m in MMC3_LIKE:
+            if addr < 0xa000:
+                if addr & 1:
+                    r[1 + (r[0] & 7)] = val
+                else:
+                    r[0] = val
+            elif addr < 0xc000:
+                return
+            elif addr < 0xe000:
+                if addr & 1:
+                    self.irq_cnt = 0
+                    self.irq_reload = True
+                else:
+                    self.irq_latch = val
+                return
+            else:
+                if addr & 1:
+                    self.irq_en = True
+                else:
+                    self.irq_en = False
+                    self.irq_line = False
+                return
+        elif m == 2:
+            r[0] = val
+        elif m == 71:
+            if addr < 0xc000:
+                return
+            r[0] = val
+        elif m == 232:
+            if addr < 0xc000:
+                r[1] = (val >> 3) & 3
+            else:
+                r[0] = val & 3
+        elif m == 7:
+            r[0] = val & 0x0f
+        elif m == 11:
+            r[0] = val & 3
+            r[9] = val >> 4                 # CHR bank, for lab.py's renderer
+        elif m == 66:
+            r[0] = (val >> 4) & 3
+            r[9] = val & 3
+        elif m == 34:
+            r[0] = val
+        else:
+            return
+        self._remap()
+
+    # ---- save states --------------------------------------------------
+    _STATE = ('a', 'x', 'y', 'sp', 'pc', 'c', 'v', 'd', 'i', 'rz', 'rn',
+              'ctrl', 'mask', 'vbl', 's0', 'nmi', 'latch', 'vaddr', 'vbuf',
+              'oamaddr', 'strobe', 'frames', 'poll', 'irq_line', 'irq_latch',
+              'irq_cnt', 'irq_reload', 'irq_en')
+
+    def snapshot(self):
+        """Machine state (not the trace logs) as an opaque value."""
+        return (tuple(getattr(self, k) for k in self._STATE),
+                bytes(self.mem[:0x800]), bytes(self.mem[0x6000:0x8000]),
+                bytes(self.vram), bytes(self.oam), tuple(self.pad_shift),
+                tuple(self.mreg))
+
+    def restore(self, snap):
+        regs, ram, wram, vram, oam, shift, mreg = snap
+        self.mreg = list(mreg)
+        if self.banked:
+            self._remap()
+        for k, val in zip(self._STATE, regs):
+            setattr(self, k, val)
+        self.mem[:0x800] = ram
+        self.mem[0x6000:0x8000] = wram
+        self.vram[:] = vram
+        self.oam[:] = oam
+        self.pad_shift = list(shift)
 
     # ---- one frame --------------------------------------------------
     def frame(self, action=0, action2=0):
         """Advance one video frame with the given joypad bitmasks
         (scenarios.py layout: A=1 B=2 SELECT=4 START=8 U=16 D=32 L=64 R=128)."""
-        self.pad[0] = action
-        self.pad[1] = action2
+        self.pad[0] = action & 0xff
+        self.pad[1] = action2 | action >> 8      # movies carry pad 2 in the high byte
         self.vbl = 1
         if self.ctrl & 0x80:
             self.nmi = True
@@ -172,10 +402,36 @@ class Tracer:
         self.vbl = 0
         self.s0 = 0
         y0 = self.oam[0]
-        if (self.mask & 0x18) and y0 < 239:
+        if self.mapper in MMC3_LIKE:
+            # Scanline by scanline, so the MMC3 counter can raise its IRQ
+            # at the right point in the frame.
+            hit = y0 + 2 if y0 < 239 else -1
+            acc = 0.0
+            for line in range(241):
+                acc += SCANLINE
+                n = int(acc)
+                acc -= n
+                over = self._exec(n + over)
+                if line == hit and self.mask & 0x18:
+                    self.s0 = 1
+                if self.mask & 0x18:
+                    if self.irq_cnt == 0 or self.irq_reload:
+                        self.irq_cnt = self.irq_latch
+                        self.irq_reload = False
+                    else:
+                        self.irq_cnt -= 1
+                    if self.irq_cnt == 0 and self.irq_en:
+                        self.irq_line = True
+            self._exec(int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE) + over)
+            self.frames += 1
+            return
+        if y0 < 239:
+            # Rendering is tested when the beam gets there, not at the top
+            # of the frame: some games switch it on after their NMI work.
             hit = int(VBLANK_END + SCANLINE * (y0 + 3))
             over = self._exec(hit - VBLANK_END + over)
-            self.s0 = 1
+            if self.mask & 0x18:
+                self.s0 = 1
             over = self._exec(FRAME_CYCLES - hit + over)
         else:
             over = self._exec(FRAME_CYCLES - VBLANK_END + over)
@@ -187,6 +443,17 @@ class Tracer:
             r = addr & 7
             if r == 2:
                 val = (self.vbl << 7) | (self.s0 << 6)
+                # Some games poll for vblank with NMI enabled although
+                # their NMI handler reads (and clears) the flag first. On
+                # hardware the poll wins the race every few frames; here
+                # it never would, so let a long losing streak win once.
+                if self.vbl:
+                    self.poll = 0
+                else:
+                    self.poll += 1
+                    if self.poll > 3000:
+                        self.poll = 0
+                        val |= 0x80
                 self.vbl = 0
                 self.latch = 0
                 return val
@@ -217,8 +484,11 @@ class Tracer:
         if addr < 0x4000:
             r = addr & 7
             if r == 0:
-                if (val & 0x80) and not (self.ctrl & 0x80) and self.vbl:
-                    self.nmi = True
+                # Hardware raises an NMI at once if this enables it while
+                # the vblank flag is still set. We do not: our timing is
+                # only approximate, and a startup sequence that enables
+                # NMI before its handler's state is ready (Metroid) breaks
+                # if the write happens to land inside our vblank window.
                 self.ctrl = val
             elif r == 1:
                 self.mask = val
@@ -239,6 +509,7 @@ class Tracer:
                 self.vram[self.vaddr & 0x3fff] = val
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
         elif addr == 0x4014:
+            self.oam_page = val
             base = (val << 8) & 0x7ff if val < 0x20 else None
             if base is not None:
                 page = self.mem[base:base + 256]
@@ -250,6 +521,21 @@ class Tracer:
             self.strobe = val & 1
         elif 0x6000 <= addr < 0x8000:
             self.mem[addr] = val
+            if addr == 0x7ffd and self.mapper == 34 and self.chr:
+                self.mreg[0] = val & 1      # NINA-001
+                self._remap()
+        elif addr >= 0x8000 and self.banked:
+            self._mapper_write(addr, val)
+        elif 0x4100 <= addr < 0x6000 and self.mapper in (79, 113):
+            if addr & 0x100:
+                self.mreg[0] = (val >> 3) & (1 if self.mapper == 79 else 7)
+                self.mreg[9] = val & 7
+                self._remap()
+        elif addr >= 0x8000 and len(self.chr) > 0x2000:
+            # CNROM: any write to ROM selects the 8 KB CHR bank.
+            bank = (val % (len(self.chr) // 0x2000)) * 0x2000
+            self.vram[:0x2000] = self.chr[bank:bank + 0x2000]
+            self.mreg[9] = 0
 
     # ---- CPU ---------------------------------------------------------
     def _exec(self, budget):
@@ -272,8 +558,23 @@ class Tracer:
         val = 0
         last_back = -1
         last_cyc = 0
+        burned = False
+        irq_now = self.irq_line
 
         while cyc < budget:
+            if irq_now:
+                irq_now = False
+                if self.irq_line and not self.i:
+                    last_back = -1
+                    mem[0x100 + sp] = pc >> 8
+                    mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
+                    mem[0x100 + ((sp - 2) & 0xff)] = (
+                        0x20 | c | (0 if rz else 2) | (self.d << 3)
+                        | (v << 6) | (rn & 0x80))
+                    sp = (sp - 3) & 0xff
+                    self.i = 1
+                    pc = mem[0xfffe] | (mem[0xffff] << 8)
+                    cyc += 7
             if self.nmi:
                 self.nmi = False
                 last_back = -1
@@ -340,9 +641,16 @@ class Tracer:
                         body = idle.get(ipc)
                         if body is None:
                             body = idle[ipc] = _pure_loop_cycles(mem, pc, ipc)
-                        if body and ipc == last_back and cyc - last_cyc == body:
-                            if cyc < budget:
-                                cyc = budget
+                        if body and ipc == last_back and cyc - last_cyc == body \
+                                and not burned:
+                            # Stop a varying few cycles short, so the next
+                            # interrupt does not always land on the same
+                            # instruction of the loop (some loops wait for
+                            # a value to change *between* two of them).
+                            burned = True
+                            rest = budget - (self.frames * 5) % (body + 4)
+                            if cyc < rest:
+                                cyc = rest
                         last_back = ipc
                         last_cyc = cyc
                     else:
@@ -392,8 +700,10 @@ class Tracer:
             elif kind == K_STA:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = a
-                elif ea < 0x8000:
+                else:
                     io_write(ea, a)
+                    if self.switched:
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
             elif kind == K_JSR:
                 ret = pc - 1
                 mem[0x100 + sp] = ret >> 8
@@ -445,13 +755,17 @@ class Tracer:
             elif kind == K_STX:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = x
-                elif ea < 0x8000:
+                else:
                     io_write(ea, x)
+                    if self.switched:
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
             elif kind == K_STY:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = y
-                elif ea < 0x8000:
+                else:
                     io_write(ea, y)
+                    if self.switched:
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
             elif kind == K_TAX:
                 x = rz = rn = a
             elif kind == K_TAY:
@@ -502,8 +816,12 @@ class Tracer:
                     a = t
                 elif ea < 0x2000:
                     mem[ea & 0x7ff] = t
-                elif ea < 0x8000:
-                    io_write(ea, t)
+                else:
+                    # A read-modify-write on ROM puts the old value on the
+                    # bus first; that is the write mappers react to.
+                    io_write(ea, t if ea < 0x8000 else val)
+                    if self.switched:
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
             elif kind == K_CPX:
                 t = x - val
                 c = 1 if t >= 0 else 0
@@ -526,6 +844,7 @@ class Tracer:
                 c = p & 1; rz = 0 if p & 2 else 1
                 self.i = (p >> 2) & 1; self.d = (p >> 3) & 1
                 v = (p >> 6) & 1; rn = p & 0x80
+                irq_now = self.irq_line
             elif kind == K_RTI:
                 p = mem[0x100 + ((sp + 1) & 0xff)]
                 lo = mem[0x100 + ((sp + 2) & 0xff)]
@@ -535,6 +854,7 @@ class Tracer:
                 self.i = (p >> 2) & 1; self.d = (p >> 3) & 1
                 v = (p >> 6) & 1; rn = p & 0x80
                 pc = lo | (hi << 8)
+                irq_now = self.irq_line
             elif kind == K_TXS:
                 sp = x
             elif kind == K_TSX:
@@ -543,6 +863,7 @@ class Tracer:
                 self.i = 1
             elif kind == K_CLI:
                 self.i = 0
+                irq_now = self.irq_line
             elif kind == K_CLD:
                 self.d = 0
             elif kind == K_SED:
@@ -606,6 +927,237 @@ def random_steps(frames, seed, start_every=600):
     return steps
 
 
+# What RAM holds at power-on. Real hardware is unpredictable and most games
+# clear it, but some read it before writing (Final Fantasy's encounter
+# counters), so replaying a movie needs the recording emulator's pattern.
+POWER_ON_RAM = None
+
+
+def movie_steps(path):
+    """Read an FCEUX .fm2 movie (the format TASVideos publishes) as
+    [(action, 1), ...]; controller 2 rides in bits 8-15 of action. Reset/power commands inside the
+    movie are ignored. Our timing is approximate, so a tool-assisted run
+    will drift out of sync sooner or later; it still takes the tracer far
+    deeper into a game than random play does while it holds."""
+    order = (0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01)   # R L D U T S B A
+    steps = []
+    if path.lower().endswith('.bk2'):
+        return _bk2_steps(path)
+    with open(path, errors='replace') as f:
+        for line in f:
+            if not line.startswith('|'):
+                continue
+            cols = line.rstrip('\n').split('|')
+            mask = 0
+            for shift, pad in ((0, cols[2:3]), (8, cols[3:4])):
+                for bit, ch in zip(order, pad[0] if pad else ''):
+                    if ch not in '. ':
+                        mask |= bit << shift     # controller 2 in bits 8-15
+            steps.append((mask, 1))
+    return steps
+
+
+def align_movie(rom, steps, probe=4000, progress=None):
+    """Our power-on timing is not the recording emulator's, so a movie can
+    be a frame or two early. Try dropping 0-4 leading frames and keep the
+    alignment that reaches the most code (a run in sync gets furthest)."""
+    best = (-1, 0)
+    for skip in range(5):
+        t = Tracer(rom['prg'], rom['chr'], rom['mapper'])
+        try:
+            for action, _n in steps[skip:skip + probe]:
+                t.frame(action)
+        except (EmuError, IndexError):
+            pass
+        best = max(best, (t.coverage(), -skip))
+        if progress:
+            progress(skip, t.coverage())
+    return steps[-best[1]:]
+
+
+def _bk2_steps(path):
+    """BizHawk .bk2: a zip whose "Input Log.txt" names its columns in a
+    LogKey line, e.g. #Reset|Power|#P1 Up|P1 Down|...|P1 A|"""
+    import zipfile
+    bits = {'Up': 0x10, 'Down': 0x20, 'Left': 0x40, 'Right': 0x80,
+            'Start': 0x08, 'Select': 0x04, 'B': 0x02, 'A': 0x01}
+    with zipfile.ZipFile(path) as z:
+        text = z.read('Input Log.txt').decode('utf-8', 'replace')
+    col, keys, steps = None, [], []
+    for line in text.splitlines():
+        if line.startswith('LogKey:'):
+            groups = [g for g in line[7:].split('#') if g]
+            for i, g in enumerate(groups):
+                names = [n for n in g.split('|') if n]
+                if names and names[0].startswith('P1 '):
+                    col, keys = i, [bits.get(n[3:], 0) for n in names]
+        elif line.startswith('|') and col is not None:
+            cols = line.split('|')[1:-1]
+            pad = cols[col] if col < len(cols) else ''
+            steps.append((sum(b for b, ch in zip(keys, pad) if ch != '.'), 1))
+    return steps
+
+
+# ---------------------------------------------------------------------
+# Coverage-guided play
+# ---------------------------------------------------------------------
+_BITREV = bytes(int(f'{i:08b}'[::-1], 2) for i in range(256))
+
+
+class RamObserver:
+    """Watches RAM while the game runs and picks out variables whose
+    behaviour identifies them: bytes that mirror the controller, and bytes
+    that tick once per frame."""
+
+    def __init__(self):
+        self.pad = {}          # (addr, order) -> [hits, misses]
+        self.tick = {}         # addr -> [hits, misses]
+        self.prev = None
+        self.samples = 0
+        self.held = (0, 0)     # (action, frames held)
+
+    def cut(self):
+        """Call when the machine state jumps (a save state was loaded)."""
+        self.prev = None
+        self.held = (0, 0)
+
+    def frame(self, ram, action):
+        act, n = self.held
+        self.held = (action, n + 1 if action == act else 1)
+        # Controller mirrors: sample once an input has been held long
+        # enough for even a 20 Hz game loop to have polled it.
+        if action and self.held[1] == 6:
+            self.samples += 1
+            for order, want in (('lsb', action), ('msb', _BITREV[action])):
+                if self.samples <= 24:                 # still seeding
+                    start = 0
+                    while True:
+                        a = ram.find(want, start, 0x800)
+                        if a < 0:
+                            break
+                        self.pad.setdefault((a, order), [0, self.samples - 1])
+                        start = a + 1
+                for key, score in self.pad.items():
+                    if key[1] == order:
+                        score[0 if ram[key[0]] == want else 1] += 1
+        # Per-frame counters.
+        prev = self.prev
+        if prev is not None:
+            if len(self.tick) == 0 and self.samples >= 0 and not self._seeded:
+                for a in range(0x800):
+                    if ram[a] == (prev[a] + 1) & 0xff:
+                        self.tick[a] = [0, 0]
+                self._seeded = True
+            for a, score in self.tick.items():
+                score[0 if ram[a] == (prev[a] + 1) & 0xff else 1] += 1
+        self.prev = bytes(ram[:0x800])
+
+    _seeded = False
+
+    def facts(self):
+        out = {}
+        pads = [(hits, a, order) for (a, order), (hits, miss) in self.pad.items()
+                if hits >= 20 and miss * 8 <= hits]
+        for hits, a, order in sorted(pads, reverse=True)[:4]:
+            out[f'{a:04x}'] = {'kind': 'joypad', 'order': order, 'hits': hits}
+        ticks = [(hits, a) for a, (hits, miss) in self.tick.items()
+                 if hits >= 500 and miss * 20 <= hits]
+        for hits, a in sorted(ticks, reverse=True)[:2]:
+            out.setdefault(f'{a:04x}', {'kind': 'frame_counter', 'hits': hits})
+        return out
+
+
+def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
+            movie=None):
+    """Play the ROM looking for code it has not run yet. Keeps a pool of
+    save states; each step either carries on from where it is or rewinds
+    to a pooled state, plays a short burst of random input, and pools the
+    result if it executed or read anything new. Returns (Tracer, RamObserver)."""
+    rng = random.Random(seed)
+    prg = bytearray(rom['prg'])
+    for code in genie_codes:
+        addr, value, compare = genie_mod.decode(code)
+        off = (addr - 0x8000) % len(prg)
+        if compare is None or prg[off] == compare:
+            prg[off] = value
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
+    t.error = None
+    obs = RamObserver()
+    A, B, SELECT, START = 0x01, 0x02, 0x04, 0x08
+    dirs = [0, 0, 0x10, 0x20, 0x40, 0x80, 0x50, 0x90, 0x60, 0xa0]
+    done = 0
+
+    def play(action, n):
+        nonlocal done
+        for _ in range(n):
+            t.frame(action)
+            obs.frame(t.mem, action)
+        done += n
+
+    seen = t.coverage
+
+    try:
+        if movie:
+            # Replay an input movie first and keep a save state from every
+            # ten seconds of it, so play branches out from all along the run.
+            pool = []
+            for i, (action, _n) in enumerate(movie):
+                t.frame(action)
+                if i % 600 == 599:
+                    pool.append(t.snapshot())
+            pool = pool[-64:] or [t.snapshot()]
+            t.restore(pool[rng.randrange(len(pool))])
+        elif start is not None:
+            t.restore(start)                   # e.g. a state saved by lab.py
+            pool = [t.snapshot()]
+        else:
+            play(0, 300)                       # boot + first look at attract
+            pool = [t.snapshot()]
+        score = seen()
+        dry = 0
+        while done < frames:
+            if dry >= 3 and rng.random() < 0.6:
+                # Stuck here: rewind, favouring states found recently.
+                pick = pool[-1 - min(int(rng.expovariate(0.25)), len(pool) - 1)]
+                t.restore(pick)
+                obs.cut()
+                dry = 0
+            # One burst: a few held inputs, with the occasional menu button.
+            r = rng.random()
+            if r < 0.12:
+                play(START, 4)
+                play(0, rng.randint(10, 90))
+            elif r < 0.16:
+                play(SELECT, 4)
+                play(0, 12)
+            elif r < 0.22:
+                play(0, rng.randint(60, 400))  # let demos / cutscenes run
+            for _ in range(rng.randint(2, 8)):
+                action = rng.choice(dirs)
+                b = rng.random()
+                if b < 0.35:
+                    action |= A
+                elif b < 0.70:
+                    action |= B
+                elif b < 0.78:
+                    action |= A | B
+                play(action, rng.randint(3, 45))
+            now = seen()
+            if now > score:
+                score = now
+                pool.append(t.snapshot())
+                del pool[:-64]
+                dry = 0
+            else:
+                dry += 1
+            if progress:
+                progress(done, frames)
+    except (EmuError, IndexError) as e:
+        t.error = str(e) or type(e).__name__
+    t.frames = done
+    return t, obs
+
+
 def default_runs():
     """(name, steps, genie_codes) for the standard 1942 trace set."""
     import scenarios
@@ -644,27 +1196,125 @@ def _ranges(flags, base=0x8000):
 
 
 class CDL:
-    """In-memory view of a <rom>.cdl.json file."""
+    """In-memory view of a <rom>.cdl.json file.
 
-    def __init__(self, prg):
+    For a fixed-PRG board everything is keyed by CPU address (`base` is
+    $8000 and `prg` the 32 KB image). For a bank-switched board
+    (`banked=True`) everything is keyed by PRG ROM offset instead, `prg`
+    is the whole PRG, and `maps` records every bank arrangement the game
+    used; `view()` projects that onto one arrangement as a fixed-style log."""
+
+    def __init__(self, prg, banked=False):
         self.prg = prg
-        self.code = bytearray(0x8000)     # executed opcode starts
-        self.data = bytearray(0x8000)     # bytes read as data
+        self.banked = banked
+        self.base = 0 if banked else 0x8000
+        self.maps = {}                    # (unit, unit, unit, unit) -> [exec mask, read mask]
+        self.code = bytearray(len(prg))   # executed opcode starts
+        self.data = bytearray(len(prg))   # bytes read as data
         self.indirect = {}                # target -> {(kind, src)}
         self.readers = {}                 # reader pc -> set of PRG addrs
         self.runs = []
         self.rom_md5 = ''
+        self.ram = {}                     # 'addr' -> fact dict (RamObserver)
+
+    def _absorb_banked(self, t):
+        t.flush()
+        n = len(self.prg)
+        for i in range(0, n, 0x2000):
+            for dst, src in ((self.code, t.rom_code), (self.data, t.rom_data)):
+                if src.count(1, i, i + 0x2000):
+                    dst[i:i + 0x2000] = bytes(
+                        p | q for p, q in zip(dst[i:i + 0x2000], src[i:i + 0x2000]))
+        for slots, (readers, indirect, _idle, mask) in t.ctxs.items():
+            def off(addr):
+                return slots[(addr >> 13) & 3] + (addr & 0x1fff)
+            rmask = 0
+            for key in readers:
+                pc, ea = key >> 16, key & 0xffff
+                rmask |= 1 << ((ea >> 13) & 3)
+                if pc >= 0x8000:
+                    self.readers.setdefault(off(pc), set()).add(off(ea))
+            for tgt, srcs in indirect.items():
+                if tgt >= 0x8000:
+                    self.indirect.setdefault(off(tgt), set()).update(
+                        (k, off(s) if s >= 0x8000 else -1) for k, s in srcs)
+            if mask or rmask:
+                m = self.maps.setdefault(tuple(o >> 13 for o in slots), [0, 0])
+                m[0] |= mask
+                m[1] |= rmask
+
+    def view(self, units, image):
+        """Project a banked log onto one bank arrangement. `units` gives
+        the 8 KB ROM unit in each of the four slots (None = nothing we
+        know of), `image` the matching 32 KB PRG image. Returns a
+        fixed-style CDL keyed by CPU address."""
+        v = CDL(image)
+        v.runs, v.ram, v.rom_md5 = self.runs, self.ram, self.rom_md5
+        where = {}                        # unit -> slot (highest wins)
+        for slot, u in enumerate(units):
+            if u is None:
+                continue
+            where[u] = slot
+            o, w = u << 13, slot << 13
+            v.code[w:w + 0x2000] = self.code[o:o + 0x2000]
+            v.data[w:w + 0x2000] = self.data[o:o + 0x2000]
+
+        def addr(off):
+            slot = where.get(off >> 13)
+            return None if slot is None else 0x8000 + (slot << 13) + (off & 0x1fff)
+        for tgt, srcs in self.indirect.items():
+            a = addr(tgt)
+            if a is None:
+                continue
+            dst = v.indirect.setdefault(a, set())
+            for k, s in srcs:
+                sa = addr(s) if s >= 0 else None
+                if sa is not None:
+                    dst.add((k, sa))
+        for pc, offs in self.readers.items():
+            a = addr(pc)
+            if a is None:
+                continue
+            hits = {x for x in map(addr, offs) if x is not None}
+            if hits:
+                v.readers[a] = hits
+        return v
 
     def absorb(self, tracer):
+        if self.banked:
+            return self._absorb_banked(tracer)
+        if tracer.banked:
+            # A bank-switching board with at most 32 KB of PRG: collect
+            # by ROM offset, then lay it out at its only possible address.
+            tmp = CDL(tracer.rom, banked=True)
+            tmp._absorb_banked(tracer)
+            n8 = len(tracer.rom) >> 13
+            flat = tmp.view([(s - (4 - n8)) % n8 for s in range(4)], self.prg)
+            for i in range(0x8000 - len(tracer.rom), 0x8000):
+                self.code[i] |= flat.code[i]
+                self.data[i] |= flat.data[i]
+            for tgt, srcs in flat.indirect.items():
+                self.indirect.setdefault(tgt, set()).update(srcs)
+            for pc, addrs in flat.readers.items():
+                self.readers.setdefault(pc, set()).update(addrs)
+            return
+        fold = tracer.fold
+
+        def up(addr):                  # canonical copy of a mirrored address
+            return addr + fold if 0x8000 <= addr < 0x8000 + fold else addr
         for i in range(0x8000):
+            j = i + fold if i < fold else i
             if tracer.code[i]:
-                self.code[i] = 1
+                self.code[j] = 1
             if tracer.data[i]:
-                self.data[i] = 1
+                self.data[j] = 1
         for tgt, srcs in tracer.indirect.items():
-            self.indirect.setdefault(tgt, set()).update(srcs)
+            if tgt >= 0x8000:
+                self.indirect.setdefault(up(tgt), set()).update(
+                    (k, up(s)) for k, s in srcs if s >= 0x8000)
         for key in tracer.readers:
-            self.readers.setdefault(key >> 16, set()).add(key & 0xffff)
+            if key >> 16 >= 0x8000:
+                self.readers.setdefault(up(key >> 16), set()).add(up(key & 0xffff))
 
     def table_owners(self):
         """data addr -> sorted reader PCs."""
@@ -675,34 +1325,58 @@ class CDL:
         return {a: sorted(v) for a, v in owners.items()}
 
     def save(self, path):
-        def hx(n):
-            return f'{n:04x}'
+        base, n = self.base, len(self.prg)
+
+        def hx(v):
+            return f'{v:04x}'
         readers = {}
         for pc in sorted(self.readers):
-            flags = bytearray(0x8000)
-            for a in self.readers[pc]:
-                flags[a - 0x8000] = 1
-            readers[hx(pc)] = [f'{hx(lo)}-{hx(hi)}' if lo != hi else hx(lo)
-                               for lo, hi in _ranges(flags)]
+            run = sorted(self.readers[pc])
+            spans = []
+            lo = prev = run[0]
+            for a in run[1:] + [None]:
+                if a is not None and a == prev + 1:
+                    prev = a
+                    continue
+                spans.append(f'{hx(lo)}-{hx(prev)}' if lo != prev else hx(lo))
+                if a is not None:
+                    lo = prev = a
+            readers[hx(pc)] = spans
         # `code` ranges cover whole executed instructions (opcode +
         # operand bytes); load() re-derives the opcode starts by decoding
         # each range linearly from its first byte.
-        covered = bytearray(0x8000)
-        for off in range(0x8000):
+        # A range never runs across an 8 KB boundary, so that load() can
+        # decode it without knowing what was mapped next door.
+        covered = bytearray(n)
+        for off in range(n):
             if self.code[off]:
-                n = disasm.MODE_LEN[disasm.OPCODES[self.prg[off]][1]]
-                covered[off:off + n] = b'\x01' * n
+                ln = disasm.MODE_LEN[disasm.OPCODES[self.prg[off]][1]]
+                ln = min(ln, 0x2000 - (off & 0x1fff)) if self.banked else ln
+                covered[off:off + ln] = b'\x01' * ln
+
+        def spans(flags):
+            out = []
+            for lo, hi in _ranges(flags, base):
+                while self.banked and (lo >> 13) != (hi >> 13):
+                    cut = (lo | 0x1fff)
+                    out.append(f'{hx(lo)}-{hx(cut)}')
+                    lo = cut + 1
+                out.append(f'{hx(lo)}-{hx(hi)}')
+            return out
         doc = {
-            'format': 'rob-cdl-1',
+            'format': 'rob-cdl-2' if self.banked else 'rob-cdl-1',
             'rom_md5': self.rom_md5,
             'runs': self.runs,
-            'code': [f'{hx(lo)}-{hx(hi)}' for lo, hi in _ranges(covered)],
-            'data': [f'{hx(lo)}-{hx(hi)}' for lo, hi in _ranges(self.data)],
+            'ram': self.ram,
+            'code': spans(covered),
+            'data': spans(self.data),
             'indirect': {
-                hx(t): sorted(f'{k}:{hx(s)}' for k, s in srcs)
+                hx(t): sorted(f'{k}:{hx(s) if s >= 0 else "ram"}' for k, s in srcs)
                 for t, srcs in sorted(self.indirect.items())},
             'readers': readers,
         }
+        if self.banked:
+            doc['maps'] = [list(k) + v for k, v in sorted(self.maps.items())]
         with open(path, 'w') as f:
             f.write('{\n')
             wrap = lambda items: ',\n  '.join(
@@ -735,9 +1409,13 @@ class CDL:
     def load(cls, path, prg):
         with open(path) as f:
             doc = json.load(f)
-        self = cls(prg)
+        self = cls(prg, banked=doc.get('format') == 'rob-cdl-2')
+        base, n = self.base, len(prg)
+        for row in doc.get('maps', []):
+            self.maps[tuple(row[:4])] = row[4:6]
         self.rom_md5 = doc.get('rom_md5', '')
         self.runs = doc.get('runs', [])
+        self.ram = doc.get('ram', {})
 
         def span(s):
             lo, _, hi = s.partition('-')
@@ -746,17 +1424,17 @@ class CDL:
             lo, hi = span(s)
             a = lo
             while a <= hi:
-                self.code[a - 0x8000] = 1
-                a += disasm.MODE_LEN[disasm.OPCODES[prg[a - 0x8000]][1]]
+                self.code[a - base] = 1
+                a += disasm.MODE_LEN[disasm.OPCODES[prg[a - base]][1]]
         for s in doc.get('data', []):
             lo, hi = span(s)
             for a in range(lo, hi + 1):
-                self.data[a - 0x8000] = 1
+                self.data[a - base] = 1
         for t, srcs in doc.get('indirect', {}).items():
             for s in srcs:
                 kind, _, src = s.partition(':')
                 self.indirect.setdefault(int(t, 16), set()).add(
-                    (kind, int(src, 16)))
+                    (kind, -1 if src == 'ram' else int(src, 16)))
         for pc, spans in doc.get('readers', {}).items():
             dst = self.readers.setdefault(int(pc, 16), set())
             for s in spans:
@@ -775,20 +1453,24 @@ def trace_run(rom, steps, genie_codes=(), progress=None):
         addr, value, compare = genie_mod.decode(code)
         if compare is None or prg[addr - 0x8000] == compare:
             prg[addr - 0x8000] = value
-    t = Tracer(bytes(prg), rom['chr'])
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
+    t.error = None
     total = sum(n for _, n in steps)
-    for action, frames in steps:
-        for _ in range(frames):
-            t.frame(action)
-            if progress and t.frames % 2000 == 0:
-                progress(t.frames, total)
+    try:
+        for action, frames in steps:
+            for _ in range(frames):
+                t.frame(action)
+                if progress and t.frames % 2000 == 0:
+                    progress(t.frames, total)
+    except (EmuError, IndexError) as e:   # keep what ran before the fault
+        t.error = str(e) or type(e).__name__
     return t
 
 
 def score(rom, log):
     """Grade static-only disassembly against the log: how much executed
     code it finds, and how much of what it calls code is provably wrong."""
-    prg = rom['prg']
+    prg = rom['prg32']
     inside = bytearray(0x8000)          # operand bytes of executed insns
     truth = [off for off in range(0x8000) if log.code[off]]
     for off in truth:
@@ -797,7 +1479,7 @@ def score(rom, log):
     print(f'executed opcodes in log: {len(truth)}')
     for name, heur in (('static, with heuristics', True),
                        ('static, proven + tables only', False)):
-        dis = disasm.Disassembler(prg, heuristics=heur)
+        dis = disasm.Disassembler(rom['prg'], heuristics=heur)
         dis.disassemble()
         found = sum(1 for off in truth if dis.is_code[off])
         misaligned = [off for off in range(0x8000)
@@ -824,6 +1506,21 @@ def main():
                     help='run a scenarios.py scenario (repeatable)')
     ap.add_argument('--random', type=int, metavar='FRAMES',
                     help='run FRAMES of pseudo-random play')
+    ap.add_argument('--explore', type=int, metavar='FRAMES',
+                    help='run FRAMES of coverage-guided play (works on any '
+                         'game: rewinds to save states to chase unseen code)')
+    ap.add_argument('--movie', action='append', default=[], metavar='FM2',
+                    help='replay an FCEUX .fm2 input movie, e.g. a '
+                         'tool-assisted run (repeatable)')
+    ap.add_argument('--movie-skip', type=int, default=0, metavar='N',
+                    help='drop the first N frames of the movie (our power-on '
+                         'timing differs from the recording emulator; find '
+                         'the offset that stays in sync with lab.py view)')
+    ap.add_argument('--movie-probe', action='store_true',
+                    help='print how much code each offset 0-4 reaches')
+    ap.add_argument('--from', dest='state', metavar='STATE',
+                    help='with --explore: start from a save state written by '
+                         'lab.py instead of from power-on')
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--genie', action='append', default=[],
                     help='Game Genie code applied to the traced ROM')
@@ -835,15 +1532,71 @@ def main():
     args = ap.parse_args()
 
     rom = disasm.load_ines(args.rom)
-    if rom['mapper'] != 0 or len(rom['prg']) != 0x8000:
-        sys.exit('cdl.py only supports mapper 0 with 32 KB PRG')
+    if not disasm.supported(rom) and not (
+            rom['mapper'] in BANKED_MAPPERS and len(rom['prg']) > 0x8000):
+        sys.exit(f'unsupported board: mapper {rom["mapper"]}')
+    big = len(rom['prg']) > 0x8000          # bank-switched: log by ROM offset
+    rom['prg32'] = rom['prg'] if big else rom['prg'] * (0x8000 // len(rom['prg']))
     out = args.output or cdl_path_for(args.rom)
     if args.score:
-        score(rom, CDL.load(out, rom['prg']))
+        if big:
+            import banked
+            banked.score(rom, CDL.load(out, rom['prg32']))
+        else:
+            score(rom, CDL.load(out, rom['prg32']))
+        return
+
+    if args.movie and args.movie[0].lower().endswith(('.fm2', '.fm3')):
+        global POWER_ON_RAM
+        POWER_ON_RAM = 'fceux'
+
+    def aligned(path):
+        # Which alignment is in sync cannot be told from coverage alone (a
+        # desynced run that falls into attract demos can score higher), so
+        # the offset is the caller's to choose; --movie-probe prints what
+        # each one reaches as a starting point for checking by eye.
+        steps = movie_steps(path)
+        if args.movie_probe:
+            align_movie(rom, steps, progress=lambda k, c: print(
+                f'  {os.path.basename(path)}: dropping {k} frames reaches {c} code bytes',
+                file=sys.stderr))
+        return steps[args.movie_skip:]
+
+    if args.explore:
+        log = (CDL.load(out, rom['prg32']) if args.merge and os.path.exists(out)
+               else CDL(rom['prg32'], banked=big))
+        log.rom_md5 = hashlib.md5(rom['prg']).hexdigest()
+        before = sum(log.code)
+        start = None
+        if args.state:
+            import pickle
+            with open(args.state, 'rb') as f:
+                start = pickle.load(f)
+            start = start['snap'] if isinstance(start, dict) else start
+        t, obs = explore(rom, args.explore, args.seed, tuple(args.genie),
+                         lambda d, n: print(f'\r  explore: frame {d}/{n}',
+                                            end='', file=sys.stderr),
+                         start=start,
+                         movie=aligned(args.movie[0]) if args.movie else None)
+        log.absorb(t)
+        log.ram.update(obs.facts())
+        tag = ('-from-' + os.path.basename(args.state) if args.state else
+               '-along-' + os.path.basename(args.movie[0]) if args.movie else '')
+        log.runs.append({'name': f'explore-{args.seed}{tag}', 'frames': t.frames,
+                         'genie': list(args.genie)})
+        log.save(out)
+        print(f'\nwrote {out}: +{sum(log.code) - before} opcodes '
+              f'({sum(log.code)} total); RAM facts: {log.ram}'
+              + (f'; stopped early: {t.error}' if t.error else ''),
+              file=sys.stderr)
         return
 
     runs = []
-    if args.scenario or args.random:
+    if args.movie:
+        for path in args.movie:
+            runs.append((os.path.basename(path), aligned(path),
+                         tuple(args.genie)))
+    elif args.scenario or args.random:
         import scenarios
         for name in args.scenario:
             runs.append((name, scenarios.SCENARIOS[name].steps,
@@ -855,8 +1608,8 @@ def main():
     else:
         runs = default_runs()
 
-    log = (CDL.load(out, rom['prg']) if args.merge and os.path.exists(out)
-           else CDL(rom['prg']))
+    log = (CDL.load(out, rom['prg32']) if args.merge and os.path.exists(out)
+           else CDL(rom['prg32'], banked=big))
     log.rom_md5 = hashlib.md5(rom['prg']).hexdigest()
     for name, steps, codes in runs:
         t0 = time.time()
@@ -865,11 +1618,9 @@ def main():
         def progress(done, total):
             print(f'\r  {name}: frame {done}/{total}', end='',
                   file=sys.stderr, flush=True)
-        try:
-            t = trace_run(rom, steps, codes, progress)
-        except EmuError as e:
-            print(f'\n  {name}: stopped — {e}', file=sys.stderr)
-            continue
+        t = trace_run(rom, steps, codes, progress)
+        if t.error:
+            print(f'\n  {name}: stopped early — {t.error}', file=sys.stderr)
         log.absorb(t)
         log.runs.append({'name': name, 'frames': t.frames,
                          'genie': list(codes)})

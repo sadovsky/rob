@@ -27,6 +27,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import sys
 import textwrap
 from collections import defaultdict
@@ -175,6 +176,8 @@ def load_ines(path):
     flags6 = data[6]
     flags7 = data[7]
     mapper = (flags6 >> 4) | (flags7 & 0xf0)
+    if any(data[12:16]):               # old dumps keep junk in bytes 7-15
+        mapper = flags6 >> 4
     has_trainer = bool(flags6 & 0x04)
     prg_size = prg_banks * 16384
     chr_size = chr_banks * 8192
@@ -243,10 +246,30 @@ class Table:
 
 
 class Disassembler:
-    def __init__(self, prg, cdl=None, heuristics=True):
-        if len(prg) != 0x8000:
-            sys.exit(f'expected 32 KB PRG (NROM-256), got {len(prg)}')
-        self.prg = prg                          # 32 KB, mapped at $8000
+    def __init__(self, prg, cdl=None, heuristics=True, present=None,
+                 home=None, seeds=None, soft_vectors=False):
+        """`present`/`home`/`seeds`/`soft_vectors` are for bank-switched
+        ROMs (see banked.py), where `prg` is one arrangement of banks:
+        `present[slot]` says which 8 KB slots hold a bank at all, and
+        `home[slot]` which of those this pass is responsible for. Control
+        flow from a non-home bank into a home one is not trusted (the
+        target might belong to a different bank that shares the address).
+        `seeds` maps entry addresses found by other arrangements to
+        (origin, is_call)."""
+        self.present = list(present) if present else [True] * 4
+        self.home = list(home) if home else list(self.present)
+        self.partial = not all(self.present)
+        self.xbank = self.home != self.present
+        self.seeds = seeds or {}
+        self.soft_vectors = soft_vectors
+        if len(prg) not in (0x4000, 0x8000):
+            raise ValueError(f'expected 16 or 32 KB of fixed PRG, got {len(prg)}')
+        # A 16 KB PRG is mirrored at $8000 and $c000. We keep a 32 KB image
+        # so offsets stay addr-$8000, treat $c000-$ffff as the canonical
+        # copy, and fold every reference to the low mirror up into it.
+        self.size = len(prg)
+        self.base = 0x10000 - len(prg)
+        self.prg = bytes(prg) * (0x8000 // len(prg))
         self.cdl = cdl                          # optional execution log
         self.heuristics = heuristics
         # Routines that never return to their caller (they discard the
@@ -258,6 +281,14 @@ class Disassembler:
     def _reset(self):
         cdl = self.cdl
         self._nr_found = set()
+        # "BIT skip" bytes: a lone $2c (or $24) opcode whose operand bytes
+        # are a complete instruction that other code jumps to. Falling
+        # into the $2c executes a harmless BIT and skips that instruction.
+        # We list the byte as data and decode the hidden instruction.
+        self.skip_bytes = {}                    # addr -> hidden insn length
+        self.nofall = set()                     # branches treated as always taken
+        self._dispatchers = {}                  # call target -> is jump engine
+        self.inline_sites = set()               # pcs of `jsr <jump engine>`
         self.is_code = bytearray(0x8000)        # 1 = start of an instruction
         self.is_op_byte = bytearray(0x8000)     # 1 = part of an instruction
         self.origin = bytearray(0x8000)         # ORIGIN_* per instruction byte
@@ -273,6 +304,8 @@ class Disassembler:
         self.table_xref = defaultdict(list)     # target -> [(Table, index)]
         self.zp_pointers = set()                # zp addrs used as (zp),Y / (zp,X) / jmp ()
         self.warnings = []
+        self.cross = {}                         # untrusted entry -> [(src, is_call)]
+        self._cross_done = set()
         if cdl is not None:
             for off in range(0x8000):
                 if cdl.data[off] and not cdl.code[off]:
@@ -286,11 +319,29 @@ class Disassembler:
     def read(self, addr):
         return self.prg[addr - 0x8000]
 
+    def canon(self, addr):
+        """Fold an address in the low PRG mirror onto the canonical copy."""
+        if 0x8000 <= addr < self.base:
+            return addr + (self.base - 0x8000)
+        return addr
+
     def read_word(self, addr):
-        return self.read(addr) | (self.read(addr + 1) << 8)
+        return self.canon(self.read(addr) | (self.read(addr + 1) << 8))
 
     def in_prg(self, addr):
-        return 0x8000 <= addr <= 0xffff
+        if self.partial:
+            return 0x8000 <= addr <= 0xffff and self.present[(addr >> 13) & 3]
+        return self.base <= addr <= 0xffff
+
+    def is_home(self, addr):
+        """Is addr in a bank this pass is responsible for?"""
+        return 0x8000 <= addr <= 0xffff and self.home[(addr >> 13) & 3]
+
+    def _untrusted(self, src, target):
+        """An edge from a bank we are only borrowing into one of ours,
+        which the execution log does not confirm."""
+        return (self.home[(target >> 13) & 3] and not self.home[(src >> 13) & 3]
+                and not (self.cdl is not None and self.cdl.code[target - 0x8000]))
 
     def insn(self, pc):
         """(mnemonic, mode, length) at pc, or None for an undefined opcode."""
@@ -326,13 +377,25 @@ class Disassembler:
 
     def _disassemble_once(self):
         roots = []
-        for vec in (0xfffa, 0xfffc, 0xfffe):
+        for vec in (0xfffc, 0xfffa, 0xfffe):
+            if not self.present[3]:
+                break
             target = self.read_word(vec)
-            if self.in_prg(target):
-                self.entry_points.add(target)
-                self.jump_targets.add(target)
-                self.call_targets.add(target)
-                roots.append(target)
+            if not self.in_prg(target):
+                continue
+            # Plenty of games never use IRQ and leave that vector pointing
+            # at filler, so it only counts if it decodes as real code.
+            # The same goes for every vector of a bank that might never
+            # be the one mapped when the interrupt arrives.
+            if (vec == 0xfffe or self.soft_vectors) and target not in roots \
+                    and not (self.cdl is not None
+                             and self.cdl.code[target - 0x8000]) \
+                    and not self._try(target, 3, commit=False):
+                continue
+            self.entry_points.add(target)
+            self.jump_targets.add(target)
+            self.call_targets.add(target)
+            roots.append(target)
 
         # Stage 1: everything provable. Vectors, plus (with an execution
         # log) every opcode the CPU actually ran and every dispatch target
@@ -347,7 +410,26 @@ class Disassembler:
                         self.code_xref[target].add(src)
                     roots.append(target)
             roots += [0x8000 + off for off in range(0x8000) if self.cdl.code[off]]
+        # Entry points other bank arrangements found in banks we share.
+        later = []
+        for target, (origin, is_call) in sorted(self.seeds.items()):
+            if not self.in_prg(target):
+                continue
+            if origin == ORIGIN_PROVEN:
+                self.jump_targets.add(target)
+                if is_call:
+                    self.call_targets.add(target)
+                roots.append(target)
+            else:
+                later.append((origin, target, is_call))
         self._descend(roots)
+        for origin, target, is_call in sorted(later):
+            if origin == ORIGIN_GUESS and not self.heuristics:
+                continue
+            if self._try(target, 1, origin=origin):
+                self.jump_targets.add(target)
+                if is_call:
+                    self.call_targets.add(target)
 
         # Stage 2: iterate table detection and (optionally) speculation to
         # a fixed point. Tables first — they are backed by code that
@@ -355,7 +437,8 @@ class Disassembler:
         for _ in range(64):
             if self._find_tables():
                 continue
-            if self.heuristics and (self._speculate_pointer_runs()
+            if self.heuristics and (self._speculate_cross()
+                                    or self._speculate_pointer_runs()
                                     or self._speculate_followers()):
                 continue
             break
@@ -371,7 +454,9 @@ class Disassembler:
             target = self.operand(pc, mode)
             if mnemonic in ('sta', 'stx', 'sty'):
                 self.write_sites[target].append(pc)
-            if self.in_prg(target) and mnemonic not in ('jmp', 'jsr'):
+            # (a store to ROM is a mapper register write, not a data ref)
+            if self.in_prg(target) and mnemonic not in (
+                    'jmp', 'jsr', 'sta', 'stx', 'sty'):
                 self.data_xref[target].add(pc)
         elif mode in ('inx', 'iny', 'ind'):
             self.zp_pointers.add(self.operand(pc, mode))
@@ -384,10 +469,30 @@ class Disassembler:
             return ([self.read_word(pc + 1)] if mode == 'abs' else []), False, False
         if mnemonic == 'jsr':
             target = self.read_word(pc + 1)
+            if self._inline_dispatcher(target):
+                self.inline_sites.add(pc)
+                return [target], False, True
             return [target], target not in self.noreturn, True
         if mnemonic in ('rts', 'rti', 'brk'):
             return [], False, False
         return [], True, False
+
+    def _always_taken(self, prev, pc, mnemonic):
+        """Is the branch at pc certain to be taken, judging by the
+        instruction straight before it? Covers the usual 6502 stand-ins
+        for a missing BRA: `lda #1 / bne`, `ldx #0 / beq`, `sec / bcs`,
+        `clc / bcc`, `clv / bvc`. `prev` is that instruction's pc, or
+        None if we did not just fall out of one."""
+        if prev is None:
+            return False
+        op = self.prg[prev - 0x8000]
+        if op in (0xa9, 0xa2, 0xa0):               # lda/ldx/ldy #imm
+            imm = self.prg[prev - 0x8000 + 1]
+            return ((mnemonic == 'bne' and imm != 0)
+                    or (mnemonic == 'beq' and imm == 0)
+                    or (mnemonic == 'bpl' and imm < 0x80)
+                    or (mnemonic == 'bmi' and imm >= 0x80))
+        return (op, mnemonic) in ((0x38, 'bcs'), (0x18, 'bcc'), (0xb8, 'bvc'))
 
     def _descend(self, roots, origin=ORIGIN_PROVEN):
         """Follow control flow from `roots`, committing as we go. Used only
@@ -395,17 +500,35 @@ class Disassembler:
         stack = list(reversed(roots))
         while stack:
             pc = stack.pop()
+            prev = None            # insn we just fell out of, if any
             while True:
                 if not self.in_prg(pc):
                     break
                 off = pc - 0x8000
+                if pc in self.skip_bytes:
+                    pc += 1 + self.skip_bytes[pc]
+                    prev = None
+                    continue
                 if self.is_code[off]:
+                    # A branch we took for unconditional, now reached by
+                    # another route: its fall-through is live after all.
+                    if prev is None and pc in self.nofall:
+                        self.nofall.discard(pc)
+                        pc += 2
+                        continue
                     break
                 if self.is_op_byte[off]:
+                    if self._split_skip(pc):
+                        continue               # hidden insn is now free
                     self.warnings.append(
                         f'${pc:04x}: control flow enters the middle of an '
                         f'already-decoded instruction')
                     break
+                hidden = self._skip_len(pc)
+                if hidden and self.is_code[off + 1] and \
+                        self.insn(pc + 1)[2] == hidden:
+                    self.skip_bytes[pc] = hidden
+                    continue
                 info = self.insn(pc)
                 if info is None:
                     callee = self._call_before(pc)
@@ -426,14 +549,93 @@ class Disassembler:
                 targets, falls, is_call = self._flow(pc, mnemonic, mode, length)
                 for t in targets:
                     if self.in_prg(t):
+                        if self.xbank and self._untrusted(pc, t):
+                            self.cross.setdefault(t, []).append((pc, is_call))
+                            continue
                         self.jump_targets.add(t)
                         self.code_xref[t].add(pc)
                         if is_call:
                             self.call_targets.add(t)
                         stack.append(t)
+                if mode == 'rel' and self._always_taken(prev, pc, mnemonic):
+                    self.nofall.add(pc)
+                    break
                 if not falls:
                     break
+                prev = pc
                 pc += length
+
+    def _speculate_cross(self):
+        """Entries into our banks that only code in a borrowed bank points
+        at: accept each as a guess if it decodes as a clean routine."""
+        changed = False
+        for target in sorted(self.cross):
+            if target in self._cross_done:
+                continue
+            self._cross_done.add(target)
+            if self._try(target, MIN_SCAN_INSNS, need_end=True) or \
+                    self.is_code[target - 0x8000]:
+                self.jump_targets.add(target)
+                for src, is_call in self.cross[target]:
+                    self.code_xref[target].add(src)
+                    if is_call:
+                        self.call_targets.add(target)
+                changed = True
+        return changed
+
+    def _inline_dispatcher(self, target):
+        """Is `target` a jump engine — a routine that pulls its own return
+        address off the stack and uses it to index a pointer table that
+        sits right after the JSR, then jumps through the entry?
+
+            asl / tay / pla / sta lo / pla / sta hi / ... / jmp (ptr)
+        """
+        hit = self._dispatchers.get(target)
+        if hit is not None:
+            return hit
+        hit = False
+        if self.in_prg(target):
+            pc, pulls = target, 0
+            for _ in range(20):
+                info = self.insn(pc) if self.in_prg(pc) else None
+                if info is None:
+                    break
+                mnemonic, mode, length = info
+                if mnemonic == 'pla':
+                    pulls += 1
+                elif mnemonic == 'jmp' and mode == 'ind':
+                    hit = pulls >= 2
+                    break
+                elif mnemonic in ('pha', 'php', 'plp', 'jsr', 'jmp', 'rts',
+                                  'rti', 'brk') or mode == 'rel':
+                    break
+                pc += length
+        self._dispatchers[target] = hit
+        return hit
+
+    def _skip_len(self, pc):
+        """Length of the instruction a BIT opcode at pc would hide, or 0."""
+        op = self.prg[pc - 0x8000]
+        return 2 if op == 0x2c else 1 if op == 0x24 else 0
+
+    def _split_skip(self, pc):
+        """pc is inside a decoded instruction. If that instruction is a BIT
+        starting at pc-1 and pc starts an instruction that exactly fills
+        its operand, demote the BIT to a skip byte. Returns True if so."""
+        s = pc - 1
+        off = s - 0x8000
+        hidden = self._skip_len(s) if self.in_prg(s) and self.is_code[off] else 0
+        info = self.insn(pc)
+        if not hidden or info is None or info[2] != hidden or info[0] == 'brk':
+            return False
+        self.is_code[off] = 0
+        for i in range(1 + hidden):
+            self.is_op_byte[off + i] = 0
+            self.origin[off + i] = ORIGIN_NONE
+        for refs in self.data_xref.values():
+            refs.discard(s)
+        self.skip_bytes[s] = hidden
+        return True
 
     def _call_before(self, pc):
         """If the instruction just before pc is a JSR, return its target."""
@@ -459,18 +661,56 @@ class Disassembler:
         local_bytes = set()
         edges = []                 # (target, src, is_call)
         nr = set()                 # callees this trace implies never return
+        skips = {}                 # BIT-skip bytes this trace implies
+        splits = []                # committed BITs to demote on commit
+        freed = set()              # their operand bytes, usable by us
         stack = [entry]
+        nofall = set()
+        revive = set()             # committed nofall branches we re-open
         while stack:
             pc = stack.pop()
             prev_call = None       # target of the JSR we just fell out of
+            prev = None
             while True:
                 if not self.in_prg(pc) or pc >= 0xfffa:
                     return 0
                 off = pc - 0x8000
-                if self.is_code[off] or pc in local:
+                if pc in self.skip_bytes or pc in skips:
+                    pc += 1 + (self.skip_bytes.get(pc) or skips[pc])
+                    prev = None
+                    continue
+                if (self.is_code[off] and pc not in freed) or pc in local:
+                    if prev is None and (pc in nofall or (
+                            pc in self.nofall and pc not in revive)):
+                        nofall.discard(pc)
+                        if pc in self.nofall:
+                            revive.add(pc)
+                        pc += 2
+                        continue
                     break
-                if self.is_op_byte[off] or pc in local_bytes:
-                    return 0
+                hidden = self._skip_len(pc - 1) if pc > self.base else 0
+                here = self.insn(pc)
+                fits = bool(hidden and here and here[2] == hidden
+                            and here[0] != 'brk')
+                if self.is_op_byte[off] and pc not in freed:
+                    # Mid-instruction: fine only as the target of a BIT skip.
+                    if not (fits and self.is_code[off - 1]):
+                        return 0
+                    splits.append(pc)
+                    freed.update(range(pc - 1, pc + hidden))
+                elif pc in local_bytes:
+                    if not (fits and (pc - 1) in local):
+                        return 0
+                    del local[pc - 1]
+                    local_bytes.difference_update(range(pc, pc + hidden))
+                    skips[pc - 1] = hidden
+                hidden = self._skip_len(pc)
+                if hidden and pc + 1 not in freed and (
+                        self.is_code[off + 1] or (pc + 1) in local):
+                    nxt = self.insn(pc + 1)
+                    if nxt and nxt[2] == hidden:
+                        skips[pc] = hidden     # we are the BIT in front
+                        continue
                 info = self.insn(pc)
                 if (info is None or info[0] == 'brk' or self.known_data[off]):
                     # Garbage straight after a JSR means the callee does
@@ -483,20 +723,26 @@ class Disassembler:
                 if pc + length > 0xfffa:
                     return 0
                 for i in range(1, length):
-                    if (self.is_op_byte[off + i] or self.known_data[off + i]
-                            or (pc + i) in local):
+                    if ((self.is_op_byte[off + i] and (pc + i) not in freed)
+                            or self.known_data[off + i] or (pc + i) in local):
                         return 0
                 local[pc] = info
                 local_bytes.update(range(pc + 1, pc + length))
                 targets, falls, is_call = self._flow(pc, mnemonic, mode, length)
                 for t in targets:
                     if not self.in_prg(t):
+                        if self.partial and t >= 0x8000:
+                            continue   # into a bank this pass cannot see
                         return 0       # game code does not jump into RAM/IO
                     edges.append((t, pc, is_call))
                     stack.append(t)
+                if mode == 'rel' and self._always_taken(prev, pc, mnemonic):
+                    nofall.add(pc)
+                    break
                 if not falls:
                     break
                 prev_call = targets[0] if is_call else None
+                prev = pc
                 pc += length
         if len(local) < min_insns:
             return 0
@@ -505,6 +751,11 @@ class Disassembler:
             return 0               # just slid into existing code: likely data
         if commit:
             self._nr_found |= nr
+            for pc in splits:
+                self._split_skip(pc)
+            self.skip_bytes.update(skips)
+            self.nofall -= revive
+            self.nofall |= nofall
             for pc, (mnemonic, mode, length) in local.items():
                 self._commit(pc, mnemonic, mode, length, origin)
             for t, src, is_call in edges:
@@ -654,7 +905,7 @@ class Disassembler:
             return True
         return self._try(target, 1, commit=False) > 0
 
-    def _resolve_table(self, lo, hi, layout, kind, limit_hint=None):
+    def _resolve_table(self, lo, hi, layout, kind, inline=False):
         """Walk entries from index 0 until one stops making sense. Returns
         the list of targets (None for a null entry)."""
         delta = 1 if kind == 'rts' else 0
@@ -682,6 +933,8 @@ class Disassembler:
                 if layout == 'words' and self._foreign_ref(a_lo, lo, hi):
                     break
             word = self.read(a_lo) | (self.read(a_hi) << 8)
+            if word not in (0, 0xffff):
+                word = self.canon(word)
             # A null entry in a data table only counts if the CPU was
             # actually seen loading it; otherwise it is the end.
             seen = bool(cdl and cdl.data[a_lo - 0x8000] and cdl.data[a_hi - 0x8000])
@@ -690,10 +943,12 @@ class Disassembler:
                     break
                 targets.append(None)
                 continue
-            target = (word + delta) & 0xffff
+            target = self.canon((word + delta) & 0xffff)
             if not self._entry_ok(target, kind):
                 break
-            if kind == 'data' and lo < target < limit:
+            # Data tables end where their data starts; a table inlined in
+            # code ends where the routines it points at start.
+            if (kind == 'data' or inline) and lo < target < limit:
                 limit = target
             targets.append(target)
         while targets and targets[-1] is None:
@@ -729,7 +984,14 @@ class Disassembler:
                 continue
             self.table_xref[target].append((t, i))
             if kind != 'data':
-                if self._try(target, 1, origin=origin):
+                if self.xbank and self._untrusted(lo, target):
+                    # A table in a borrowed bank: its entries may be meant
+                    # for some other bank that shares our addresses.
+                    ok = self._try(target, MIN_SCAN_INSNS, need_end=True) \
+                        if self.heuristics else 0
+                else:
+                    ok = self._try(target, 1, origin=origin)
+                if ok:
                     self.jump_targets.add(target)
                     self.call_targets.add(target)
         return t
@@ -750,6 +1012,16 @@ class Disassembler:
 
     def _find_tables(self):
         changed = False
+        for pc in sorted(self.inline_sites):
+            lo = pc + 3
+            if lo in self.tables and self.tables[lo].origin != ORIGIN_GUESS:
+                continue
+            targets = self._resolve_table(lo, lo + 1, 'words', 'code',
+                                          inline=True)
+            if targets:
+                self._install_table(lo, lo + 1, 'words', 'code', pc,
+                                    ORIGIN_TABLE, targets)
+                changed = True
         for lo, hi, layout, kind, src in list(self._table_idioms()):
             if lo in self.tables and self.tables[lo].origin != ORIGIN_GUESS:
                 continue
@@ -792,6 +1064,8 @@ class Disassembler:
             nxt = off + MODE_LEN[OPCODES[self.prg[off]][1]]
             if nxt >= 0x8000 or self.is_op_byte[nxt] or self.known_data[nxt]:
                 continue
+            if not self.home[nxt >> 13]:
+                continue
             if self._try(0x8000 + nxt, MIN_FOLLOWER_INSNS, need_end=True):
                 changed = True
         return changed
@@ -801,9 +1075,10 @@ class Disassembler:
         of consecutive words in undecoded bytes that all point at clean
         code. Both plain and RTS-trick (address - 1) encodings are tried."""
         changed = False
-        off = 0
+        off = self.base - 0x8000
         while off < 0x8000 - 6:
-            if self.is_op_byte[off] or (0x8000 + off) in self.table_at:
+            if self.is_op_byte[off] or (0x8000 + off) in self.table_at \
+                    or not self.home[off >> 13]:
                 off += 1
                 continue
             best = None
@@ -814,8 +1089,8 @@ class Disassembler:
                         and not self.is_op_byte[o + 1] \
                         and (0x8000 + o) not in self.table_at:
                     word = self.prg[o] | (self.prg[o + 1] << 8)
-                    target = (word + delta) & 0xffff
-                    if word < 0x8000 or target >= 0xfffa:
+                    target = self.canon((word + delta) & 0xffff)
+                    if word < 0x8000 or not self.base <= target < 0xfffa:
                         break
                     toff = target - 0x8000
                     if self.is_code[toff]:
@@ -904,16 +1179,50 @@ def label_for(addr, dis, ram_labels):
 
 
 class Listing:
-    def __init__(self, rom, dis, labels, meta=None, title=None):
+    extra_data = frozenset()      # data addresses other banks refer to
+    data_per_row = DATA_PER_ROW
+
+    def __init__(self, rom, dis, labels, meta=None, title=None, taken=None):
         self.rom = rom
         self.dis = dis
         self.labels = dict(labels)
         self.meta = meta or {}
         self.title = title or self.meta.get('title') or 'NES ROM'
         self.lines = []
+        self.limit = 0xfffa       # end of the range being emitted
+        self.taken = taken if taken is not None else set()
+        self.taken.update(name for name, _ in self.labels.values())
+        taken = self.taken
+        for vec, name in ((0xfffc, 'Reset'), (0xfffa, 'NMI'), (0xfffe, 'IRQ')):
+            target = dis.read_word(vec)
+            if dis.in_prg(target) and target not in self.labels \
+                    and self.owns(target) \
+                    and dis.is_code[target - 0x8000] and name not in taken:
+                self.labels[target] = (name, '')
+                taken.add(name)
         self._classify_labels()
         self._index_readers()
         self._index_routines()
+
+    # -- hooks for bank-switched ROMs (banked.py overrides these) -------
+    def owns(self, addr):
+        """Is this listing the one that defines names at addr?"""
+        return True
+
+    def auto(self, prefix, addr):
+        """Name for an unlabelled code (L) or data (D) address."""
+        return f'{prefix}_{addr:04x}'
+
+    def vec_label(self, name):
+        return name
+
+    def store_name(self, addr):
+        """Name of the mapper register a store to ROM address addr hits."""
+        return None
+
+    def foreign_callers(self, pc):
+        """Linked descriptions of call sites in banks not listed here."""
+        return []
 
     # -- label bookkeeping ---------------------------------------------
     def _classify_labels(self):
@@ -950,6 +1259,7 @@ class Listing:
                     if a is not None:
                         start = prev = a
         cands = set(dis.data_xref) | set(dis.jump_targets) | set(self.ptr_ranges)
+        cands |= self.extra_data
         for t in dis.tables.values():
             cands.add(t.lo)
             if t.layout == 'split':
@@ -998,6 +1308,32 @@ class Listing:
                       if a >= 0x8000 and dis.is_code[a - 0x8000])
         self.routine_starts = sorted(a for a in starts
                                      if dis.is_code[a - 0x8000])
+        # Hardware registers each routine touches (shown in its header).
+        self.hardware = defaultdict(set)
+        for pc in dis.code_starts():
+            mnemonic, mode, _ = dis.insn(pc)
+            if mode not in ('abs', 'abx', 'aby'):
+                continue
+            reg = dis.read(pc + 1) | (dis.read(pc + 2) << 8)
+            if 0x2000 <= reg < 0x4000:
+                reg = 0x2000 | (reg & 7)
+            if reg in HW_REGS:
+                i = bisect.bisect_right(self.routine_starts, pc) - 1
+                if i >= 0:
+                    self.hardware[self.routine_starts[i]].add(reg)
+        # The routine that strobes the controller port is the pad reader.
+        taken = self.taken
+        n = 0
+        for start in self.routine_starts:
+            if 0x4016 in self.hardware[start] and start not in self.labels \
+                    and self.owns(start):
+                name = 'ReadJoypads'
+                while name in taken:
+                    n += 1
+                    name = f'ReadJoypads_{n + 1}'
+                taken.add(name)
+                self.labels[start] = (name, 'reads the controller port '
+                                            '(named automatically)')
 
     # -- naming --------------------------------------------------------
     def name_of(self, addr):
@@ -1012,7 +1348,8 @@ class Listing:
             off = addr - 0x8000
             if dis.is_code[off]:
                 if addr in dis.jump_targets:
-                    return f'L_{addr:04x}', f'L_{addr:04x}'
+                    name = self.auto('L', addr)
+                    return name, name
                 return None, None
             if dis.is_op_byte[off]:
                 return None, None
@@ -1022,7 +1359,8 @@ class Listing:
                 if base:
                     return f'{base}+{to[1]}', anchor
             if addr in self.data_labels:
-                return f'D_{addr:04x}', f'D_{addr:04x}'
+                name = self.auto('D', addr)
+                return name, name
             return None, None
         if addr - 1 in self.labels and addr - 1 in dis.zp_pointers:
             name = self.labels[addr - 1][0]
@@ -1088,7 +1426,10 @@ class Listing:
             elif info[0] in ('rts', 'jmp'):
                 dispatch.add(src)
         tables = dis.table_xref.get(pc, [])
-        is_routine = (pc in dis.call_targets or user or tables or dispatch)
+        user = self.labels.get(pc)
+        foreign = self.foreign_callers(pc)
+        is_routine = (pc in dis.call_targets or user or tables or dispatch
+                      or foreign)
         if not is_routine:
             return
         self.lines.append('')
@@ -1098,10 +1439,18 @@ class Listing:
             self._xref_list('called from', calls)
         if jumps:
             self._xref_list('jumped to from', jumps)
+        if foreign:
+            shown = ', '.join(foreign[:MAX_XREFS])
+            if len(foreign) > MAX_XREFS:
+                shown += f', … +{len(foreign) - MAX_XREFS} more'
+            self._comment(f'  reached from other banks: {shown}')
         if tables:
             parts = []
             for t, i in tables[:MAX_XREFS]:
                 name, anchor = self.name_of(t.lo)
+                if name is None:           # table lives in another bank's view
+                    parts.append(f'table at ${t.lo:04x}[{i}]')
+                    continue
                 parts.append(f'<a href="#{anchor}">{html.escape(name)}</a>[{i}]')
             if len(tables) > MAX_XREFS:
                 parts.append(f'… +{len(tables) - MAX_XREFS} more')
@@ -1112,6 +1461,9 @@ class Listing:
                if dis.read_word(a) == pc]
         if vec:
             self._comment('  entry point: ' + ', '.join(vec))
+        if self.hardware.get(pc):
+            self._comment('  hardware: ' + ', '.join(
+                HW_REGS[r] for r in sorted(self.hardware[pc])))
         if dis.origin[pc - 0x8000] == ORIGIN_GUESS:
             self._comment('  (heuristic: nothing proves this is code)')
 
@@ -1163,6 +1515,12 @@ class Listing:
         if mode == 'imm':
             t = f'#{fmt_byte(val)}'
             return t, html.escape(t)
+        if val >= 0x8000 and mnemonic in ('sta', 'stx', 'sty') \
+                and mode in ('abs', 'abx', 'aby'):
+            reg = self.store_name(val)
+            if reg:
+                reg += {'abs': '', 'abx': ',X', 'aby': ',Y'}[mode]
+                return reg, f'<span class="r">{html.escape(reg)}</span>'
         if mode in ('zp', 'abs', 'rel'):
             return self.ref(val)
         if mode in ('zpx', 'abx'):
@@ -1256,8 +1614,9 @@ class Listing:
             self._data_header(pc)
         run = []
         cur = pc
-        while (cur < 0xfffa and not dis.is_op_byte[cur - 0x8000]
-               and cur not in dis.table_at and len(run) < DATA_PER_ROW):
+        while (cur < self.limit and not dis.is_op_byte[cur - 0x8000]
+               and cur not in dis.table_at and cur not in dis.skip_bytes
+               and len(run) < self.data_per_row):
             if run and self._has_data_label(cur):
                 break
             run.append(dis.read(cur))
@@ -1290,7 +1649,8 @@ class Listing:
         for v_addr, (name, desc) in VECTOR_LABELS.items():
             lo = dis.read(v_addr); hi = dis.read(v_addr + 1)
             raw = f'{lo:02x} {hi:02x}'
-            vis, disp = self.ref(lo | (hi << 8))
+            vis, disp = self.ref(dis.canon(lo | (hi << 8)))
+            name = self.vec_label(name)
             self.lines.append(
                 f'{v_addr:04x}: ' + pad_html(raw, raw, BYTES_W)
                 + pad_html(name, f'<span id="{name}" class="l">{name}</span>', LABEL_W)
@@ -1299,6 +1659,12 @@ class Listing:
 
     # -- front matter --------------------------------------------------
     def emit_front_matter(self):
+        self.emit_banner()
+        self.emit_ram_map()
+        self.emit_rom_index(self.dis.base, 0x10000)
+        self.lines.append('')
+
+    def emit_banner(self):
         rom, dis, L = self.rom, self.dis, self.lines
         h = rom['header']
         banner = self.meta.get('banner') or self.title
@@ -1311,6 +1677,9 @@ class Listing:
                 f'Vectors: NMI=${nmi:04x}  RESET=${rst:04x}  IRQ=${irq:04x}'):
             L.append(html.escape(f'* {text}'.ljust(79) + '*'))
         L.append('*' * 80)
+
+    def emit_ram_map(self):
+        L = self.lines
         L.append('')
         L.append('; ----- NES hardware registers -----')
         for addr in sorted(HW_REGS):
@@ -1331,7 +1700,10 @@ class Listing:
                 for row in rows[1:]:
                     L.append(' ' * (width + 10)
                              + f'<span class="c">;   {html.escape(row)}</span>')
-        named = sorted(a for a in self.labels if a >= 0x8000)
+
+    def emit_rom_index(self, lo, hi):
+        dis, L = self.dis, self.lines
+        named = sorted(a for a in self.labels if lo <= a < hi)
         if named:
             L.append('')
             L.append(f'; ----- Named ROM locations ({len(named)}) -----')
@@ -1341,77 +1713,158 @@ class Listing:
                 kind = ('code' if dis.is_code[off] else
                         'operand' if dis.is_op_byte[off] else 'data')
                 L.append(f'; ${addr:04x}  {kind:<8s}<a href="#{name}">{name}</a>')
-        if dis.tables:
+        tables = [a for a in sorted(dis.tables) if lo <= a < hi]
+        if tables:
             L.append('')
-            L.append(f'; ----- Pointer tables ({len(dis.tables)}) -----')
-            for lo in sorted(dis.tables):
-                t = dis.tables[lo]
-                name, anchor = self.name_of(lo)
+            L.append(f'; ----- Pointer tables ({len(tables)}) -----')
+            for a in tables:
+                t = dis.tables[a]
+                name, anchor = self.name_of(a)
                 note = ' (heuristic)' if t.origin == ORIGIN_GUESS else ''
-                L.append(f'; ${lo:04x}  {t.count:3d} x {t.kind:<5s}'
+                L.append(f'; ${a:04x}  {t.count:3d} x {t.kind:<5s}'
                          f'<a href="#{anchor}">{name}</a>{note}')
-        L.append('')
 
     def preamble(self):
         dis = self.dis
-        s = dis.stats()
-        bo = s['by_origin']
-        total = len(dis.prg)
-        title = html.escape(self.title)
-        parts = [f'<h1>{title} — disassembly</h1>', '<div class="preamble">']
-        p = ('<p><b>Machine-generated disassembly</b> with hand-written '
-             'labels layered on top. '
-             f'{s["code_bytes"]:,} of {total:,} PRG bytes '
-             f'({100 * s["code_bytes"] / total:.1f}%) are decoded as 6502 '
-             f'code; the rest is shown as data.')
-        if dis.cdl is not None:
-            frames = sum(r.get('frames', 0) for r in dis.cdl.runs)
-            p += (f' An execution log ({len(dis.cdl.runs)} emulated runs, '
-                  f'{frames:,} frames) ran {s["executed_bytes"]:,} of those '
-                  f'code bytes directly and saw {s["data_read_bytes"]:,} '
-                  f'bytes read as data.')
-        p += '</p>'
-        parts.append(p)
-        detail = [f'{bo.get("proven", 0):,} bytes are <b>proven</b> code '
-                  '(reachable from the vectors'
-                  + (' or from executed code)' if dis.cdl is not None else ')')]
-        if bo.get('table'):
-            detail.append(f'{bo["table"]:,} are reached through '
-                          f'<b>pointer tables</b> that code visibly indexes')
-        if bo.get('guess'):
-            detail.append(f'{bo["guess"]:,} are <span class="g">heuristic '
-                          f'guesses</span>, shown dimmed like this')
-        parts.append('<p>' + '; '.join(detail) + '. '
-                     f'{len(dis.tables)} pointer tables '
-                     f'({s["table_entries"]} entries) are rendered as '
-                     '<code>.word</code> rows.</p>')
-        parts.append(
-            '<p>Auto-generated names are <code>L_xxxx</code> (code) and '
-            '<code>D_xxxx</code> (data). Named labels carry a comment block '
-            'with their description and cross-references. Every name is a '
-            'link to its definition.</p>')
-        for note in self.meta.get('notes', []):
-            parts.append(f'<p>{note}</p>')
-        parts.append('</div>')
-        return '\n'.join(parts) + '\n<pre>\n'
+        return preamble_html(self.title, dis.stats(), dis.size,
+                             dis.cdl.runs if dis.cdl is not None else None,
+                             meta_notes(self.meta))
 
     # -- driver --------------------------------------------------------
     def build(self):
-        dis = self.dis
         self.emit_front_matter()
-        pc = 0x8000
-        while pc < 0xfffa:
+        self.build_range(self.dis.base, 0xfffa)
+        self.emit_vectors()
+        return self.lines
+
+    def build_range(self, lo, hi):
+        """Emit the rows for addresses lo..hi-1."""
+        dis = self.dis
+        self.limit = hi
+        pc = lo
+        while pc < hi:
             off = pc - 0x8000
-            if dis.is_code[off]:
+            if dis.is_code[off] and pc + dis.insn(pc)[2] <= hi:
                 self.emit_instruction(pc)
                 pc += dis.insn(pc)[2]
-            elif pc in dis.table_at and (dis.table_at[pc][0].layout == 'split'
-                                         or dis.table_at[pc][2] == 'lo'):
+            elif pc in dis.skip_bytes:
+                b = dis.read(pc)
+                self.lines.append(
+                    f'{pc:04x}: ' + pad_html(f'{b:02x}', f'{b:02x}', BYTES_W)
+                    + ' ' * LABEL_W + pad_html('.byte', '.byte', MNEMONIC_W)
+                    + pad_html(fmt_byte(b), fmt_byte(b), OPERAND_W)
+                    + '<span class="c">; BIT opcode: falling into it skips '
+                      'the next instruction</span>')
+                pc += 1
+            elif pc in dis.table_at and (dis.table_at[pc][0].layout == 'split' or (
+                    dis.table_at[pc][2] == 'lo' and pc + 2 <= hi)):
                 pc += self.emit_table_entry(pc)
             else:
                 pc += self.emit_data_row(pc)
-        self.emit_vectors()
-        return self.lines
+
+    def to_json(self):
+        """The same listing as plain data: one entry per instruction,
+        table entry or data run, plus labels, tables and statistics."""
+        dis = self.dis
+        strip = lambda t: html.unescape(re.sub(r'<[^>]*>', '', t))
+
+        def kind_of(addr):
+            if addr < 0x8000:
+                return 'ram'
+            off = addr - 0x8000
+            return ('code' if dis.is_code[off] else
+                    'operand' if dis.is_op_byte[off] else 'data')
+        labels = {f'{a:04x}': {'name': n, 'kind': kind_of(a), 'comment': c}
+                  for a, (n, c) in sorted(self.labels.items())}
+        items = self.json_items(dis.base, 0xfffa)
+        tables = [{'addr': f'{t.lo:04x}', 'kind': t.kind, 'layout': t.layout,
+                   'entries': t.count, 'origin': ORIGIN_NAMES[t.origin],
+                   'name': self.name_of(t.lo)[0]}
+                  for _, t in sorted(dis.tables.items())]
+        vectors = {n: f'{dis.read_word(a):04x}' for a, (n, _) in VECTOR_LABELS.items()}
+        doc = {
+            'format': 'rob-listing-1',
+            'title': self.title,
+            'notice': NOTICE,
+            'rom': {'mapper': self.rom['mapper'], 'prg_bytes': dis.size,
+                    'prg_md5': hashlib.md5(self.rom['prg']).hexdigest(),
+                    'base': f'{dis.base:04x}'},
+            'stats': dis.stats(),
+            'notes': [strip(n) for n in meta_notes(self.meta)],
+            'vectors': vectors,
+            'labels': labels,
+            'tables': tables,
+            'listing': items,
+        }
+        if dis.cdl is not None:
+            doc['trace'] = {'runs': dis.cdl.runs, 'ram': dis.cdl.ram}
+        return doc
+
+    def json_items(self, lo, hi):
+        """Listing rows for lo..hi-1 as plain data."""
+        dis = self.dis
+        items = []
+        pc = lo
+        while pc < hi:
+            off = pc - 0x8000
+            name = self.name_of(pc)[0]
+            item = {'addr': f'{pc:04x}'}
+            if name and '+' not in name:
+                item['label'] = name
+            if dis.is_code[off] and pc + dis.insn(pc)[2] <= hi:
+                mnemonic, mode, length = dis.insn(pc)
+                item.update(kind='code', op=mnemonic,
+                            bytes=dis.prg[off:off + length].hex())
+                arg = self._operand(pc, mnemonic, mode)[0]
+                if arg:
+                    item['arg'] = arg
+                if mode not in ('imp', 'acc', 'imm'):
+                    item['ref'] = f'{dis.operand(pc, mode):04x}'
+                item['origin'] = ORIGIN_NAMES[dis.origin[off]]
+                inside = self.operand_labels.get(pc)
+                if inside:                 # names on this instruction's operand bytes
+                    item['operand_labels'] = [
+                        {'addr': f'{a:04x}', 'name': self.labels[a][0]} for a in inside]
+                srcs = dis.code_xref.get(pc)
+                if srcs and (pc in dis.call_targets or pc in self.labels):
+                    item['xrefs'] = [f'{x:04x}' for x in sorted(srcs)]
+                pc += length
+            elif pc in dis.table_at and (dis.table_at[pc][0].layout == 'split' or (
+                    dis.table_at[pc][2] == 'lo' and pc + 2 <= hi)):
+                t, i, part = dis.table_at[pc]
+                n = 2 if t.layout == 'words' else 1
+                item.update(kind='pointer', bytes=dis.prg[off:off + n].hex(),
+                            table=f'{t.lo:04x}', index=i)
+                if t.targets[i] is not None:
+                    item['target'] = f'{t.targets[i]:04x}'
+                    item['arg'] = self.name_of(t.targets[i])[0]
+                pc += n
+            else:
+                end = pc + 1
+                while (end < hi and not dis.is_op_byte[end - 0x8000]
+                       and end not in dis.table_at and end not in dis.skip_bytes
+                       and not self._has_data_label(end)
+                       and pc not in dis.skip_bytes):
+                    end += 1
+                item.update(kind='data', bytes=dis.prg[off:end - 0x8000].hex())
+                readers = self.readers.get(pc)
+                if readers and self._has_data_label(pc):
+                    item['read_by'] = [f'{x:04x}' for x in sorted(readers)]
+                pc = end
+            items.append(item)
+        return items
+
+    def write_json(self, out_path):
+        doc = self.to_json()
+        with open(out_path, 'w') as f:
+            f.write('{\n')
+            keys = list(doc)
+            for k in keys[:-1]:
+                f.write(f' {json.dumps(k)}: {json.dumps(doc[k], ensure_ascii=False)},\n')
+            f.write(' "listing": [\n')
+            f.write(',\n'.join('  ' + json.dumps(it, ensure_ascii=False)
+                                for it in doc['listing']))
+            f.write('\n ]\n}\n')
 
     def write(self, out_path):
         lines = self.build()
@@ -1422,6 +1875,65 @@ class Listing:
             f.write('\n'.join(lines))
             f.write('\n' + HTML_FOOTER)
 
+
+def meta_notes(meta):
+    """Paragraphs for the page header: the pipeline's notes, then whatever
+    an annotator recorded under "_meta"."annotation" in the label file."""
+    return list(meta.get('notes', [])) + list(meta.get('annotation', []))
+
+
+def preamble_html(title, s, total, runs, notes, extra=()):
+    """The explanatory box at the top of a listing page. `s` is a stats
+    dict (Disassembler.stats()), `runs` the execution log's run list or
+    None, `extra` further paragraphs to put before the notes."""
+    bo = s['by_origin']
+    title = html.escape(title)
+    parts = [f'<h1>{title} — disassembly</h1>', '<div class="preamble">']
+    p = ('<p><b>Machine-generated disassembly</b> with labels layered '
+         'on top. '
+         f'{s["code_bytes"]:,} of {total:,} PRG bytes '
+         f'({100 * s["code_bytes"] / total:.1f}%) are decoded as 6502 '
+         f'code; the rest is shown as data.')
+    if runs is not None:
+        frames = sum(r.get('frames', 0) for r in runs)
+        p += (f' An execution log ({len(runs)} emulated runs, '
+              f'{frames:,} frames) ran {s["executed_bytes"]:,} of those '
+              f'code bytes directly and saw {s["data_read_bytes"]:,} '
+              f'bytes read as data.')
+    p += '</p>'
+    parts.append(p)
+    detail = [f'{bo.get("proven", 0):,} bytes are <b>proven</b> code '
+              '(reachable from the vectors'
+              + (' or from executed code)' if runs is not None else ')')]
+    if bo.get('table'):
+        detail.append(f'{bo["table"]:,} are reached through '
+                      f'<b>pointer tables</b> that code visibly indexes')
+    if bo.get('guess'):
+        detail.append(f'{bo["guess"]:,} are <span class="g">heuristic '
+                      f'guesses</span>, shown dimmed like this')
+    parts.append('<p>' + '; '.join(detail) + '. '
+                 f'{s["tables"]} pointer tables '
+                 f'({s["table_entries"]} entries) are rendered as '
+                 '<code>.word</code> rows.</p>')
+    parts.append(
+        '<p>Auto-generated names are <code>L_xxxx</code> (code) and '
+        '<code>D_xxxx</code> (data). Named labels carry a comment block '
+        'with their description and cross-references. Every name is a '
+        'link to its definition.</p>')
+    for para in extra:
+        parts.append(f'<p>{para}</p>')
+    for note in notes:
+        parts.append(f'<p>{note}</p>')
+    parts.append(f'<p><b>Research project.</b> {html.escape(NOTICE)}</p>')
+    parts.append('</div>')
+    return '\n'.join(parts) + '\n<pre>\n'
+
+
+# Shown on every generated page and in every JSON listing.
+NOTICE = ('This is a research project about annotated assembly: how to '
+          'recover and explain the structure of old software. No ROM images '
+          'are distributed, and no graphics, audio or other game assets have '
+          'been extracted or reconstructed as part of it.')
 
 HTML_HEADER = """<!DOCTYPE html>
 <html lang="en">
@@ -1446,6 +1958,7 @@ HTML_HEADER = """<!DOCTYPE html>
       .c { color: #6a737d; }
       .c a { color: #4a6fa5; }
       .g { color: #999; }
+      .r { color: #7a3e9d; }
       :target { background: #fff3a8; }
     </style>
 </head>
@@ -1458,11 +1971,26 @@ HTML_FOOTER = """</pre>
 """
 
 
-def render(rom, dis, out_path, user_labels=None, meta=None, title=None):
+def render(rom, dis, out_path, user_labels=None, meta=None, title=None,
+           json_path=None):
     labels = dict(RAM_LABELS)
     if user_labels:
         labels.update(user_labels)
-    Listing(rom, dis, labels, meta=meta, title=title).write(out_path)
+    listing = Listing(rom, dis, labels, meta=meta, title=title)
+    listing.write(out_path)
+    if json_path:
+        listing.write_json(json_path)
+
+
+# Boards this module handles when the PRG is at most 32 KB (nothing to
+# switch): NROM, CNROM, CPROM, and the bank-switching boards banked.py
+# knows, which with so little PRG behave as fixed.
+FIXED_BOARDS = (0, 3, 13, 1, 2, 4, 7, 11, 34, 66, 71, 79, 113, 118, 119, 206, 232)
+
+
+def supported(rom):
+    """Boards whose PRG is fixed in the address space."""
+    return rom['mapper'] in FIXED_BOARDS and len(rom['prg']) in (0x4000, 0x8000)
 
 
 def default_cdl_path(rom_path):
@@ -1478,13 +2006,15 @@ def open_rom(rom_path, cdl_path=None, heuristics=True):
     """Load a ROM and disassemble it, using <rom>.cdl.json when present
     (pass cdl_path=False to ignore it). Returns (rom, Disassembler)."""
     rom = load_ines(rom_path)
-    if rom['mapper'] != 0:
-        sys.exit(f'this disassembler only supports mapper 0 (got {rom["mapper"]})')
+    if not supported(rom):
+        sys.exit(f'unsupported board: mapper {rom["mapper"]} with '
+                 f'{len(rom["prg"]) // 1024} KB PRG (need fixed PRG: '
+                 f'mapper 0 or 3, 16 or 32 KB)')
     log = None
     if cdl_path is not False:
         path = cdl_path or default_cdl_path(rom_path)
         if os.path.exists(path):
-            log = load_cdl(path, rom['prg'])
+            log = load_cdl(path, rom['prg'] * (0x8000 // len(rom['prg'])))
             md5 = hashlib.md5(rom['prg']).hexdigest()
             if log.rom_md5 and log.rom_md5 != md5:
                 sys.exit(f'{path} was recorded from a different ROM')
@@ -1509,6 +2039,7 @@ def main():
     ap.add_argument('--no-heuristics', action='store_true',
                     help='only decode code that is proven or table-reached')
     ap.add_argument('--title', help='page title (default: labels _meta.title)')
+    ap.add_argument('--json', help='also write the listing as JSON here')
     args = ap.parse_args()
 
     rom, dis = open_rom(args.rom, False if args.no_cdl else args.cdl,
@@ -1533,7 +2064,8 @@ def main():
     out = args.output or os.path.splitext(args.rom)[0] + '.html'
     title = args.title or meta.get('title') or \
         os.path.splitext(os.path.basename(args.rom))[0]
-    render(rom, dis, out, user_labels=user_labels, meta=meta, title=title)
+    render(rom, dis, out, user_labels=user_labels, meta=meta, title=title,
+           json_path=args.json)
     err(f'wrote {out}')
 
 

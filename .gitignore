@@ -11,3 +11,9 @@ __pycache__/
 # Editor scratch
 *.swp
 *.swo
+
+# Batch scratch and derived label exports
+games/*
+!games/*.py
+!games/annot_brief.txt
+smb1.labels.json

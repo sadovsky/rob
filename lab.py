@@ -1,0 +1,955 @@
+#!/usr/bin/env python3
+"""Experiment bench for working out what a game's RAM and routines mean.
+
+Every command runs the ROM on the tracing 6502 (cdl.Tracer, any supported
+mapper), driven by an input script, and prints evidence rather than
+conclusions. It is the generic version of what scenarios.py / drift.py did
+for 1942, meant to be driven by a person or an LLM annotating a listing.
+
+Input scripts are space-separated steps:
+    idle*120 start*6 right+a*30          buttons*frames (a b select start
+                                         up down left right, joined by +)
+    poke:3f=04                           write a RAM byte once (hex)
+    hold:3f=04 ... release               keep RAM bytes pinned meanwhile
+    (rightx4 idle*2)x10 is not supported: build repeats in the shell.
+    Only controller 1 is driven; pin a game's pad-2 byte with hold:.
+    movie:run.fm2  movie:run.fm2:0-5000  replay an FCEUX input movie (TAS)
+
+Save states make experiments start from a known point, and remember the
+script that produced them:
+    lab.py game.nes run "idle*300 start*6 idle*240" --save play.state
+    lab.py game.nes changes "right*60 idle*30 left*60" --from play.state
+
+Commands (all take --from STATE; ADDR is hex):
+  run SCRIPT [--save F]       play; report where the machine ended up
+  view OUT.png [SCRIPT]       draw the screen (background + sprites);
+                              --every N makes a contact sheet of the script
+  changes SCRIPT              per step, the RAM bytes that changed, as
+                              addr:from>to(distinct values); --noise S
+                              leaves out bytes that also change under S;
+                              --verbose describes how each one moved
+  watch SCRIPT ADDR...        value of each address over time (--every N)
+  who ADDR... SCRIPT          which instructions read and wrote these
+                              addresses while SCRIPT ran (slow: about 10
+                              frames a second, so keep SCRIPT short)
+  calls SCRIPT                the subroutine call tree of the last frame
+  diff SCRIPT_A SCRIPT_B      same start, two inputs: RAM that ends up
+                              different, and routines only one of them ran
+  freeze ADDR=VAL... SCRIPT   hold RAM bytes for the whole script and
+                              compare the run with an unfrozen one
+  genie CODE... SCRIPT        apply Game Genie codes, compare likewise
+  sprites SCRIPT              OAM at the end, and RAM bytes that followed
+                              some sprite's coordinates throughout
+  dump [SCRIPT] [--range LO-HI]  RAM as a hex dump (default 0000-07ff)
+  find VALUE... SCRIPT        RAM bytes equal to a VALUE after SCRIPT;
+                              --keep F narrows a candidate file each time
+  cover SCRIPT [--cdl F]      add the code SCRIPT executes to the execution
+                              log (menus, shops, battles: play that random
+                              exploration never produces)
+  seek ADDR[:ADDR_HI] SCRIPT  play towards a goal: after SCRIPT, try bursts
+                              of input and keep whichever raises the value
+                              most (--frames N, --keep ADDR bytes that
+                              must not drop, e.g. health; --save F)
+With --listing game.json (from disasm.py/banked.py/batch.py --json):
+  xref ADDR                   instructions in the listing that refer to ADDR
+  show [BANK:]ADDR [-n N]     listing rows around an address
+  args NAME                   the immediate values loaded before each call
+                              of a routine (e.g. sound numbers)
+and other commands print names instead of raw addresses.
+"""
+
+import argparse
+import bisect
+import json
+import os
+import pickle
+import random
+import re
+import sys
+
+import banked
+import cdl
+import disasm
+import genie as genie_mod
+
+BUTTONS = {'a': 1, 'b': 2, 'select': 4, 'start': 8, 'up': 16, 'down': 32,
+           'left': 64, 'right': 128, 'idle': 0, 'none': 0}
+AUTO_NAME = re.compile(r'^[LD][0-9a-f]{0,2}_[0-9a-f]{4}$')
+
+
+def parse_script(text):
+    """-> [(token, kind, a, b)]: ('play', mask, frames), ('poke', addr,
+    val), ('hold', addr, val) or ('release', 0, 0)."""
+    steps = []
+    for tok in text.split():
+        low = tok.lower()
+        if low.startswith('movie:'):
+            _, path, *rng = tok.split(':')
+            frames = cdl.movie_steps(path)
+            if rng:
+                lo, _, hi = rng[0].partition('-')
+                frames = frames[int(lo or 0):int(hi) if hi else None]
+            name = os.path.basename(path)
+            steps += [(name, 'play', mask, 1) for mask, _ in frames]
+        elif low.startswith(('poke:', 'hold:')):
+            a, _, v = low[5:].partition('=')
+            steps.append((tok, low[:4], int(a, 16), int(v, 16)))
+        elif low == 'release':
+            steps.append((tok, 'release', 0, 0))
+        else:
+            name, _, n = low.partition('*')
+            mask = 0
+            for b in name.split('+'):
+                if b not in BUTTONS:
+                    sys.exit(f'unknown button {b!r} in {tok!r}')
+                mask |= BUTTONS[b]
+            steps.append((tok, 'play', mask, int(n or 1)))
+    return steps
+
+
+class Bench:
+    fceux_ram = False     # power-on RAM as FCEUX has it (set by --fceux-ram)
+
+    def __init__(self, rom_path, state=None, genie=()):
+        fceux_ram = Bench.fceux_ram
+        self.rom = disasm.load_ines(rom_path)
+        prg = bytearray(self.rom['prg'])
+        for code in genie:
+            addr, value, compare = genie_mod.decode(code)
+            hits = 0
+            for off in range(addr & 0x1fff, len(prg), 0x2000):
+                if len(prg) <= 0x8000 and off != (addr - 0x8000) % len(prg):
+                    continue
+                if compare is None or prg[off] == compare:
+                    prg[off] = value
+                    hits += 1
+            print(f'; genie {code}: ${addr:04x} <- ${value:02x} '
+                  f'({hits} ROM byte{"s" if hits != 1 else ""} patched)')
+        cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
+        self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'])
+        cdl.POWER_ON_RAM = None
+        self.history = ''            # how the current state was reached
+        if state:
+            with open(state, 'rb') as f:
+                snap = pickle.load(f)
+            if isinstance(snap, dict):
+                self.history = snap.get('script', '')
+                snap = snap['snap']
+            self.t.restore(snap)
+
+    def ram(self):
+        return bytes(self.t.mem[:0x800])
+
+    def play(self, steps, each=None, freeze=()):
+        """Run a parsed script. `each(frame_no, token)` is called after
+        every frame."""
+        t = self.t
+        held = dict(freeze)
+        n = 0
+        for tok, kind, a, b in steps:
+            if kind == 'poke':
+                t.mem[a] = b
+            elif kind == 'hold':
+                held[a] = b
+            elif kind == 'release':
+                held = dict(freeze)
+            else:
+                for _ in range(b):
+                    for addr, v in held.items():
+                        t.mem[addr] = v
+                    t.frame(a)
+                    n += 1
+                    if each:
+                        each(n, tok)
+        return n
+
+    def save(self, path, script):
+        with open(path, 'wb') as f:
+            pickle.dump({'snap': self.t.snapshot(),
+                         'script': (self.history + ' ' + script).strip()}, f)
+
+    def key(self, pc):
+        """ROM offset (banked) or CPU address for a code address."""
+        t = self.t
+        if t.banked and pc >= 0x8000:
+            return t.slots[(pc >> 13) & 3] + (pc & 0x1fff)
+        return pc
+
+    def executed(self):
+        t = self.t
+        if t.banked:
+            t.flush()
+            flags = t.rom_code
+            return {i for i in range(len(flags)) if flags[i]}
+        return {0x8000 + i for i in range(0x8000) if t.code[i]}
+
+    def quiet(self):
+        """RAM not worth reporting: the stack and the sprite buffer."""
+        page = self.t.oam_page & 7
+        return lambda a: 0x1a0 <= a < 0x200 or (a >> 8) == page
+
+    def stepping(self, hook):
+        """Make the tracer call hook(pc) before every instruction."""
+        t = self.t
+        orig = t._exec
+
+        def stepped(budget):
+            left = budget
+            while left > 0:
+                pc = t.pc
+                if t.nmi:
+                    pc = t.mem[0xfffa] | (t.mem[0xfffb] << 8)
+                hook(pc)
+                left -= 1 - orig(1)
+            return left
+        t._exec = stepped
+
+
+# ---------------------------------------------------------------------
+# Listing lookups
+# ---------------------------------------------------------------------
+class ListingIndex:
+    def __init__(self, path):
+        with open(path) as f:
+            self.doc = json.load(f)
+        self.banked = self.doc['format'] == 'rob-listing-2'
+        self.sections = []           # (bank, rom_off, cpu_base, size, items)
+        if self.banked:
+            for b in self.doc['banks']:
+                self.sections.append((b['bank'], b['rom_offset'],
+                                      int(b['addr'], 16), b['bytes'], b['listing']))
+        else:
+            base = int(self.doc['rom']['base'], 16)
+            self.sections.append((None, 0, base, 0x10000 - base,
+                                  self.doc['listing']))
+        self.ram_names = {int(k, 16): v['name']
+                          for k, v in self.doc['labels'].items()
+                          if ':' not in k and int(k, 16) < 0x8000}
+        # Code labels in key order, to name the routine holding an address.
+        # `named` holds only curated names; `keys` every label.
+        self.keys, self.names = [], []
+        self.ckeys, self.cnames = [], []
+        for bank, rom_off, cpu, size, items in self.sections:
+            for it in items:
+                if it.get('label') and it['kind'] == 'code':
+                    k = rom_off + int(it['addr'], 16) - cpu if self.banked \
+                        else int(it['addr'], 16)
+                    self.keys.append(k)
+                    self.names.append(it['label'])
+                    if not AUTO_NAME.match(it['label']):
+                        self.ckeys.append(k)
+                        self.cnames.append(it['label'])
+
+    def routine(self, key, exact=True):
+        """Name for a code location: the curated routine it is in if one
+        starts within $400 before it, else the nearest label."""
+        for keys, names, reach in ((self.ckeys, self.cnames, 0x400),
+                                   (self.keys, self.names, 0x300)):
+            i = bisect.bisect_right(keys, key) - 1
+            if i >= 0 and key - keys[i] <= reach and \
+                    (not self.banked or keys[i] >> 13 == key >> 13):
+                d = key - keys[i]
+                return names[i] + (f'+${d:x}' if d and exact else '')
+        return f'+${key:05x}' if self.banked else f'${key:04x}'
+
+    def fmt(self, it, bank):
+        tag = f'{bank:02x}:' if bank is not None else ''
+        lab = it.get('label', '')
+        if it['kind'] == 'code':
+            return (f'{tag}{it["addr"]}  {lab:<17s} {it["op"]} {it.get("arg", "")}'
+                    f'{"   ; guess" if it.get("origin") == "guess" else ""}'
+                    + ''.join(f'   ; operand byte ${o["addr"]} = {o["name"]}'
+                              for o in it.get('operand_labels', ())))
+        if it['kind'] == 'pointer':
+            return f'{tag}{it["addr"]}  {lab:<17s} .word {it.get("arg") or it.get("target", "?")}'
+        raw = it['bytes']
+        return (f'{tag}{it["addr"]}  {lab:<17s} .byte '
+                + ' '.join(raw[i:i + 2] for i in range(0, min(len(raw), 48), 2))
+                + (f' … ({len(raw) // 2} bytes)' if len(raw) > 48 else ''))
+
+    def xref(self, addr):
+        want = f'{addr:04x}'
+        out = []
+        for bank, rom_off, cpu, size, items in self.sections:
+            cur = ''
+            for it in items:
+                if it.get('label') and it['kind'] == 'code' and \
+                        not AUTO_NAME.match(it['label']):
+                    cur = it['label']
+                if it.get('ref') == want:
+                    out.append((cur, self.fmt(it, bank)))
+        return out
+
+    def show(self, bank, addr, n):
+        for b, rom_off, cpu, size, items in self.sections:
+            if (bank is not None and b != bank) or not cpu <= addr < cpu + size:
+                continue
+            addrs = [int(it['addr'], 16) for it in items]
+            i = max(0, bisect.bisect_right(addrs, addr) - 1)
+            return [self.fmt(it, b) for it in items[i:i + n]]
+        return []
+
+    def call_args(self, name):
+        out = []
+        for bank, rom_off, cpu, size, items in self.sections:
+            cur = ''
+            for i, it in enumerate(items):
+                if it.get('label') and it['kind'] == 'code' and \
+                        not AUTO_NAME.match(it['label']):
+                    cur = it['label']
+                if it['kind'] == 'code' and it['op'] in ('jsr', 'jmp') \
+                        and it.get('arg') == name:
+                    loads = {}
+                    for prev in reversed(items[max(0, i - 4):i]):
+                        if prev['kind'] != 'code':
+                            break
+                        if prev['op'] in ('lda', 'ldx', 'ldy') and \
+                                prev.get('arg', '').startswith('#'):
+                            loads.setdefault(prev['op'][2].upper(), prev['arg'])
+                    tag = f'{bank:02x}:' if bank is not None else ''
+                    out.append((f'{tag}{it["addr"]}', cur,
+                                ' '.join(f'{r}={v}' for r, v in sorted(loads.items()))))
+        return out
+
+
+def nm(ix, addr):
+    name = ix.ram_names.get(addr) if ix else None
+    return f'${addr:04x}' + (f' {name}' if name else '')
+
+
+# ---------------------------------------------------------------------
+# Drawing the screen
+# ---------------------------------------------------------------------
+NES_PALETTE = [
+    (84, 84, 84), (0, 30, 116), (8, 16, 144), (48, 0, 136), (68, 0, 100), (92, 0, 48), (84, 4, 0), (60, 24, 0),
+    (32, 42, 0), (8, 58, 0), (0, 64, 0), (0, 60, 0), (0, 50, 60), (0, 0, 0), (0, 0, 0), (0, 0, 0),
+    (152, 150, 152), (8, 76, 196), (48, 50, 236), (92, 30, 228), (136, 20, 176), (160, 20, 100), (152, 34, 32), (120, 60, 0),
+    (84, 90, 0), (40, 114, 0), (8, 124, 0), (0, 118, 40), (0, 102, 120), (0, 0, 0), (0, 0, 0), (0, 0, 0),
+    (236, 238, 236), (76, 154, 236), (120, 124, 236), (176, 98, 236), (228, 84, 236), (236, 88, 180), (236, 106, 100), (212, 136, 32),
+    (160, 170, 0), (116, 196, 0), (76, 208, 32), (56, 204, 108), (56, 180, 204), (60, 60, 60), (0, 0, 0), (0, 0, 0),
+    (236, 238, 236), (168, 204, 236), (188, 188, 236), (212, 178, 236), (236, 174, 236), (236, 174, 212), (236, 180, 176), (228, 196, 144),
+    (204, 210, 120), (180, 222, 120), (168, 226, 144), (152, 226, 180), (160, 214, 228), (160, 162, 160), (0, 0, 0), (0, 0, 0)]
+
+
+def _chr_reader(t):
+    """Function addr -> pattern-table byte, honouring CHR banking for the
+    boards whose CHR registers the tracer keeps."""
+    ch, r, m = t.chr, t.mreg, t.mapper
+    if not ch:
+        return lambda a: t.vram[a]              # CHR RAM
+    n = len(ch)
+    if m in cdl.MMC3_LIKE:
+        inv = 0x1000 if r[0] & 0x80 else 0
+
+        def rd(a):
+            a ^= inv
+            if a < 0x1000:
+                return ch[((r[1 + (a >> 11)] & 0xfe) * 0x400 + (a & 0x7ff)) % n]
+            return ch[(r[3 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n]
+        return rd
+    if m == 1:
+        if r[2] & 0x10:
+            return lambda a: ch[(r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n]
+        return lambda a: ch[((r[3] & 0x1e) * 0x1000 + a) % n]
+    if m in (11, 66, 79, 113):
+        return lambda a: ch[(r[9] * 0x2000 + a) % n]
+    return lambda a: t.vram[a]                  # CNROM: tracer swaps vram
+
+
+def render(t):
+    """The current frame as a PIL image: the nametable PPUCTRL selects
+    (scroll position is not tracked) with sprites on top."""
+    from PIL import Image
+    rd = _chr_reader(t)
+    v = t.vram
+    cache = {}
+
+    def tile(base, n):
+        k = (base, n)
+        if k not in cache:
+            rows = []
+            for y in range(8):
+                lo, hi = rd(base + n * 16 + y), rd(base + n * 16 + y + 8)
+                rows.append([((lo >> (7 - x)) & 1) | (((hi >> (7 - x)) & 1) << 1)
+                             for x in range(8)])
+            cache[k] = rows
+        return cache[k]
+    img = Image.new('RGB', (256, 240))
+    p = img.load()
+    nt = 0x2000 + 0x400 * (t.ctrl & 3)
+    if not any(v[nt:nt + 0x3c0]):
+        nt = 0x2000
+    bg = 0x1000 if t.ctrl & 0x10 else 0
+    for ty in range(30):
+        for tx in range(32):
+            n = v[nt + ty * 32 + tx]
+            at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
+            pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
+            px = tile(bg, n)
+            for y in range(8):
+                row = px[y]
+                for x in range(8):
+                    c = row[x]
+                    p[tx * 8 + x, ty * 8 + y] = NES_PALETTE[
+                        v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
+    tall = bool(t.ctrl & 0x20)
+    sp = 0x1000 if t.ctrl & 8 else 0
+    for s in range(63, -1, -1):
+        y, n, attr, x = t.oam[s * 4:s * 4 + 4]
+        if y >= 0xef:
+            continue
+        rows = 16 if tall else 8
+        for yy in range(rows):
+            sy = rows - 1 - yy if attr & 0x80 else yy
+            if tall:
+                px = tile(0x1000 if n & 1 else 0, (n & 0xfe) + (sy >> 3))
+            else:
+                px = tile(sp, n)
+            for xx in range(8):
+                c = px[sy & 7][7 - xx if attr & 0x40 else xx]
+                if c and x + xx < 256 and y + 1 + yy < 240:
+                    p[x + xx, y + 1 + yy] = NES_PALETTE[
+                        v[0x3f10 + (attr & 3) * 4 + c] & 63]
+    return img
+
+
+def cmd_view(args, ix):
+    from PIL import Image
+    b = Bench(args.rom, args.state)
+    shots = []
+    if args.every:
+        b.play(parse_script(args.script or ''),
+               each=lambda n, tok: shots.append((n, render(b.t)))
+               if n % args.every == 0 else None)
+    else:
+        b.play(parse_script(args.script or ''))
+    if not shots:
+        shots = [(b.t.frames, render(b.t))]
+    shots = shots[:48]
+    cols = min(len(shots), 6)
+    rows = (len(shots) + cols - 1) // cols
+    scale = 2 if len(shots) == 1 else 1
+    sheet = Image.new('RGB', (cols * 256, rows * 240))
+    for i, (_n, img) in enumerate(shots):
+        sheet.paste(img, ((i % cols) * 256, (i // cols) * 240))
+    if scale > 1:
+        sheet = sheet.resize((sheet.width * scale, sheet.height * scale), Image.NEAREST)
+    sheet.save(args.out)
+    print(f'wrote {args.out}: {len(shots)} frame(s)'
+          + (f' at script frames {[n for n, _ in shots]}' if len(shots) > 1 else '')
+          + f'; ppuctrl=${b.t.ctrl:02x} ppumask=${b.t.mask:02x}')
+
+
+# ---------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------
+def shape(vals):
+    """Describe how a byte moved over a run of frames."""
+    d = [(b - a) & 0xff for a, b in zip(vals, vals[1:])]
+    moves = [x for x in d if x]
+    if not moves:
+        return 'steady'
+    ups = sum(1 for x in moves if x < 0x80)
+    kinds = 'up' if ups == len(moves) else 'down' if ups == 0 else 'both ways'
+    steps = sorted({x if x < 0x80 else x - 256 for x in moves})
+    every = len(d) / len(moves)
+    return (f'{kinds}, {len(moves)} changes (about every {every:.1f} frames), '
+            f'steps {steps[:4]}{"…" if len(steps) > 4 else ""}, '
+            f'{len(set(vals))} distinct values')
+
+
+def cmd_run(args, ix):
+    b = Bench(args.rom, args.state)
+    n = b.play(parse_script(args.script))
+    t = b.t
+    print(f'ran {n} frames; pc=${t.pc:04x} ppuctrl=${t.ctrl:02x} ppumask=${t.mask:02x}'
+          + (f' banks={[s >> 13 for s in t.slots]}' if t.banked else ''))
+    print(f'opcodes executed: {len(b.executed())}; '
+          f'non-zero RAM bytes: {sum(1 for x in b.ram() if x)}')
+    if args.save:
+        b.save(args.save, args.script)
+        print(f'saved state to {args.save}')
+
+
+def cmd_changes(args, ix):
+    b = Bench(args.rom, args.state)
+    skip = b.quiet()
+    noise = set()
+    if args.noise:
+        nb = Bench(args.rom, args.state)
+        h = [nb.ram()]
+        nb.play(parse_script(args.noise), each=lambda n, tok: h.append(nb.ram()))
+        noise = {a for a in range(0x800) if len({r[a] for r in h}) > 1}
+    if args.ignore:
+        with open(args.ignore) as f:
+            noise |= {int(x, 16) for x in f.read().split()}
+    hist = [b.ram()]
+    marks = []
+    b.play(parse_script(args.script),
+           each=lambda n, tok: (hist.append(b.ram()), marks.append(tok)))
+    skip = b.quiet()
+    i = 0
+    while i < len(marks):
+        j = i
+        while j < len(marks) and marks[j] == marks[i]:
+            j += 1
+        rows = []
+        for a in range(0x800):
+            if a in noise or skip(a):
+                continue
+            vals = [h[a] for h in hist[i:j + 1]]
+            if len(set(vals)) > 1:
+                rows.append((a, vals))
+        print(f'== {marks[i]} (frames {i + 1}-{j}): {len(rows)} bytes changed')
+        if args.verbose:
+            for a, vals in rows[:args.limit]:
+                print(f'  {nm(ix, a):<28s} ${vals[0]:02x} -> ${vals[-1]:02x}  {shape(vals)}')
+            if len(rows) > args.limit:
+                print(f'  … {len(rows) - args.limit} more (raise --limit)')
+        else:
+            print(' '.join(
+                f'{(ix.ram_names.get(a) + "@") if ix and a in ix.ram_names else ""}'
+                f'{a:03x}:{v[0]:02x}>{v[-1]:02x}({len(set(v))})' for a, v in rows))
+        i = j
+    print('(stack page and sprite buffer page left out'
+          + (f'; {len(noise)} noisy bytes left out' if noise else '') + ')')
+
+
+def cmd_watch(args, ix):
+    addrs = [int(a, 16) for a in args.addrs]
+    b = Bench(args.rom, args.state)
+    print('frame  step            ' + ' '.join(f'{a:04x}' for a in addrs))
+    last = [None]
+
+    def each(n, tok):
+        vals = [b.t.mem[a] for a in addrs]
+        if n % args.every == 0 or (args.on_change and vals != last[0]):
+            print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in vals))
+        last[0] = vals
+        last.append((n, tok))
+    b.play(parse_script(args.script), each=each)
+    if len(last) > 1 and last[-1][0] % args.every:
+        n, tok = last[-1]
+        print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in last[0]) + '  (end)')
+
+
+_READS = {'lda', 'ldx', 'ldy', 'cmp', 'cpx', 'cpy', 'and', 'ora', 'eor',
+          'adc', 'sbc', 'bit'}
+_WRITES = {'sta', 'stx', 'sty'}
+_RMW = {'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
+
+
+def cmd_who(args, ix):
+    watch = {int(a, 16) for a in args.addrs}
+    b = Bench(args.rom, args.state)
+    t = b.t
+    mem = t.mem
+    hits = {}                       # (addr, 'r'|'w', key) -> [count, pc, last value]
+
+    def hook(pc):
+        info = disasm.OPCODES.get(mem[pc])
+        if info is None:
+            return
+        mnem, mode = info
+        if mode in ('imp', 'acc', 'imm', 'rel'):
+            return
+        lo = mem[(pc + 1) & 0xffff]
+        if mode == 'zp':
+            ea = lo
+        elif mode == 'zpx':
+            ea = (lo + t.x) & 0xff
+        elif mode == 'zpy':
+            ea = (lo + t.y) & 0xff
+        elif mode in ('abs', 'abx', 'aby'):
+            ea = lo | (mem[(pc + 2) & 0xffff] << 8)
+            ea = (ea + (t.x if mode == 'abx' else t.y if mode == 'aby' else 0)) & 0xffff
+        elif mode in ('iny', 'inx'):
+            z = lo if mode == 'iny' else (lo + t.x) & 0xff
+            for p in (z, (z + 1) & 0xff):          # the pointer itself is read
+                if p in watch:
+                    h = hits.setdefault((p, 'r', b.key(pc)), [0, pc, 0])
+                    h[0] += 1
+            ea = mem[z] | (mem[(z + 1) & 0xff] << 8)
+            if mode == 'iny':
+                ea = (ea + t.y) & 0xffff
+        else:
+            return
+        if ea < 0x2000:
+            ea &= 0x7ff
+        if ea not in watch:
+            return
+        kinds = ('r' if mnem in _READS else 'w' if mnem in _WRITES
+                 else 'rw' if mnem in _RMW else '')
+        val = t.a if mnem == 'sta' else t.x if mnem == 'stx' else \
+            t.y if mnem == 'sty' else (mem[ea] + 1) & 0xff if mnem == 'inc' \
+            else (mem[ea] - 1) & 0xff if mnem == 'dec' else mem[ea]
+        for k in kinds:
+            h = hits.setdefault((ea, k, b.key(pc)), [0, pc, 0])
+            h[0] += 1
+            h[2] = val
+    b.stepping(hook)
+    n = b.play(parse_script(args.script))
+    print(f'{n} frames')
+    for addr in sorted(watch):
+        for k, word in (('w', 'written by'), ('r', 'read by')):
+            rows = sorted(((c, key, pc, v) for (a, kk, key), (c, pc, v) in hits.items()
+                           if a == addr and kk == k), reverse=True)
+            print(f'{nm(ix, addr)} {word}: ' + ('nothing' if not rows else ''))
+            for c, key, pc, v in rows[:args.limit]:
+                where = ix.routine(key) if ix else ''
+                bank = (f'{(key >> 13) // banked.native_units(t.mapper):02x}:'
+                        if t.banked and pc >= 0x8000 else '')
+                mnem = disasm.OPCODES[mem[pc]][0] if b.key(pc) == key else '?'
+                print(f'  {bank}{pc:04x} {where:<28s} {c:6d} times'
+                      + (f', last value ${v:02x}' if k == 'w' else ''))
+
+
+def cmd_calls(args, ix):
+    b = Bench(args.rom, args.state)
+    steps = parse_script(args.script)
+    t = b.t
+    mem = t.mem
+    b.play(steps[:-1] if len(steps) > 1 else [])
+    last = steps[-1]
+    if last[1] == 'play' and last[3] > 1:
+        b.play([(last[0], 'play', last[2], last[3] - 1)])
+        last = (last[0], 'play', last[2], 1)
+    events = []                      # (depth, key)
+    depth = [0]
+
+    def hook(pc):
+        op = mem[pc]
+        if op == 0x20:
+            tgt = mem[(pc + 1) & 0xffff] | (mem[(pc + 2) & 0xffff] << 8)
+            depth[0] += 1
+            events.append((depth[0], tgt))
+        elif op in (0x60, 0x40):
+            depth[0] = max(0, depth[0] - 1)
+    b.stepping(hook)
+    # Resolve names while the banks are still as they were at call time.
+    named = []
+    orig_hook_events = events
+
+    def name_now():
+        while len(named) < len(events):
+            d, tgt = events[len(named)]
+            named.append((d, ix.routine(b.key(tgt), exact=False) if ix
+                          else f'${tgt:04x}'))
+    b.play([last], each=lambda n, tok: name_now())
+    name_now()
+    # NB: names are resolved at the end of the frame, so a call made while
+    # another bank was mapped can be shown under the wrong bank's name.
+    print(f'calls in the last frame ({len(named)} jsr; names resolved with '
+          f'the banks mapped at the end of the frame):')
+    out = []
+    for d, name in named:
+        line = '  ' * min(d, 12) + name
+        if out and out[-1][0] == line:
+            out[-1][1] += 1
+        else:
+            out.append([line, 1])
+    for line, c in out[:args.limit * 4]:
+        print(line + (f'  x{c}' if c > 1 else ''))
+    if len(out) > args.limit * 4:
+        print(f'… {len(out) - args.limit * 4} more lines (raise --limit)')
+
+
+def report_pair(ix, a, b, name_a, name_b, limit):
+    ra, rb = a.ram(), b.ram()
+    skip = a.quiet()
+    rows = [x for x in range(0x800) if ra[x] != rb[x] and not skip(x)]
+    print(f'RAM that differs at the end: {len(rows)} bytes '
+          f'(stack and sprite buffer not shown)')
+    for x in rows[:limit]:
+        print(f'  {nm(ix, x):<28s} {name_a}=${ra[x]:02x}  {name_b}=${rb[x]:02x}')
+    if len(rows) > limit:
+        print(f'  … {len(rows) - limit} more')
+    ea, eb = a.executed(), b.executed()
+    for label, only in ((name_a, ea - eb), (name_b, eb - ea)):
+        if ix:
+            groups = {}
+            for k in sorted(only):
+                r = ix.routine(k, exact=False)
+                groups[r] = groups.get(r, 0) + 1
+            top = sorted(groups.items(), key=lambda kv: -kv[1])[:limit]
+            print(f'code only {label} ran: {len(only)} opcodes in '
+                  f'{len(groups)} routines')
+            for r, n in top:
+                print(f'  {r:<28s} {n} opcodes')
+        else:
+            print(f'code only {label} ran: {len(only)} opcodes '
+                  f'(pass --listing to name the routines)')
+
+
+def cmd_diff(args, ix):
+    a = Bench(args.rom, args.state)
+    b = Bench(args.rom, args.state)
+    a.play(parse_script(args.script))
+    b.play(parse_script(args.script_b))
+    report_pair(ix, a, b, 'A', 'B', args.limit)
+
+
+def cmd_freeze(args, ix):
+    freeze = []
+    for spec in args.pairs:
+        a, _, v = spec.partition('=')
+        freeze.append((int(a, 16), int(v, 16)))
+    a = Bench(args.rom, args.state)
+    b = Bench(args.rom, args.state)
+    a.play(parse_script(args.script))
+    b.play(parse_script(args.script), freeze=freeze)
+    report_pair(ix, a, b, 'normal', 'frozen', args.limit)
+
+
+def cmd_genie(args, ix):
+    a = Bench(args.rom, args.state)
+    b = Bench(args.rom, args.state, genie=args.codes)
+    a.play(parse_script(args.script))
+    b.play(parse_script(args.script))
+    report_pair(ix, a, b, 'normal', 'patched', args.limit)
+
+
+def cmd_sprites(args, ix):
+    b = Bench(args.rom, args.state)
+    oam_hist, ram_hist = [], []
+    b.play(parse_script(args.script),
+           each=lambda n, tok: (oam_hist.append(bytes(b.t.oam)),
+                                ram_hist.append(b.ram())))
+    oam = b.t.oam
+    print('OAM at the end (sprites on screen):')
+    shown = 0
+    for i in range(64):
+        y, tile, attr, x = oam[i * 4:i * 4 + 4]
+        if y < 0xef and shown < 24:
+            print(f'  #{i:02d} x={x:3d} y={y:3d} tile=${tile:02x} attr=${attr:02x}')
+            shown += 1
+    # Engines shuffle OAM order to flicker, so match against the set of
+    # sprite coordinates each frame rather than against one OAM slot.
+    skip = b.quiet()
+    print('RAM bytes that stayed a fixed distance from some sprite '
+          'coordinate on every frame:')
+    found = 0
+    for comp, name in ((3, 'x'), (0, 'y')):
+        sets = [{o[i * 4 + comp] for i in range(64) if o[i * 4] < 0xef}
+                for o in oam_hist]
+        for a in range(0x800):
+            if skip(a):
+                continue
+            rs = [r[a] for r in ram_hist]
+            if len(set(rs)) < 6:
+                continue
+            for lag in (0, 1):
+                pairs = list(zip(sets[lag:], rs[:len(rs) - lag]))
+                best = None
+                for d in range(-16, 17):
+                    if all((r + d) & 0xff in s for s, r in pairs if s):
+                        best = d if best is None or abs(d) < abs(best) else best
+                if best is not None:
+                    print(f'  a sprite {name} = {nm(ix, a)} {best:+d}'
+                          f'{" (one frame later)" if lag else ""}; '
+                          f'{len(set(rs))} distinct values')
+                    found += 1
+                    break
+    if not found:
+        print('  none (use a script in which something moves steadily)')
+
+
+def cmd_find(args, ix):
+    vals = {int(x, 16) for x in args.values}
+    b = Bench(args.rom, args.state)
+    b.play(parse_script(args.script))
+    ram = b.ram()
+    skip = b.quiet()
+    hits = {a for a in range(0x800) if ram[a] in vals and not skip(a)}
+    if args.keep and os.path.exists(args.keep):
+        with open(args.keep) as f:
+            hits &= {int(x, 16) for x in f.read().split()}
+    if args.keep:
+        with open(args.keep, 'w') as f:
+            f.write(' '.join(f'{a:04x}' for a in sorted(hits)))
+    print(f'{len(hits)} candidate bytes'
+          + (f' (kept in {args.keep})' if args.keep else ''))
+    for a in sorted(hits)[:args.limit]:
+        print(f'  {nm(ix, a)} = ${ram[a]:02x}')
+
+
+def cmd_dump(args, ix):
+    b = Bench(args.rom, args.state)
+    b.play(parse_script(args.script or ''))
+    lo, _, hi = args.range.partition('-')
+    lo, hi = int(lo, 16) & ~15, int(hi, 16)
+    for a in range(lo, hi + 1, 16):
+        print(f'{a:04x}  ' + ' '.join(f'{b.t.mem[a + i]:02x}' for i in range(16)))
+
+
+def cmd_cover(args, ix):
+    """Add what a scripted run executes to the execution log."""
+    import hashlib
+    b = Bench(args.rom, args.state)
+    rom = b.rom
+    big = len(rom['prg']) > 0x8000
+    prg = rom['prg'] if big else rom['prg'] * (0x8000 // len(rom['prg']))
+    path = args.cdl or cdl.cdl_path_for(args.rom)
+    log = cdl.CDL.load(path, prg) if os.path.exists(path) else cdl.CDL(prg, banked=big)
+    log.rom_md5 = hashlib.md5(rom['prg']).hexdigest()
+    before = sum(log.code)
+    n = b.play(parse_script(args.script))
+    b.t.frames = n            # only this run's frames count towards the log
+    log.absorb(b.t)
+    log.runs.append({'name': 'script: ' + (b.history + ' ' + args.script).strip()[:300],
+                     'frames': n, 'genie': []})
+    log.save(path)
+    print(f'{path}: +{sum(log.code) - before} opcodes ({sum(log.code)} total) '
+          f'from {n} scripted frames')
+
+
+def cmd_seek(args, ix):
+    lo, _, hi = args.goal.partition(':')
+    lo = int(lo, 16)
+    hi = int(hi, 16) if hi else None
+    keep = [int(a, 16) for a in args.keep or []]
+    b = Bench(args.rom, args.state)
+    t = b.t
+    b.play(parse_script(args.script))
+    rng = random.Random(args.seed)
+
+    def value():
+        return t.mem[lo] | ((t.mem[hi] << 8) if hi is not None else 0)
+    dirs = [0x80, 0x80, 0x80, 0x40, 0x10, 0x20, 0x90, 0xa0, 0]
+    best = value()
+    floor = [t.mem[a] for a in keep]
+    trail = [(t.snapshot(), best)]
+    route = []
+    done = stuck = 0
+    while done < args.frames:
+        base = trail[-1][0]
+        choice = None
+        for _ in range(args.tries):
+            t.restore(base)
+            burst = []
+            for _ in range(rng.randint(1, 3)):
+                act = rng.choice(dirs) | rng.choice((0, 0, 1, 2, 3))
+                n = rng.randint(4, 40)
+                burst.append((act, n))
+                for _ in range(n):
+                    t.frame(act)
+            ok = all(t.mem[a] >= f for a, f in zip(keep, floor))
+            v = value()
+            if ok and (choice is None or v > choice[0]):
+                choice = (v, t.snapshot(), burst)
+        if choice and choice[0] > best:
+            best = choice[0]
+            trail.append((choice[1], best))
+            route += choice[2]
+            done += sum(n for _, n in choice[2])
+            stuck = 0
+        else:
+            stuck += 1
+            done += 30
+            if stuck >= 4 and len(trail) > 1:
+                trail.pop()                    # back up and try another way
+                stuck = 0
+    t.restore(trail[-1][0])
+    names = {v: k for k, v in BUTTONS.items() if k not in ('none',)}
+
+    def spell(mask):
+        return '+'.join(n for bit, n in sorted(names.items()) if bit and mask & bit) or 'idle'
+    print(f'{nm(ix, lo)} went from {trail[0][1]} to {best} over {len(trail) - 1} '
+          f'accepted bursts')
+    print('route: ' + ' '.join(f'{spell(m)}*{n}' for m, n in route[-40:]))
+    if args.save:
+        b.save(args.save, args.script + ' ' + ' '.join(
+            f'{spell(m)}*{n}' for m, n in route))
+        print(f'saved state to {args.save}')
+
+
+def cmd_xref(args, ix):
+    if not ix:
+        sys.exit('xref needs --listing')
+    rows = ix.xref(int(args.addr, 16))
+    print(f'{len(rows)} references to ${int(args.addr, 16):04x}')
+    for routine, line in rows[:args.limit]:
+        print(f'  in {routine:<20s} {line}')
+
+
+def cmd_show(args, ix):
+    if not ix:
+        sys.exit('show needs --listing')
+    bank, _, addr = args.addr.rpartition(':')
+    for line in ix.show(int(bank, 16) if bank else None, int(addr, 16), args.n):
+        print(line)
+
+
+def cmd_args(args, ix):
+    if not ix:
+        sys.exit('args needs --listing')
+    rows = ix.call_args(args.addr)
+    print(f'{len(rows)} calls of {args.addr}')
+    for where, routine, loads in rows[:args.limit * 5]:
+        print(f'  {where}  in {routine:<24s} {loads}')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 epilog=__doc__.split('\n\n', 1)[1])
+    ap.add_argument('rom')
+    ap.add_argument('--listing', help='JSON listing, for names and xrefs')
+    ap.add_argument('--fceux-ram', action='store_true',
+                    help="start with FCEUX's power-on RAM pattern instead of "
+                         'zeros; needed to replay some .fm2 movies in sync')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+
+    def add(name, fn, *first, script=True):
+        p = sub.add_parser(name)
+        for a in first:
+            p.add_argument(a, nargs='+' if a in ('addrs', 'pairs', 'codes', 'values') else None)
+        if script == 'opt':
+            p.add_argument('script', nargs='?', default='')
+        elif script:
+            p.add_argument('script')
+        p.add_argument('--from', dest='state', help='start from a saved state')
+        p.add_argument('--limit', type=int, default=40)
+        p.set_defaults(fn=fn)
+        return p
+    add('run', cmd_run).add_argument('--save')
+    p = add('view', cmd_view, 'out', script='opt')
+    p.add_argument('--every', type=int, default=0)
+    p = add('changes', cmd_changes)
+    p.add_argument('--noise', help='script whose changing bytes are left out')
+    p.add_argument('--ignore', help='file of hex addresses to leave out')
+    p.add_argument('--verbose', action='store_true')
+    p = sub.add_parser('watch')
+    p.add_argument('script')
+    p.add_argument('addrs', nargs='+')
+    p.add_argument('--from', dest='state')
+    p.add_argument('--every', type=int, default=10)
+    p.add_argument('--on-change', action='store_true')
+    p.set_defaults(fn=cmd_watch)
+    add('who', cmd_who, 'addrs')
+    add('calls', cmd_calls)
+    add('diff', cmd_diff).add_argument('script_b')
+    add('freeze', cmd_freeze, 'pairs')
+    add('genie', cmd_genie, 'codes')
+    add('sprites', cmd_sprites)
+    add('find', cmd_find, 'values').add_argument('--keep')
+    add('dump', cmd_dump, script='opt').add_argument('--range', default='0000-07ff')
+    add('cover', cmd_cover).add_argument('--cdl', help='default: <rom>.cdl.json')
+    p = add('seek', cmd_seek, 'goal')
+    p.add_argument('--frames', type=int, default=1200)
+    p.add_argument('--tries', type=int, default=10)
+    p.add_argument('--keep', action='append',
+                   help='RAM byte that must not drop (repeatable)')
+    p.add_argument('--seed', type=int, default=1)
+    p.add_argument('--save')
+    add('xref', cmd_xref, 'addr', script=False)
+    add('show', cmd_show, 'addr', script=False).add_argument('-n', type=int, default=30)
+    add('args', cmd_args, 'addr', script=False)
+    args = ap.parse_args()
+    Bench.fceux_ram = args.fceux_ram
+    ix = ListingIndex(args.listing) if args.listing else None
+    args.fn(args, ix)
+
+
+if __name__ == '__main__':
+    main()

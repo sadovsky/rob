@@ -14,15 +14,23 @@ import sys
 
 ROM = sys.argv[1] if len(sys.argv) > 1 else '1942.nes'
 LISTING = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(ROM)[0] + '.html'
-PRG = open(ROM, 'rb').read()[16:16 + 32768]
+_raw = open(ROM, 'rb').read()
+_off = 16 + (512 if _raw[6] & 4 else 0)
+PRG = _raw[_off:_off + _raw[4] * 16384]
+SIZE = len(PRG)
+# Where the rows that follow live: (ROM offset, CPU address) of a range.
+# Fixed-PRG listings have one range; bank-switched ones announce each with
+# a "; ---- ROM $xxxxx-$xxxxx at $aaaa-$aaaa ----" line.
+rom_base, cpu_base = 0, 0x10000 - min(SIZE, 0x8000)
+MARK = re.compile(r'^; ---- ROM \$([0-9a-f]+)-\$[0-9a-f]+ at \$([0-9a-f]{4})-')
 TAG = re.compile(r'<[^>]*>')
 
 # Each disassembly line begins with: "xxxx: bb bb bb..." (4-hex addr + colon
 # + space, then space-separated 2-hex bytes; possibly trailing " ..").
 LINE = re.compile(r'^([0-9a-f]{4}): ((?:[0-9a-f]{2} )+)')
 
-reconstructed = bytearray(0x8000)
-seen = bytearray(0x8000)  # 1 if this byte was emitted somewhere
+reconstructed = bytearray(SIZE)
+seen = bytearray(SIZE)  # 1 if this byte was emitted somewhere
 errors = []
 
 for lineno, line in enumerate(open(LISTING), 1):
@@ -31,6 +39,10 @@ for lineno, line in enumerate(open(LISTING), 1):
     # round-trip we want every byte present, so look for either the bytes
     # column directly, OR the operand column ".byte $aa, $bb, $cc, ..." for
     # data rows.
+    mk = MARK.match(line)
+    if mk:
+        rom_base, cpu_base = int(mk.group(1), 16), int(mk.group(2), 16)
+        continue
     m = LINE.match(line)
     if not m:
         continue
@@ -51,8 +63,8 @@ for lineno, line in enumerate(open(LISTING), 1):
         bytes_list = [int(b, 16) for b in m.group(2).split()]
 
     for i, b in enumerate(bytes_list):
-        off = addr + i - 0x8000
-        if off < 0 or off >= 0x8000:
+        off = rom_base + addr + i - cpu_base
+        if off < 0 or off >= SIZE:
             errors.append(f'line {lineno}: addr ${addr+i:04x} out of PRG range')
             continue
         if seen[off]:
@@ -63,20 +75,20 @@ for lineno, line in enumerate(open(LISTING), 1):
 
 # Compare against the original PRG.
 mismatches = [(off, PRG[off], reconstructed[off])
-              for off in range(0x8000)
+              for off in range(SIZE)
               if seen[off] and PRG[off] != reconstructed[off]]
-unseen = [off for off in range(0x8000) if not seen[off]]
+unseen = [off for off in range(SIZE) if not seen[off]]
 
-print(f'lines parsed: {sum(seen)} bytes covered out of 32768')
+print(f'lines parsed: {sum(seen)} bytes covered out of {SIZE}')
 print(f'mismatches:   {len(mismatches)}')
 print(f'unseen bytes: {len(unseen)}')
 if mismatches:
     print('first 10 mismatches:')
     for off, want, got in mismatches[:10]:
-        print(f'  ${0x8000+off:04x}: want ${want:02x}, got ${got:02x}')
+        print(f'  +${off:05x}: want ${want:02x}, got ${got:02x}')
 if unseen:
     print('first 20 unseen offsets:')
-    print('  ' + ' '.join(f'${0x8000+o:04x}' for o in unseen[:20]))
+    print('  ' + ' '.join(f'+${o:05x}' for o in unseen[:20]))
 if errors:
     print(f'{len(errors)} parse errors; first 10:')
     for e in errors[:10]:

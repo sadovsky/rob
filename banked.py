@@ -1,0 +1,712 @@
+#!/usr/bin/env python3
+"""Disassembly of bank-switched NES ROMs.
+
+disasm.Disassembler works on one 32 KB picture of the CPU's $8000-$ffff.
+A bank-switched cartridge has many such pictures, so this module:
+
+  1. cuts the PRG into 8 KB *units* and works out where each one lives
+     (its "home" slot) and which other units are always mapped beside it.
+     Boards that swap 16 or 32 KB at a time are fixed by design; for MMC1
+     and MMC3 the execution log's record of every bank arrangement the
+     game used decides, with static rules as the fallback;
+  2. disassembles one *view* per distinct arrangement: the units that
+     belong together, at their addresses, with every other slot absent.
+     Each unit is the responsibility ("home") of exactly one view;
+  3. passes entry points that one view finds in a bank it merely borrows
+     (typically the fixed bank) to the view responsible for that bank, and
+     repeats until nothing new turns up;
+  4. renders one listing: a section per bank, names qualified by bank
+     (L03_8123) except in the fixed bank (L_c123), links across banks.
+
+Usage:
+    python3 banked.py game.nes [-o game.html] [--json game.json]
+                      [--cdl game.cdl.json] [--labels labels.json] [--score]
+"""
+
+import argparse
+import collections
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+
+import cdl as cdl_mod
+import disasm
+from cdl import BANK32, MMC3_LIKE, BANKED_MAPPERS
+
+PAIRED = (1, 2, 71, 232)            # boards that move 16 KB at a time
+
+
+def supported(rom):
+    return rom['mapper'] in BANKED_MAPPERS and len(rom['prg']) > 0x8000 \
+        and len(rom['prg']) % 0x4000 == 0
+
+
+def native_units(mapper):
+    """8 KB units per bank as the board numbers them."""
+    return 4 if mapper in BANK32 else 2 if mapper in PAIRED else 1
+
+
+def register_name(mapper, addr):
+    """What a write to ROM address addr does on this board."""
+    if mapper in MMC3_LIKE:
+        return ('MMC3_BankSelect', 'MMC3_BankData', 'MMC3_Mirroring',
+                'MMC3_RamProtect', 'MMC3_IrqLatch', 'MMC3_IrqReload',
+                'MMC3_IrqDisable', 'MMC3_IrqEnable')[((addr >> 12) & 6) | (addr & 1)]
+    if mapper == 1:
+        return ('MMC1_Control', 'MMC1_ChrBank0', 'MMC1_ChrBank1',
+                'MMC1_PrgBank')[(addr >> 13) & 3]
+    if mapper == 71:
+        return 'Camerica_PrgBank' if addr >= 0xc000 else 'Camerica_Mirroring'
+    if mapper == 232:
+        return 'Quattro_PrgBank' if addr >= 0xc000 else 'Quattro_Block'
+    return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank',
+            66: 'GxROM_Bank', 34: 'BNROM_PrgBank'}.get(mapper)
+
+
+class View:
+    def __init__(self, units, prg):
+        self.units = tuple(units)
+        self.home = [False] * 4
+        self.present = [u is not None for u in units]
+        self.image = b''.join(
+            prg[u << 13:(u + 1) << 13] if u is not None else bytes(0x2000)
+            for u in units)
+        self.dis = None
+        self.listing = None
+        self.dirty = True
+
+    def off(self, addr):
+        """ROM offset of a CPU address in this view, or None."""
+        u = self.units[(addr >> 13) & 3] if addr >= 0x8000 else None
+        return None if u is None else (u << 13) | (addr & 0x1fff)
+
+
+# ---------------------------------------------------------------------
+# Planning: which units go together
+# ---------------------------------------------------------------------
+def _self_reference_slot(prg, u):
+    """Guess an MMC3 unit's address from the absolute JSR/JMP operands
+    inside it: code mostly calls routines in its own bank."""
+    chunk = prg[u << 13:(u + 1) << 13]
+    votes = [0, 0]
+    for i in range(len(chunk) - 2):
+        if chunk[i] in (0x20, 0x4c):
+            hi = chunk[i + 2]
+            if 0x80 <= hi < 0xc0:
+                votes[(hi >> 5) & 1] += 1
+    if votes[0] == votes[1]:
+        return u & 1
+    return 0 if votes[0] > votes[1] else 1
+
+
+def plan(rom, log=None):
+    """Return the list of Views for a ROM."""
+    mapper, prg = rom['mapper'], rom['prg']
+    n8 = len(prg) >> 13
+    wanted = collections.OrderedDict()        # units tuple -> home slots
+
+    def add(units, slots):
+        wanted.setdefault(tuple(units), set()).update(slots)
+
+    if mapper in BANK32:
+        for b in range(0, n8, 4):
+            add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
+    elif mapper in (2, 71):
+        for b in range(0, n8 - 2, 2):
+            add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
+        add((None, None, n8 - 2, n8 - 1), (2, 3))
+    elif mapper == 232:
+        for blk in range(0, n8, 8):
+            last = blk + 6
+            for b in range(blk, last, 2):
+                add((b, b + 1, last, last + 1), (0, 1))
+            add((None, None, last, last + 1), (2, 3))
+    else:
+        maps = log.maps if log is not None else {}
+        big = mapper == 1 and len(prg) > 0x40000
+
+        def fixed_slot(u):
+            """Slot a unit sits in by the board's design, or None."""
+            if mapper == 1:
+                if u >= n8 - 2 or (big and u in (30, 31)):
+                    return 2 + (u & 1)
+                return None
+            return 2 + (u - (n8 - 2)) if u >= n8 - 2 else None
+
+        def static_home(u):
+            f = fixed_slot(u)
+            if f is not None:
+                return f
+            return u & 1 if mapper == 1 else _self_reference_slot(prg, u)
+
+        def static_mate(u, s, t):
+            """Unit expected in slot t while u sits in slot s."""
+            if mapper == 1:
+                if (s ^ t) == 1:
+                    return u ^ 1                 # other half of the 16 KB bank
+                if s < 2:
+                    last = 30 if (big and u < 32) else n8 - 2
+                    return last + (t & 1)
+                return None
+            if t >= 2 and s != t:
+                return n8 - 2 + (t - 2)
+            return None
+
+        score = collections.defaultdict(lambda: [0, 0, 0, 0])
+        for units, (em, rm) in maps.items():
+            for s in range(4):
+                if (em >> s) & 1:
+                    score[units[s]][s] += 4
+                if (rm >> s) & 1:
+                    score[units[s]][s] += 1
+        for u in range(n8):
+            sc = score.get(u)
+            s = sc.index(max(sc)) if sc and max(sc) else static_home(u)
+            units = [None] * 4
+            units[s] = u
+            for t in range(4):
+                if t == s:
+                    continue
+                seen = {m[t] for m, (em, rm) in maps.items()
+                        if m[s] == u and ((em | rm) >> s) & 1}
+                if len(seen) == 1:
+                    units[t] = seen.pop()
+                elif not seen:
+                    units[t] = static_mate(u, s, t)
+                if units[t] == u:
+                    units[t] = None
+            add(units, (s,))
+    views = []
+    for units, slots in wanted.items():
+        v = View(units, prg)
+        for s in slots:
+            v.home[s] = True
+        views.append(v)
+    return views
+
+
+# ---------------------------------------------------------------------
+# Analysis
+# ---------------------------------------------------------------------
+class Analysis:
+    """All views of one ROM, disassembled to a fixed point."""
+
+    def __init__(self, rom, log=None, heuristics=True, progress=None):
+        self.rom = rom
+        self.log = log
+        self.prg = rom['prg']
+        self.mapper = rom['mapper']
+        self.n8 = len(self.prg) >> 13
+        self.native = native_units(self.mapper)
+        self.views = plan(rom, log)
+        self.owner = {}                     # unit -> (view, slot)
+        for v in self.views:
+            for s in range(4):
+                if v.home[s]:
+                    self.owner[v.units[s]] = (v, s)
+        pool = collections.defaultdict(dict)   # unit -> {offset in unit: (origin, is_call)}
+        soft = self.mapper in BANK32
+        for rnd in range(4):
+            todo = [v for v in self.views if v.dirty]
+            if not todo:
+                break
+            for n, v in enumerate(todo):
+                seeds = {}
+                for s, u in enumerate(v.units):
+                    if u is not None:
+                        base = 0x8000 + (s << 13)
+                        for o, val in pool[u].items():
+                            seeds[base + o] = val
+                view_log = log.view(v.units, v.image) if log is not None else None
+                v.dis = disasm.Disassembler(
+                    v.image, cdl=view_log, heuristics=heuristics,
+                    present=v.present, home=v.home, seeds=seeds,
+                    soft_vectors=soft)
+                v.dis.disassemble()
+                v.dirty = False
+                if progress:
+                    progress(rnd, n + 1, len(todo))
+            for v in todo:
+                d = v.dis
+                for t in d.jump_targets:
+                    if not d.in_prg(t) or not d.is_code[t - 0x8000]:
+                        continue
+                    s = (t >> 13) & 3
+                    u = v.units[s]
+                    val = (d.origin[t - 0x8000], t in d.call_targets)
+                    old = pool[u].get(t & 0x1fff)
+                    if old is None or val[0] < old[0] or (val[1] and not old[1]):
+                        if old is not None:
+                            val = (min(val[0], old[0]), val[1] or old[1])
+                        pool[u][t & 0x1fff] = val
+                        if not v.home[s]:
+                            self.owner[u][0].dirty = True
+        # Cross-bank references, for the listing.
+        self.xcallers = collections.defaultdict(set)   # ROM offset -> {ROM offsets}
+        self.xdata = set()                             # ROM offsets
+        for v in self.views:
+            d = v.dis
+            for t, srcs in d.code_xref.items():
+                to = v.off(t)
+                if to is None or not d.is_code[t - 0x8000]:
+                    continue
+                for src in srcs:
+                    so = v.off(src)
+                    if so is not None and (so >> 13) != (to >> 13):
+                        self.xcallers[to].add(so)
+            for t, srcs in d.data_xref.items():
+                to = v.off(t)
+                if to is not None and any(
+                        (v.off(src) or 0) >> 13 != to >> 13 for src in srcs):
+                    self.xdata.add(to)
+
+    # -- addressing ------------------------------------------------------
+    def home_addr(self, off):
+        """CPU address of a ROM offset in the view responsible for it."""
+        v, s = self.owner[off >> 13]
+        return v, 0x8000 + (s << 13) + (off & 0x1fff)
+
+    def bank_of(self, unit):
+        return unit // self.native
+
+    def plain(self, unit):
+        """Units whose names need no bank tag: the fixed bank(s)."""
+        if self.mapper in MMC3_LIKE or self.mapper in (1, 2, 71):
+            return unit >= self.n8 - 2
+        return False
+
+    def tag(self, unit):
+        return '' if self.plain(unit) else f'{self.bank_of(unit):02x}'
+
+    def label_key(self, off):
+        """'bb:aaaa' for a ROM offset (bank as the board numbers it)."""
+        _v, addr = self.home_addr(off)
+        return f'{self.bank_of(off >> 13):02x}:{addr:04x}'
+
+    def parse_key(self, key):
+        """ROM offset for 'bb:aaaa', or None if it names nothing."""
+        bank, _, addr = key.partition(':')
+        bank, addr = int(bank, 16), int(addr.lstrip('$'), 16)
+        for u in range(bank * self.native, (bank + 1) * self.native):
+            if u in self.owner and self.owner[u][1] == (addr >> 13) & 3:
+                return (u << 13) | (addr & 0x1fff)
+        return None
+
+    def candidates(self, addr):
+        """ROM offsets that can appear at CPU address addr."""
+        s = (addr >> 13) & 3
+        return [(u << 13) | (addr & 0x1fff)
+                for u, (_v, hs) in sorted(self.owner.items()) if hs == s]
+
+    # -- numbers ---------------------------------------------------------
+    def stats(self):
+        by_origin = collections.defaultdict(int)
+        code = insns = tables = entries = 0
+        warnings = 0
+        for v in self.views:
+            d = v.dis
+            warnings += len(d.warnings)
+            for s in range(4):
+                if not v.home[s]:
+                    continue
+                lo = s << 13
+                code += d.is_op_byte.count(1, lo, lo + 0x2000)
+                insns += d.is_code.count(1, lo, lo + 0x2000)
+                for o in range(lo, lo + 0x2000):
+                    if d.is_op_byte[o]:
+                        by_origin[disasm.ORIGIN_NAMES[d.origin[o]]] += 1
+            for t in d.tables.values():
+                if v.home[(t.lo >> 13) & 3]:
+                    tables += 1
+                    entries += t.count
+        executed = 0
+        if self.log is not None:
+            prg = self.prg
+            for off in range(len(prg)):
+                if self.log.code[off]:
+                    executed += disasm.MODE_LEN[disasm.OPCODES[prg[off]][1]]
+        return {
+            'code_bytes': code, 'by_origin': dict(by_origin),
+            'executed_bytes': executed,
+            'data_read_bytes': self.log.data.count(1) if self.log else 0,
+            'tables': tables, 'table_entries': entries,
+            'instructions': insns, 'views': len(self.views),
+            'warnings': warnings,
+        }
+
+    def code_flags(self):
+        """is_code for the whole PRG, by ROM offset."""
+        out = bytearray(len(self.prg))
+        for v in self.views:
+            for s in range(4):
+                if v.home[s]:
+                    o = v.units[s] << 13
+                    out[o:o + 0x2000] = v.dis.is_code[s << 13:(s + 1) << 13]
+        return out
+
+
+# ---------------------------------------------------------------------
+# Listing
+# ---------------------------------------------------------------------
+class BankListing(disasm.Listing):
+    """The listing of one view; emits only the banks that view owns and
+    asks the owning listing for names in banks it borrows."""
+    data_per_row = 16
+
+    def __init__(self, book, view, labels):
+        self.book = book
+        self.view = view
+        an = book.an
+        self.extra_data = set()
+        for off in an.xdata:
+            v, addr = an.home_addr(off)
+            if v is view:
+                self.extra_data.add(addr)
+        super().__init__(book.rom, view.dis, labels, meta=book.meta,
+                         title=book.title, taken=book.taken)
+
+    def owns(self, addr):
+        return addr >= 0x8000 and self.view.home[(addr >> 13) & 3]
+
+    def auto(self, prefix, addr):
+        tag = self.book.an.tag(self.view.units[(addr >> 13) & 3])
+        return f'{prefix}{tag}_{addr:04x}'
+
+    def vec_label(self, name):
+        tag = self.book.an.tag(self.view.units[3])
+        return f'{name}_{tag}' if tag else name
+
+    def store_name(self, addr):
+        return register_name(self.book.an.mapper, addr)
+
+    def name_of(self, addr):
+        if 0x8000 <= addr <= 0xffff:
+            s = (addr >> 13) & 3
+            u = self.view.units[s]
+            if u is None:
+                return None, None
+            if not self.view.home[s]:
+                v, hs = self.book.an.owner[u]
+                if v.listing is None or v.listing is self:
+                    return None, None
+                return v.listing.name_of(0x8000 + (hs << 13) + (addr & 0x1fff))
+        return super().name_of(addr)
+
+    def foreign_callers(self, pc):
+        an = self.book.an
+        off = self.view.off(pc)
+        out = []
+        for src in sorted(an.xcallers.get(off, ())):
+            if (src >> 13) in self.view.units:
+                continue                    # listed among the local callers
+            v, addr = an.home_addr(src)
+            if v.listing is not None:
+                out.append(f'bank {an.bank_of(src >> 13):02x} '
+                           + v.listing.where(addr))
+        return out
+
+
+class Book:
+    """Everything needed to write the listing of a bank-switched ROM."""
+
+    def __init__(self, rom, an, labels=None, meta=None, title=None):
+        """`labels` maps RAM addresses (ints below $8000) and ROM offsets
+        (as 0x10000 + offset) to (name, comment)."""
+        self.rom = rom
+        self.an = an
+        self.meta = meta or {}
+        self.title = title or self.meta.get('title') or 'NES ROM'
+        self.labels = dict(labels or {})
+        self.taken = set()
+        ram = {a: v for a, v in self.labels.items() if a < 0x8000}
+        per_view = collections.defaultdict(dict)
+        for key, val in self.labels.items():
+            if key >= 0x10000 and ((key - 0x10000) >> 13) in an.owner:
+                v, addr = an.home_addr(key - 0x10000)
+                per_view[id(v)][addr] = val
+        # The view holding the reset vector first, so it gets the plain
+        # names (Reset, NMI, IRQ, ReadJoypads).
+        order = sorted(an.views, key=lambda v: (not v.home[3],
+                                                -(v.units[3] or 0)))
+        for v in order:
+            lab = dict(ram)
+            lab.update(per_view.get(id(v), {}))
+            v.listing = BankListing(self, v, lab)
+        self.first = order[0].listing
+
+    # -- sections --------------------------------------------------------
+    def sections(self):
+        """[(bank, [(listing, lo, hi, rom offset)])] in ROM order, with
+        adjacent units of one view merged into one address range."""
+        an = self.an
+        out = []
+        for bank in range(an.n8 // an.native):
+            runs = []
+            for u in range(bank * an.native, (bank + 1) * an.native):
+                v, s = an.owner[u]
+                lo = 0x8000 + (s << 13)
+                if runs and runs[-1][0] is v.listing and runs[-1][2] == lo:
+                    runs[-1][2] = lo + 0x2000
+                else:
+                    runs.append([v.listing, lo, lo + 0x2000, u << 13])
+            out.append((bank, runs))
+        return out
+
+    def _bank_lines(self, bank, runs):
+        an = self.an
+        L = ['', '']
+        size = an.native * 8
+        L.append(f'<span id="bank{bank:02x}" class="l">'
+                 f'; {"=" * 76}</span>')
+        L.append(f'; Bank {bank:02x}  ({size} KB of PRG ROM)')
+        for lst, lo, hi, rom_off in runs:
+            v = lst.view
+            mates = []
+            for s, u in enumerate(v.units):
+                if u is not None and not v.home[s]:
+                    name = f'{an.bank_of(u):02x}'
+                    if name not in mates:
+                        mates.append(name)
+            L.append(f'; ---- ROM ${rom_off:05x}-${rom_off + hi - lo - 1:05x} '
+                     f'at ${lo:04x}-${hi - 1:04x} ----')
+            if mates:
+                L.append('; always mapped alongside: bank '
+                         + ', '.join(f'<a href="#bank{m}">{m}</a>' for m in mates))
+        L.append(f'; {"=" * 76}')
+        for n, (lst, lo, hi, rom_off) in enumerate(runs):
+            lst.lines = []
+            if n:
+                lst.lines.append(
+                    f'; ---- ROM ${rom_off:05x}-${rom_off + hi - lo - 1:05x} '
+                    f'at ${lo:04x}-${hi - 1:04x} ----')
+            lst.emit_rom_index(lo, hi)
+            lst.lines.append('')
+            if hi == 0x10000:
+                lst.build_range(lo, 0xfffa)
+                lst.emit_vectors()
+            else:
+                lst.build_range(lo, hi)
+            L += lst.lines
+            lst.lines = []
+        return L
+
+    def lines(self):
+        an = self.an
+        first = self.first
+        first.lines = []
+        first.emit_banner()
+        first.emit_ram_map()
+        L = first.lines
+        first.lines = []
+        secs = self.sections()
+        L.append('')
+        L.append(f'; ----- PRG banks ({len(secs)} x {an.native * 8}K) -----')
+        for bank, runs in secs:
+            where = ', '.join(f'${lo:04x}-${hi - 1:04x}' for _l, lo, hi, _o in runs)
+            code = sum(l.dis.is_op_byte.count(1, lo - 0x8000, hi - 0x8000)
+                       for l, lo, hi, _o in runs)
+            L.append(f'; <a href="#bank{bank:02x}">bank {bank:02x}</a>  '
+                     f'{where:<24s}{code:6d} code bytes')
+        for bank, runs in secs:
+            L += self._bank_lines(bank, runs)
+        return L
+
+    def preamble(self):
+        an = self.an
+        n = an.n8 // an.native
+        extra = [
+            f'This cartridge switches PRG banks (mapper {an.mapper}): '
+            f'{n} banks of {an.native * 8} KB, listed one after another. '
+            'Each bank was disassembled at the address it is mapped to, '
+            'together with whatever is always mapped beside it. Names in a '
+            'switchable bank carry its number (<code>L03_8123</code>); a '
+            'jump into an address range that several banks share is only '
+            'resolved when the execution log shows which bank was there.']
+        return disasm.preamble_html(
+            self.title, an.stats(), len(an.prg),
+            an.log.runs if an.log is not None else None,
+            disasm.meta_notes(self.meta), extra)
+
+    def write(self, out_path):
+        with open(out_path, 'w') as f:
+            f.write(disasm.HTML_HEADER.replace('@@TITLE@@', html.escape(self.title)))
+            f.write(self.preamble())
+            f.write('\n'.join(self.lines()))
+            f.write('\n' + disasm.HTML_FOOTER)
+
+    def write_json(self, out_path):
+        an = self.an
+        strip = lambda t: html.unescape(re.sub(r'<[^>]*>', '', t))
+        labels = {}
+        for key, (name, comment) in sorted(self.labels.items()):
+            if key < 0x8000:
+                labels[f'{key:04x}'] = {'name': name, 'kind': 'ram',
+                                        'comment': comment}
+            elif key >= 0x10000 and ((key - 0x10000) >> 13) in an.owner:
+                labels[an.label_key(key - 0x10000)] = {
+                    'name': name, 'kind': 'rom', 'comment': comment}
+        head = {
+            'format': 'rob-listing-2',
+            'title': self.title,
+            'notice': disasm.NOTICE,
+            'rom': {'mapper': an.mapper, 'prg_bytes': len(an.prg),
+                    'prg_md5': hashlib.md5(an.prg).hexdigest(),
+                    'bank_bytes': an.native * 0x2000},
+            'stats': an.stats(),
+            'notes': [strip(n) for n in disasm.meta_notes(self.meta)],
+            'labels': labels,
+        }
+        if an.log is not None:
+            head['trace'] = {'runs': an.log.runs, 'ram': an.log.ram}
+        with open(out_path, 'w') as f:
+            f.write('{\n')
+            for k, v in head.items():
+                f.write(f' {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)},\n')
+            f.write(' "banks": [\n')
+            secs = self.sections()
+            for n, (bank, runs) in enumerate(secs):
+                for m, (lst, lo, hi, rom_off) in enumerate(runs):
+                    d = lst.dis
+                    info = {'bank': bank, 'rom_offset': rom_off,
+                            'addr': f'{lo:04x}', 'bytes': hi - lo,
+                            'tables': [
+                                {'addr': f'{t.lo:04x}', 'kind': t.kind,
+                                 'layout': t.layout, 'entries': t.count,
+                                 'origin': disasm.ORIGIN_NAMES[t.origin],
+                                 'name': lst.name_of(t.lo)[0]}
+                                for a, t in sorted(d.tables.items()) if lo <= a < hi]}
+                    f.write('  {' + json.dumps(info, ensure_ascii=False)[1:-1]
+                            + ', "listing": [\n')
+                    items = lst.json_items(lo, hi)
+                    f.write(',\n'.join('   ' + json.dumps(it, ensure_ascii=False)
+                                        for it in items))
+                    last = n == len(secs) - 1 and m == len(runs) - 1
+                    f.write('\n  ]}' + ('' if last else ',') + '\n')
+            f.write(' ]\n}\n')
+
+
+# ---------------------------------------------------------------------
+# Labels file ("bb:aaaa" keys for ROM, "$aaaa" for RAM)
+# ---------------------------------------------------------------------
+def load_labels(path, an):
+    labels = {}
+    if not path or not os.path.exists(path):
+        return labels
+    with open(path) as f:
+        doc = json.load(f)
+    for k, v in doc.items():
+        if k.startswith('_') or not isinstance(v, list) or not v:
+            continue
+        val = (v[0], v[1] if len(v) > 1 else '')
+        if ':' in k:
+            off = an.parse_key(k)
+            if off is not None:
+                labels[0x10000 + off] = val
+        else:
+            addr = int(k.lstrip('$'), 16)
+            if addr < 0x8000:
+                labels[addr] = val
+    return labels
+
+
+def format_key(an, key):
+    return f'${key:04x}' if key < 0x10000 else an.label_key(key - 0x10000)
+
+
+# ---------------------------------------------------------------------
+# Grading and CLI
+# ---------------------------------------------------------------------
+def score(rom, log):
+    """How much of what the log saw executed does static analysis find,
+    and does it decode anything the log contradicts?"""
+    prg = rom['prg']
+    truth = [o for o in range(len(prg)) if log.code[o]]
+    inside = bytearray(len(prg))
+    for o in truth:
+        n = disasm.MODE_LEN[disasm.OPCODES[prg[o]][1]]
+        inside[o + 1:o + n] = b'\x01' * (n - 1)
+    print(f'executed opcodes in log: {len(truth)}')
+    for name, kw in (('static, with heuristics', {}),
+                     ('static, proven + tables only', {'heuristics': False})):
+        # Same bank layout as the real run; no execution evidence.
+        bare = cdl_mod.CDL(prg, banked=True)
+        bare.maps = log.maps
+        an = Analysis(rom, bare, **kw)
+        flags = an.code_flags()
+        found = sum(1 for o in truth if flags[o])
+        mis = sum(1 for o in range(len(prg))
+                  if flags[o] and inside[o] and not log.code[o])
+        s = an.stats()
+        ops = bytearray(len(prg))
+        for v in an.views:
+            for sl in range(4):
+                if v.home[sl]:
+                    o = v.units[sl] << 13
+                    ops[o:o + 0x2000] = v.dis.is_op_byte[sl << 13:(sl + 1) << 13]
+        on_data = sum(1 for o in range(len(prg))
+                      if ops[o] and log.data[o] and not log.code[o] and not inside[o])
+        read = sum(1 for o in range(len(prg))
+                   if log.data[o] and not log.code[o] and not inside[o])
+        print(f'{name}: {s["code_bytes"]} code bytes; finds {found}/{len(truth)} '
+              f'executed opcodes ({100 * found / max(1, len(truth)):.1f}%); '
+              f'{mis} misaligned instructions; {on_data} of {read} bytes the '
+              f'CPU read as data are decoded as code')
+
+
+def open_rom(rom_path, cdl_path=None, heuristics=True):
+    rom = disasm.load_ines(rom_path)
+    if not supported(rom):
+        sys.exit(f'not a supported bank-switched board: mapper {rom["mapper"]}, '
+                 f'{len(rom["prg"]) // 1024} KB PRG')
+    log = None
+    if cdl_path is not False:
+        path = cdl_path or disasm.default_cdl_path(rom_path)
+        if os.path.exists(path):
+            log = cdl_mod.CDL.load(path, rom['prg'])
+        elif cdl_path:
+            sys.exit(f'no such execution log: {path}')
+    return rom, log
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Disassemble a bank-switched NES ROM.')
+    ap.add_argument('rom')
+    ap.add_argument('-o', '--output')
+    ap.add_argument('--json')
+    ap.add_argument('--cdl')
+    ap.add_argument('--no-cdl', action='store_true')
+    ap.add_argument('--labels')
+    ap.add_argument('--no-heuristics', action='store_true')
+    ap.add_argument('--score', action='store_true',
+                    help='grade static-only analysis against the execution log')
+    args = ap.parse_args()
+    rom, log = open_rom(args.rom, False if args.no_cdl else args.cdl)
+    if args.score:
+        if log is None:
+            sys.exit('--score needs an execution log')
+        return score(rom, log)
+    an = Analysis(rom, log, heuristics=not args.no_heuristics)
+    s = an.stats()
+    print(f'mapper {rom["mapper"]}, {len(rom["prg"]) // 1024} KB PRG, '
+          f'{len(an.views)} views; code {s["code_bytes"]} bytes '
+          + ' '.join(f'{k}={v}' for k, v in sorted(s['by_origin'].items()))
+          + f'; {s["tables"]} tables', file=sys.stderr)
+    labels = load_labels(args.labels, an)
+    meta = {}
+    if args.labels and os.path.exists(args.labels):
+        with open(args.labels) as f:
+            meta = json.load(f).get('_meta', {})
+    title = meta.get('title') or os.path.splitext(os.path.basename(args.rom))[0]
+    book = Book(rom, an, labels, meta, title)
+    out = args.output or os.path.splitext(args.rom)[0] + '.html'
+    book.write(out)
+    if args.json:
+        book.write_json(args.json)
+    print(f'wrote {out}', file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()

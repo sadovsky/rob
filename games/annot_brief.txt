@@ -1,0 +1,16 @@
+Annotate a machine-generated 6502 disassembly of the NES game {TITLE} ({BOARD}) by running experiments in an emulator and recording the evidence for every name. This is a research project on annotated assembly.
+
+First read /home/sadovsky/code/rob/ANNOTATING.md in full: it describes the tools, the label file format, what counts as evidence and the order of work. Follow it.
+
+Working folder (yours; do all work here): {WORK}/
+  game.nes, game.cdl.json, game.json, game.html, labels.json{TASNOTE}
+Tools are in /home/sadovsky/code/rob/ (python3 /home/sadovsky/code/rob/lab.py game.nes --listing game.json ...). Regenerate with {TOOL}.
+
+Rules:
+- Do not modify anything under /home/sadovsky/code/ (other jobs depend on it). The machine is heavily loaded: run one command at a time, nothing in parallel or in the background, keep each under about five minutes (emulation runs at very roughly 100 frames a second right now, so budget frames accordingly).
+- Never use `pkill -f` with a pattern that can match your own shell.
+- Use `lab.py view` early and often and actually look at the PNGs.
+- Known tool limits: xref/who/diff/calls attribute code to the nearest preceding label, so check the address, not just the routine name they print; `who` does not report reads of zero-page pointer bytes used through (zp),Y; `changes --noise` hides anything the noise script also causes; `seek` is slow and only helps on simple left-to-right progress; `view` does not apply scroll.
+- Budget: on the order of 100 tool calls. Depth over count; stop when returns drop.
+
+Hand back: labels.json updated in place with an "_meta"."annotation" list, the listing regenerated, roundtrip.py passing; and a short report with (a) counts of labels added/corrected/dropped, RAM vs ROM, (b) save-state scripts, (c) the five most interesting things established about how the game works, (d) what was not reached, (e) any NEW tool bug (exact command and what happened), (f) roughly how many tool calls you used.
