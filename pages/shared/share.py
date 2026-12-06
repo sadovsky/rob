@@ -77,5 +77,5 @@ for n, path in enumerate(sorted(glob.glob(f'{nes}/json/*.json'))):
         print(n, slug, cnt, file=sys.stderr, flush=True)
 
 shared = {h: v for h, v in where.items() if len(v) > 1}
-json.dump({'games': games, 'shared': shared}, open(out, 'w'))
+json.dump({'games': games, 'shared': shared, 'distinct': len(where)}, open(out, 'w'))
 print(len(games), 'games;', len(where), 'distinct routines;', len(shared), 'in more than one game')
