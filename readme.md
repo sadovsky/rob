@@ -288,11 +288,5 @@ python3 ../lab.py skyfall.nes --listing skyfall.json view shot.png "idle*60 star
 ## Pages built on top of the listings (`pages/`)
 
 - `pages/phone/mk.py LISTING.html OUT.html` re-lays a listing for a narrow screen.
-- `pages/shared/share.py` and `build.py` match every routine in every listing
-  against every other and group games into families that share code.
-  Families are numbered; names a person gives them carry over from the
-  previous run's `data.json`.
-- `pages/meta/meta.py` collects library-wide statistics (code share, opcode
-  mix, dispatch idioms, hardware use) into one JSON file.
 - `pages/overview/BRIEF.md` is the brief for a per-game "How it runs" page
   (what players are told, set beside what the annotation shows).
