@@ -532,7 +532,8 @@ class Tracer:
                     val = self.vram[va]
                 else:
                     val = self.vbuf
-                    self.vbuf = self.vram[va]
+                    self.vbuf = (self.chr_read(va) if va < 0x2000 and self.chr
+                                 else self.vram[va])
                 self.vaddr = (va + (32 if self.ctrl & 4 else 1)) & 0x7fff
                 return val
             return 0
@@ -550,6 +551,28 @@ class Tracer:
         # on it, the high byte of the operand address. Castlevania reads
         # level data through a $7Fxx pointer and gets $7F.
         return self.bus if addr >= 0x4018 else 0
+
+    def chr_read(self, a):
+        """Pattern-table byte at PPU address a ($0000-$1fff) through the
+        board's current CHR banking. Some games keep data in CHR ROM and
+        read it back through PPUDATA (River City Ransom's packed screens)."""
+        ch, r, m = self.chr, self.mreg, self.mapper
+        if not ch:
+            return self.vram[a]
+        n = len(ch)
+        if m in MMC3_LIKE:
+            if r[0] & 0x80:
+                a ^= 0x1000
+            if a < 0x1000:
+                return ch[((r[1 + (a >> 11)] & 0xfe) * 0x400 + (a & 0x7ff)) % n]
+            return ch[(r[3 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n]
+        if m == 1:
+            if r[2] & 0x10:
+                return ch[(r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n]
+            return ch[((r[3] & 0x1e) * 0x1000 + a) % n]
+        if m in (11, 66, 79, 113):
+            return ch[(r[9] * 0x2000 + a) % n]
+        return self.vram[a]                     # CNROM: the bank is copied into vram
 
     def _io_write(self, addr, val):
         if addr < 0x4000:
@@ -583,7 +606,9 @@ class Tracer:
                     self.vaddr = (self.vaddr & 0x7f00) | val
                 self.latch ^= 1
             elif r == 7:
-                self.vram[self.vaddr & 0x3fff] = val
+                va = self.vaddr & 0x3fff
+                if va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
+                    self.vram[va] = val
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
         elif addr == 0x4014:
             self.oam_page = val

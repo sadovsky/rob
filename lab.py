@@ -339,28 +339,8 @@ NES_PALETTE = [
 
 
 def _chr_reader(t):
-    """Function addr -> pattern-table byte, honouring CHR banking for the
-    boards whose CHR registers the tracer keeps."""
-    ch, r, m = t.chr, t.mreg, t.mapper
-    if not ch:
-        return lambda a: t.vram[a]              # CHR RAM
-    n = len(ch)
-    if m in cdl.MMC3_LIKE:
-        inv = 0x1000 if r[0] & 0x80 else 0
-
-        def rd(a):
-            a ^= inv
-            if a < 0x1000:
-                return ch[((r[1 + (a >> 11)] & 0xfe) * 0x400 + (a & 0x7ff)) % n]
-            return ch[(r[3 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n]
-        return rd
-    if m == 1:
-        if r[2] & 0x10:
-            return lambda a: ch[(r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n]
-        return lambda a: ch[((r[3] & 0x1e) * 0x1000 + a) % n]
-    if m in (11, 66, 79, 113):
-        return lambda a: ch[(r[9] * 0x2000 + a) % n]
-    return lambda a: t.vram[a]                  # CNROM: tracer swaps vram
+    """Function addr -> pattern-table byte, honouring CHR banking."""
+    return t.chr_read
 
 
 def render(t, scroll=True):
