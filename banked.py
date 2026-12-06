@@ -87,7 +87,7 @@ class View:
 # ---------------------------------------------------------------------
 # Planning: which units go together
 # ---------------------------------------------------------------------
-def _self_reference_slot(prg, u):
+def _self_reference_slot(prg, u, strong=False):
     """Guess an MMC3 unit's address from the absolute JSR/JMP operands
     inside it: code mostly calls routines in its own bank."""
     chunk = prg[u << 13:(u + 1) << 13]
@@ -97,6 +97,9 @@ def _self_reference_slot(prg, u):
             hi = chunk[i + 2]
             if 0x80 <= hi < 0xc0:
                 votes[(hi >> 5) & 1] += 1
+    if strong:              # only a clear majority counts, else None
+        hi, lo = max(votes), min(votes)
+        return votes.index(hi) if hi >= 20 and hi >= 2 * lo else None
     if votes[0] == votes[1]:
         return u & 1
     return 0 if votes[0] > votes[1] else 1
@@ -165,6 +168,13 @@ def plan(rom, log=None):
         for u in range(n8):
             sc = score.get(u)
             s = sc.index(max(sc)) if sc and max(sc) else static_home(u)
+            if sc and 0 < max(sc) < 4 and mapper != 1 and fixed_slot(u) is None:
+                # Only ever read there, never run: a bank whose code is
+                # plainly linked for the other slot (a stage's data bank
+                # that also holds code) keeps its code address.
+                g = _self_reference_slot(prg, u, strong=True)
+                if g is not None:
+                    s = g
             units = [None] * 4
             units[s] = u
             for t in range(4):

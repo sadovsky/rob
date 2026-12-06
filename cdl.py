@@ -1067,6 +1067,25 @@ class RamObserver:
         return out
 
 
+def genie_patch(prg, codes, report=None):
+    """PRG with Game Genie codes applied. The device only sees the CPU
+    address, so on a bank-switched cart a code hits that address in every
+    bank whose byte passes the compare (every 8 KB unit here)."""
+    prg = bytearray(prg)
+    for code in codes:
+        addr, value, compare = genie_mod.decode(code)
+        hits = 0
+        for off in range(addr & 0x1fff, len(prg), 0x2000):
+            if len(prg) <= 0x8000 and off != (addr - 0x8000) % len(prg):
+                continue
+            if compare is None or prg[off] == compare:
+                prg[off] = value
+                hits += 1
+        if report:
+            report(code, addr, value, hits)
+    return prg
+
+
 def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
             movie=None):
     """Play the ROM looking for code it has not run yet. Keeps a pool of
@@ -1074,12 +1093,7 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     to a pooled state, plays a short burst of random input, and pools the
     result if it executed or read anything new. Returns (Tracer, RamObserver)."""
     rng = random.Random(seed)
-    prg = bytearray(rom['prg'])
-    for code in genie_codes:
-        addr, value, compare = genie_mod.decode(code)
-        off = (addr - 0x8000) % len(prg)
-        if compare is None or prg[off] == compare:
-            prg[off] = value
+    prg = genie_patch(rom['prg'], genie_codes)
     t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
     t.error = None
     obs = RamObserver()
@@ -1448,11 +1462,7 @@ def cdl_path_for(rom_path):
 
 
 def trace_run(rom, steps, genie_codes=(), progress=None):
-    prg = bytearray(rom['prg'])
-    for code in genie_codes:
-        addr, value, compare = genie_mod.decode(code)
-        if compare is None or prg[addr - 0x8000] == compare:
-            prg[addr - 0x8000] = value
+    prg = genie_patch(rom['prg'], genie_codes)
     t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
     t.error = None
     total = sum(n for _, n in steps)

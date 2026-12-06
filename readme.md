@@ -162,6 +162,22 @@ python3 lab.py game.nes --listing game.json view shot.png "idle*10" --from play.
 - Every name records its evidence in its comment; the notes an annotator
   leaves in `_meta.annotation` are printed at the top of the listing.
 
+## Carrying names between games (`propagate.py`)
+
+Sequels, prototypes and games on one publisher's engine share routines
+byte for byte apart from the addresses they use. `propagate.py` finds a
+named routine of an annotated game in other listings (identical opcodes,
+immediates and branch offsets, addresses mapping one-to-one over at least
+12 instructions) and carries the name across; where matched code agrees
+on where a variable lives, the RAM name follows too. A short match must
+be backed by others from the same source game. Each carried name says
+what it matched and is listed under `_matched` in the label file.
+
+```
+python3 propagate.py ../dissassembly/NES --sources mega-man-3 duck-tales contra --verbose
+python3 propagate.py ../dissassembly/NES --sources ... --write
+```
+
 ## Scope and limits
 
 - **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
@@ -244,6 +260,7 @@ Re-run `python3 disasm.py 1942.nes` after any `labels.json` edit.
 - `cdl.py` — tracing 6502 + execution log.
 - `banked.py` — bank-switched ROMs: planning, analysis, listing.
 - `batch.py` — whole-collection pipeline.
+- `propagate.py` — carries names to other games containing the same code.
 - `lab.py` — experiment bench for annotation; `ANNOTATING.md` — the guide.
 - `games/*.py` — helpers to fetch an input movie and set up or install
   one game's annotation pass.

@@ -110,24 +110,21 @@ def parse_script(text):
 class Bench:
     fceux_ram = False     # power-on RAM as FCEUX has it (set by --fceux-ram)
 
+    always_genie = ()     # codes applied to every bench (set by --gg)
+
     def __init__(self, rom_path, state=None, genie=()):
+        genie = tuple(Bench.always_genie) + tuple(genie)
         fceux_ram = Bench.fceux_ram
         self.rom = disasm.load_ines(rom_path)
-        prg = bytearray(self.rom['prg'])
-        for code in genie:
-            addr, value, compare = genie_mod.decode(code)
-            hits = 0
-            for off in range(addr & 0x1fff, len(prg), 0x2000):
-                if len(prg) <= 0x8000 and off != (addr - 0x8000) % len(prg):
-                    continue
-                if compare is None or prg[off] == compare:
-                    prg[off] = value
-                    hits += 1
-            print(f'; genie {code}: ${addr:04x} <- ${value:02x} '
-                  f'({hits} ROM byte{"s" if hits != 1 else ""} patched)')
+        prg = cdl.genie_patch(self.rom['prg'], genie, lambda code, addr, value, hits: print(
+            f'; genie {code}: ${addr:04x} <- ${value:02x} '
+            f'({hits} ROM byte{"s" if hits != 1 else ""} patched)'))
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'])
         cdl.POWER_ON_RAM = None
+        # A banked board with a single fixed 32 KB PRG (Tetris on MMC1) is
+        # listed by CPU address like any unbanked game.
+        self.big = self.t.banked and len(prg) > 0x8000
         self.history = ''            # how the current state was reached
         if state:
             with open(state, 'rb') as f:
@@ -171,7 +168,7 @@ class Bench:
     def key(self, pc):
         """ROM offset (banked) or CPU address for a code address."""
         t = self.t
-        if t.banked and pc >= 0x8000:
+        if self.big and pc >= 0x8000:
             return t.slots[(pc >> 13) & 3] + (pc & 0x1fff)
         return pc
 
@@ -180,7 +177,8 @@ class Bench:
         if t.banked:
             t.flush()
             flags = t.rom_code
-            return {i for i in range(len(flags)) if flags[i]}
+            base = 0 if self.big else 0x10000 - len(flags)
+            return {base + i for i in range(len(flags)) if flags[i]}
         return {0x8000 + i for i in range(0x8000) if t.code[i]}
 
     def quiet(self):
@@ -598,7 +596,7 @@ def cmd_who(args, ix):
             for c, key, pc, v in rows[:args.limit]:
                 where = ix.routine(key) if ix else ''
                 bank = (f'{(key >> 13) // banked.native_units(t.mapper):02x}:'
-                        if t.banked and pc >= 0x8000 else '')
+                        if b.big and pc >= 0x8000 else '')
                 mnem = disasm.OPCODES[mem[pc]][0] if b.key(pc) == key else '?'
                 print(f'  {bank}{pc:04x} {where:<28s} {c:6d} times'
                       + (f', last value ${v:02x}' if k == 'w' else ''))
@@ -705,7 +703,11 @@ def cmd_genie(args, ix):
     a = Bench(args.rom, args.state)
     b = Bench(args.rom, args.state, genie=args.codes)
     a.play(parse_script(args.script))
-    b.play(parse_script(args.script))
+    try:
+        b.play(parse_script(args.script))
+    except cdl.EmuError as e:
+        # A code that leaves an undocumented opcode: report what there is.
+        print(f'; the patched run stopped: {e}')
     report_pair(ix, a, b, 'normal', 'patched', args.limit)
 
 
@@ -895,6 +897,10 @@ def main():
                                  epilog=__doc__.split('\n\n', 1)[1])
     ap.add_argument('rom')
     ap.add_argument('--listing', help='JSON listing, for names and xrefs')
+    ap.add_argument('--gg', action='append', default=[], metavar='CODE',
+                    help='Game Genie code active for every run of this '
+                         'command (repeatable); a state saved under it '
+                         'must be loaded with the same --gg')
     ap.add_argument('--fceux-ram', action='store_true',
                     help="start with FCEUX's power-on RAM pattern instead of "
                          'zeros; needed to replay some .fm2 movies in sync')
@@ -947,6 +953,7 @@ def main():
     add('args', cmd_args, 'addr', script=False)
     args = ap.parse_args()
     Bench.fceux_ram = args.fceux_ram
+    Bench.always_genie = tuple(args.gg)
     ix = ListingIndex(args.listing) if args.listing else None
     args.fn(args, ix)
 

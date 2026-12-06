@@ -325,6 +325,8 @@ def merge_labels(path, auto_labels, meta, fmt=None):
     doc = {'_meta': dict(existing.get('_meta', {}), **meta)}
     if dropped:
         doc['_drop'] = sorted(dropped)
+    if existing.get('_matched'):           # names propagate.py carried over
+        doc['_matched'] = existing['_matched']
     auto_keys = []
     for addr in sorted(auto_labels):
         key = fmt(addr)

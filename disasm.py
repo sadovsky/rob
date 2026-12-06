@@ -1878,8 +1878,10 @@ class Listing:
 
 def meta_notes(meta):
     """Paragraphs for the page header: the pipeline's notes, then whatever
-    an annotator recorded under "_meta"."annotation" in the label file."""
-    return list(meta.get('notes', [])) + list(meta.get('annotation', []))
+    propagate.py and an annotator recorded under "_meta"."matched" and
+    "_meta"."annotation" in the label file."""
+    return (list(meta.get('notes', [])) + list(meta.get('matched', []))
+            + list(meta.get('annotation', [])))
 
 
 def preamble_html(title, s, total, runs, notes, extra=()):
