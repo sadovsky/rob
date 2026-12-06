@@ -1432,6 +1432,372 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     return t, obs
 
 
+# ---------------------------------------------------------------------
+# Log (de)serialisation
+# ---------------------------------------------------------------------
+def _ranges(flags, base=0x8000):
+    out = []
+    i = 0
+    n = len(flags)
+    while i < n:
+        if flags[i]:
+            j = i
+            while j < n and flags[j]:
+                j += 1
+            out.append([base + i, base + j - 1])
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def _op_len(op):
+    """Length of the instruction that starts with byte `op`: 1 for a byte
+    that is no opcode (a Game Genie run can execute one)."""
+    ent = disasm.OPCODES.get(op)
+    if ent:
+        return disasm.MODE_LEN[ent[1]]
+    return UNDOC_LEN[UNDOC[op][1]] if op in UNDOC else 1
+
+
+class CDL:
+    """In-memory view of a <rom>.cdl.json file.
+
+    For a fixed-PRG board everything is keyed by CPU address (`base` is
+    $8000 and `prg` the 32 KB image). For a bank-switched board
+    (`banked=True`) everything is keyed by PRG ROM offset instead, `prg`
+    is the whole PRG, and `maps` records every bank arrangement the game
+    used; `view()` projects that onto one arrangement as a fixed-style log."""
+
+    def __init__(self, prg, banked=False):
+        self.prg = prg
+        self.banked = banked
+        self.base = 0 if banked else 0x8000
+        self.maps = {}                    # (unit, unit, unit, unit) -> [exec mask, read mask]
+        self.code = bytearray(len(prg))   # executed opcode starts
+        self.data = bytearray(len(prg))   # bytes read as data
+        self.indirect = {}                # target -> {(kind, src)}
+        self.readers = {}                 # reader pc -> set of PRG addrs
+        self.runs = []
+        self.rom_md5 = ''
+        self.ram = {}                     # 'addr' -> fact dict (RamObserver)
+        self.ram_code = {}                # PRG offset/addr -> (RAM address, length)
+
+    def _absorb_ram(self, t):
+        """Code the game copied into RAM and ran there (The Legend of
+        Zelda keeps its common routines at $6c90 on) never shows up as
+        executed ROM. Find each executed stretch of RAM in the PRG image
+        and, when it occurs exactly once, log those ROM bytes as executed
+        and remember where the copy lives."""
+        if not t.ram_exec:
+            return
+        pcs = sorted(t.ram_exec)
+        runs, lo, end = [], pcs[0], pcs[0]
+        for pc in pcs:
+            if pc - end > 32:
+                runs.append((lo, end))
+                lo = pc
+            ent = disasm.OPCODES.get(t.ram_exec[pc])
+            ln = disasm.MODE_LEN[ent[1]] if ent else UNDOC_LEN[UNDOC[t.ram_exec[pc]][1]]
+            end = max(end, pc + ln)
+        runs.append((lo, end))
+        prg = bytes(self.prg)
+        for lo, end in runs:
+            blob = bytes(t.mem[lo:end])
+            at = prg.find(blob) if len(blob) >= 6 else -1
+            if at < 0 or prg.find(blob, at + 1) >= 0:
+                continue                      # not in ROM as is, or ambiguous
+            for pc in pcs:
+                if lo <= pc < end and prg[at + pc - lo] == t.ram_exec[pc]:
+                    self.code[at + pc - lo] = 1
+            key = at + self.base
+            old = self.ram_code.get(key)
+            if old is None or old[1] < end - lo:
+                self.ram_code[key] = (lo, end - lo)
+
+    def _absorb_banked(self, t):
+        t.flush()
+        n = len(self.prg)
+        for i in range(0, n, 0x2000):
+            for dst, src in ((self.code, t.rom_code), (self.data, t.rom_data)):
+                if src.count(1, i, i + 0x2000):
+                    dst[i:i + 0x2000] = bytes(
+                        p | q for p, q in zip(dst[i:i + 0x2000], src[i:i + 0x2000]))
+        for slots, (readers, indirect, _idle, mask) in t.ctxs.items():
+            def off(addr):
+                return slots[(addr >> 13) & 3] + (addr & 0x1fff)
+            rmask = 0
+            for key in readers:
+                pc, ea = key >> 16, key & 0xffff
+                rmask |= 1 << ((ea >> 13) & 3)
+                if pc >= 0x8000:
+                    self.readers.setdefault(off(pc), set()).add(off(ea))
+            for tgt, srcs in indirect.items():
+                if tgt >= 0x8000:
+                    self.indirect.setdefault(off(tgt), set()).update(
+                        (k, off(s) if s >= 0x8000 else -1) for k, s in srcs)
+            if mask or rmask:
+                m = self.maps.setdefault(tuple(o >> 13 for o in slots), [0, 0])
+                m[0] |= mask
+                m[1] |= rmask
+
+    def view(self, units, image):
+        """Project a banked log onto one bank arrangement. `units` gives
+        the 8 KB ROM unit in each of the four slots (None = nothing we
+        know of), `image` the matching 32 KB PRG image. Returns a
+        fixed-style CDL keyed by CPU address."""
+        v = CDL(image)
+        v.runs, v.ram, v.rom_md5 = self.runs, self.ram, self.rom_md5
+        where = {}                        # unit -> slot (highest wins)
+        for slot, u in enumerate(units):
+            if u is None:
+                continue
+            where[u] = slot
+            o, w = u << 13, slot << 13
+            v.code[w:w + 0x2000] = self.code[o:o + 0x2000]
+            v.data[w:w + 0x2000] = self.data[o:o + 0x2000]
+
+        def addr(off):
+            slot = where.get(off >> 13)
+            return None if slot is None else 0x8000 + (slot << 13) + (off & 0x1fff)
+        for tgt, srcs in self.indirect.items():
+            a = addr(tgt)
+            if a is None:
+                continue
+            dst = v.indirect.setdefault(a, set())
+            for k, s in srcs:
+                sa = addr(s) if s >= 0 else None
+                if sa is not None:
+                    dst.add((k, sa))
+        for pc, offs in self.readers.items():
+            a = addr(pc)
+            if a is None:
+                continue
+            hits = {x for x in map(addr, offs) if x is not None}
+            if hits:
+                v.readers[a] = hits
+        return v
+
+    def absorb(self, tracer):
+        self._absorb_ram(tracer)
+        if self.banked:
+            return self._absorb_banked(tracer)
+        if tracer.banked:
+            # A bank-switching board with at most 32 KB of PRG: collect
+            # by ROM offset, then lay it out at its only possible address.
+            tmp = CDL(tracer.rom, banked=True)
+            tmp._absorb_banked(tracer)
+            n8 = len(tracer.rom) >> 13
+            flat = tmp.view([(s - (4 - n8)) % n8 for s in range(4)], self.prg)
+            for i in range(0x8000 - len(tracer.rom), 0x8000):
+                self.code[i] |= flat.code[i]
+                self.data[i] |= flat.data[i]
+            for tgt, srcs in flat.indirect.items():
+                self.indirect.setdefault(tgt, set()).update(srcs)
+            for pc, addrs in flat.readers.items():
+                self.readers.setdefault(pc, set()).update(addrs)
+            return
+        fold = tracer.fold
+
+        def up(addr):                  # canonical copy of a mirrored address
+            return addr + fold if 0x8000 <= addr < 0x8000 + fold else addr
+        for i in range(0x8000):
+            j = i + fold if i < fold else i
+            if tracer.code[i]:
+                self.code[j] = 1
+            if tracer.data[i]:
+                self.data[j] = 1
+        for tgt, srcs in tracer.indirect.items():
+            if tgt >= 0x8000:
+                self.indirect.setdefault(up(tgt), set()).update(
+                    (k, up(s)) for k, s in srcs if s >= 0x8000)
+        for key in tracer.readers:
+            if key >> 16 >= 0x8000:
+                self.readers.setdefault(up(key >> 16), set()).add(up(key & 0xffff))
+
+    def table_owners(self):
+        """data addr -> sorted reader PCs."""
+        owners = {}
+        for pc, addrs in self.readers.items():
+            for a in addrs:
+                owners.setdefault(a, []).append(pc)
+        return {a: sorted(v) for a, v in owners.items()}
+
+    def save(self, path):
+        base, n = self.base, len(self.prg)
+
+        def hx(v):
+            return f'{v:04x}'
+        readers = {}
+        for pc in sorted(self.readers):
+            run = sorted(self.readers[pc])
+            spans = []
+            lo = prev = run[0]
+            for a in run[1:] + [None]:
+                if a is not None and a == prev + 1:
+                    prev = a
+                    continue
+                spans.append(f'{hx(lo)}-{hx(prev)}' if lo != prev else hx(lo))
+                if a is not None:
+                    lo = prev = a
+            readers[hx(pc)] = spans
+        # `code` ranges cover whole executed instructions (opcode +
+        # operand bytes); load() re-derives the opcode starts by decoding
+        # each range linearly from its first byte.
+        # A range never runs across an 8 KB boundary, so that load() can
+        # decode it without knowing what was mapped next door.
+        covered = bytearray(n)
+        for off in range(n):
+            if self.code[off]:
+                # A Game Genie run can execute a byte that is no opcode
+                # in the unpatched ROM: log it as one byte.
+                ln = _op_len(self.prg[off])
+                ln = min(ln, 0x2000 - (off & 0x1fff)) if self.banked else ln
+                covered[off:off + ln] = b'\x01' * ln
+
+        def spans(flags):
+            out = []
+            for lo, hi in _ranges(flags, base):
+                while self.banked and (lo >> 13) != (hi >> 13):
+                    cut = (lo | 0x1fff)
+                    out.append(f'{hx(lo)}-{hx(cut)}')
+                    lo = cut + 1
+                out.append(f'{hx(lo)}-{hx(hi)}')
+            return out
+        doc = {
+            'format': 'rob-cdl-2' if self.banked else 'rob-cdl-1',
+            'rom_md5': self.rom_md5,
+            'runs': self.runs,
+            'ram': self.ram,
+            'code': spans(covered),
+            'data': spans(self.data),
+            'indirect': {
+                hx(t): sorted(f'{k}:{hx(s) if s >= 0 else "ram"}' for k, s in srcs)
+                for t, srcs in sorted(self.indirect.items())},
+            'readers': readers,
+        }
+        if self.ram_code:
+            doc['ram_code'] = [[hx(k), hx(a), n] for k, (a, n) in sorted(self.ram_code.items())]
+        if self.banked:
+            doc['maps'] = [list(k) + v for k, v in sorted(self.maps.items())]
+        with open(path, 'w') as f:
+            f.write('{\n')
+            wrap = lambda items: ',\n  '.join(
+                ', '.join(json.dumps(x) for x in items[i:i + 10])
+                for i in range(0, len(items), 10))
+            keys = list(doc)
+            for n, k in enumerate(keys):
+                v = doc[k]
+                comma = ',' if n < len(keys) - 1 else ''
+                if isinstance(v, dict):
+                    f.write(f' {json.dumps(k)}: {{\n')
+                    items = list(v.items())
+                    for m, (kk, vv) in enumerate(items):
+                        c2 = ',' if m < len(items) - 1 else ''
+                        f.write(f'  {json.dumps(kk)}: {json.dumps(vv)}{c2}\n')
+                    f.write(f' }}{comma}\n')
+                elif k == 'runs':
+                    f.write(f' "runs": [\n')
+                    for m, r in enumerate(v):
+                        c2 = ',' if m < len(v) - 1 else ''
+                        f.write(f'  {json.dumps(r)}{c2}\n')
+                    f.write(f' ]{comma}\n')
+                elif isinstance(v, list):
+                    f.write(f' {json.dumps(k)}: [\n  {wrap(v)}\n ]{comma}\n')
+                else:
+                    f.write(f' {json.dumps(k)}: {json.dumps(v)}{comma}\n')
+            f.write('}\n')
+
+    @classmethod
+    def load(cls, path, prg):
+        with open(path) as f:
+            doc = json.load(f)
+        self = cls(prg, banked=doc.get('format') == 'rob-cdl-2')
+        base, n = self.base, len(prg)
+        for row in doc.get('maps', []):
+            self.maps[tuple(row[:4])] = row[4:6]
+        self.rom_md5 = doc.get('rom_md5', '')
+        self.runs = doc.get('runs', [])
+        self.ram = doc.get('ram', {})
+        self.ram_code = {int(k, 16): (int(a, 16), n) for k, a, n in doc.get('ram_code', [])}
+
+        def span(s):
+            lo, _, hi = s.partition('-')
+            return int(lo, 16), int(hi or lo, 16)
+        for s in doc.get('code', []):
+            lo, hi = span(s)
+            a = lo
+            while a <= hi:
+                self.code[a - base] = 1
+                a += _op_len(prg[a - base])
+        for s in doc.get('data', []):
+            lo, hi = span(s)
+            for a in range(lo, hi + 1):
+                self.data[a - base] = 1
+        for t, srcs in doc.get('indirect', {}).items():
+            for s in srcs:
+                kind, _, src = s.partition(':')
+                self.indirect.setdefault(int(t, 16), set()).add(
+                    (kind, -1 if src == 'ram' else int(src, 16)))
+        for pc, spans in doc.get('readers', {}).items():
+            dst = self.readers.setdefault(int(pc, 16), set())
+            for s in spans:
+                lo, hi = span(s)
+                dst.update(range(lo, hi + 1))
+        return self
+
+
+def cdl_path_for(rom_path):
+    return os.path.splitext(rom_path)[0] + '.cdl.json'
+
+
+def trace_run(rom, steps, genie_codes=(), progress=None):
+    prg = genie_patch(rom['prg'], genie_codes)
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
+    t.error = None
+    total = sum(n for _, n in steps)
+    try:
+        for action, frames in steps:
+            for _ in range(frames):
+                t.frame(action)
+                if progress and t.frames % 2000 == 0:
+                    progress(t.frames, total)
+    except (EmuError, IndexError) as e:   # keep what ran before the fault
+        t.error = str(e) or type(e).__name__
+    return t
+
+
+def score(rom, log):
+    """Grade static-only disassembly against the log: how much executed
+    code it finds, and how much of what it calls code is provably wrong."""
+    prg = rom['prg32']
+    inside = bytearray(0x8000)          # operand bytes of executed insns
+    truth = [off for off in range(0x8000) if log.code[off]]
+    for off in truth:
+        n = disasm.MODE_LEN[disasm.OPCODES[prg[off]][1]]
+        inside[off + 1:off + n] = b'\x01' * (n - 1)
+    print(f'executed opcodes in log: {len(truth)}')
+    for name, heur in (('static, with heuristics', True),
+                       ('static, proven + tables only', False)):
+        dis = disasm.Disassembler(rom['prg'], heuristics=heur)
+        dis.disassemble()
+        found = sum(1 for off in truth if dis.is_code[off])
+        misaligned = [off for off in range(0x8000)
+                      if dis.is_code[off] and inside[off] and not log.code[off]]
+        on_data = [off for off in range(0x8000)
+                   if dis.is_op_byte[off] and log.data[off]
+                   and not log.code[off] and not inside[off]]
+        print(f'{name}: {sum(dis.is_op_byte)} code bytes; finds '
+              f'{found}/{len(truth)} executed opcodes '
+              f'({100 * found / max(1, len(truth)):.1f}%); '
+              f'{len(misaligned)} misaligned instructions; '
+              f'{len(on_data)} code bytes the CPU read as data')
+        for label, offs in (('misaligned', misaligned), ('read as data', on_data)):
+            if offs:
+                print(f'    {label}: '
+                      + ' '.join(f'${0x8000 + o:04x}' for o in offs[:12]))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('rom')
