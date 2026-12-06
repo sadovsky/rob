@@ -54,10 +54,9 @@ where every indirect jump or RTS dispatch landed. `disasm.py` picks up
 `<rom>.cdl.json` automatically.
 
 ```
-python3 cdl.py 1942.nes                 # default 1942 run set (~8 min)
 python3 cdl.py game.nes --explore 24000 # coverage-guided play, any game
-python3 cdl.py 1942.nes --merge --random 20000 --seed 7 --genie SZXLKEVK
-python3 cdl.py 1942.nes --score         # grade static-only analysis
+python3 cdl.py game.nes --merge --random 20000 --seed 7 --genie SZXLKEVK
+python3 cdl.py game.nes --score         # grade static-only analysis
 ```
 
 `--explore` needs no per-game script: it keeps a pool of save states and
@@ -199,10 +198,10 @@ RAM-diffing probe (`scenarios.py`, `drift.py`) additionally needs
 [`nes-py`](https://github.com/Kautenja/nes-py).
 
 ```
-python3 disasm.py 1942.nes              # writes 1942.html
-python3 disasm.py 1942.nes --no-cdl     # static analysis only
-python3 disasm.py 1942.nes --no-heuristics   # proven + table tiers only
-python3 disasm.py 1942.nes --json 1942.json  # also write the listing as JSON
+python3 disasm.py game.nes              # writes game.html
+python3 disasm.py game.nes --no-cdl     # static analysis only
+python3 disasm.py game.nes --no-heuristics   # proven + table tiers only
+python3 disasm.py game.nes --json game.json  # also write the listing as JSON
 ```
 
 Open the resulting HTML file in any browser. Click any name to jump to
@@ -236,23 +235,23 @@ python3 scenarios.py --list
 python3 scenarios.py press_start
 ```
 
-Newly discovered labels go in `labels.json`, a hex-keyed map:
+Newly discovered labels go in a label file (`--labels`, default
+`labels.json`), a hex-keyed map:
 
 ```json
 {
-  "_meta": {"title": "1942 (NES)", "notes": ["html shown in the page header"]},
-  "$0711": ["Fire_Cooldown", "decrements each frame while firing"],
-  "$c1f5": ["Coroutine_Spawn", "a routine"],
-  "$c3aa": ["Fiber_EntryPointTable", "a data table"],
-  "$d3ba": ["BulletTargetSlot_Imm", "a byte inside an instruction"]
+  "_meta": {"title": "Skyfall (example)", "notes": ["html shown in the page header"]},
+  "$000e": ["FallSpeed", "pixels per frame, 1 to 4"],
+  "$c100": ["Spawn_Tick", "a routine"],
+  "$c13c": ["Spawn_Delay", "a data table"]
 }
 ```
 
-One namespace covers RAM, routines, data tables and operand bytes (for
-example a Game Genie patch site); the renderer works out which each one
+One namespace covers RAM, routines, data tables and bytes inside an
+instruction (for example a Game Genie patch site); the renderer works out which each one
 is. Nothing game-specific lives in `disasm.py`.
 
-Re-run `python3 disasm.py 1942.nes` after any `labels.json` edit.
+Re-run `disasm.py` after any edit to the label file.
 
 ## Files
 
@@ -265,14 +264,36 @@ Re-run `python3 disasm.py 1942.nes` after any `labels.json` edit.
 - `games/*.py` — helpers to fetch an input movie and set up or install
   one game's annotation pass.
 - `golden.py` — grader against the human SMB1 disassembly.
-- `1942.cdl.json` — the recorded log for 1942 (addresses only, no ROM data).
 - `scenarios.py`, `drift.py` — scripted RAM-diff harness (nes-py).
 - `fiber_trace.py`, `genie.py`, `genie_candidates.py` — 1942 analysis helpers.
 - `roundtrip.py` — reassembly round-trip check.
-- `labels.json` — per-game names, comments and page metadata.
+- `example/` — Skyfall, a small original game written for this repository,
+  with everything needed to try the tools (see below).
 
-The 1942 ROM itself is not redistributed here — supply your own dump as
-`1942.nes`.
+No commercial ROM, and no listing or label file of one, is distributed
+here. The 1942-specific helpers above expect your own dump as `1942.nes`.
+
+## The example game (`example/`)
+
+Skyfall is about 1 KB of 6502: catch falling stars, avoid rocks. It is
+ours, so the ROM and its listing can be shared.
+
+```
+python3 example/build.py     # skyfall.s -> skyfall.nes + skyfall.labels.json
+cd example
+python3 ../cdl.py skyfall.nes --explore 12000 -o skyfall.cdl.json
+python3 ../disasm.py skyfall.nes --labels skyfall.labels.json -o skyfall.html --json skyfall.json
+python3 ../roundtrip.py skyfall.nes skyfall.html
+python3 ../lab.py skyfall.nes --listing skyfall.json view shot.png "idle*60 start*4 idle*400"
+```
+
+- `skyfall.s` is the source, `asm.py` a small assembler for it, `build.py`
+  draws the graphics and writes the ROM.
+- `skyfall.labels.json` is generated from the source's own names and
+  comments, so the rendered listing (`skyfall.html`) can be compared with
+  what the author wrote. Delete it and run the tools without `--labels`
+  to see what they recover unaided.
+- `skyfall.cdl.json` is a recorded execution log (addresses only).
 
 ## Pages built on top of the listings (`pages/`)
 

@@ -1,0 +1,380 @@
+{
+ "_meta": {
+  "title": "Skyfall (example)",
+  "notes": [
+   "Skyfall is a small original game written for the R.O.B. repository. Names and comments here come from its source, example/skyfall.s, so this listing can be checked against what the author meant."
+  ]
+ },
+ "$0000": [
+  "Frame",
+  ""
+ ],
+ "$0001": [
+  "NmiFlag",
+  ""
+ ],
+ "$0002": [
+  "GameState",
+  "0 title, 1 play, 2 game over"
+ ],
+ "$0003": [
+  "Pad",
+  "A B Select Start Up Down Left Right, A in bit 7"
+ ],
+ "$0004": [
+  "PadPrev",
+  ""
+ ],
+ "$0005": [
+  "PadNew",
+  ""
+ ],
+ "$0006": [
+  "Rng",
+  "two bytes"
+ ],
+ "$0008": [
+  "PlayerX",
+  ""
+ ],
+ "$0009": [
+  "Lives",
+  ""
+ ],
+ "$000a": [
+  "Score",
+  "three decimal digits, hundreds first"
+ ],
+ "$000d": [
+  "SpawnTimer",
+  ""
+ ],
+ "$000e": [
+  "FallSpeed",
+  "pixels per frame, 1 to 4"
+ ],
+ "$000f": [
+  "HurtTimer",
+  ""
+ ],
+ "$0010": [
+  "HudDirty",
+  ""
+ ],
+ "$0011": [
+  "Ptr",
+  "two bytes"
+ ],
+ "$0013": [
+  "StateTimer",
+  ""
+ ],
+ "$0014": [
+  "Caught",
+  "stars since the last speed-up"
+ ],
+ "$0200": [
+  "Oam",
+  ""
+ ],
+ "$0300": [
+  "Obj_Type",
+  "6 slots: 0 empty, 1 star, 2 rock"
+ ],
+ "$0306": [
+  "Obj_X",
+  ""
+ ],
+ "$030c": [
+  "Obj_Y",
+  ""
+ ],
+ "$c000": [
+  "Reset",
+  ""
+ ],
+ "$c017": [
+  "Reset_Wait1",
+  ""
+ ],
+ "$c01f": [
+  "Reset_Clear",
+  ""
+ ],
+ "$c027": [
+  "Reset_Wait2",
+  ""
+ ],
+ "$c03d": [
+  "MainLoop",
+  ""
+ ],
+ "$c05c": [
+  "StateTable",
+  ""
+ ],
+ "$c062": [
+  "Title_Enter",
+  ""
+ ],
+ "$c07c": [
+  "State_Title",
+  ""
+ ],
+ "$c085": [
+  "State_Title_Done",
+  ""
+ ],
+ "$c088": [
+  "Play_Enter",
+  ""
+ ],
+ "$c0ae": [
+  "Play_Enter_Clear",
+  ""
+ ],
+ "$c0c3": [
+  "State_Play",
+  ""
+ ],
+ "$c0d6": [
+  "State_Play_Done",
+  ""
+ ],
+ "$c0d9": [
+  "Player_Move",
+  ""
+ ],
+ "$c0e9": [
+  "Player_Move_Right",
+  ""
+ ],
+ "$c0f9": [
+  "Player_Move_Timer",
+  ""
+ ],
+ "$c0ff": [
+  "Player_Move_Done",
+  ""
+ ],
+ "$c100": [
+  "Spawn_Tick",
+  "A new object appears when SpawnTimer runs out, if a slot is free."
+ ],
+ "$c10d": [
+  "Spawn_Find",
+  ""
+ ],
+ "$c115": [
+  "Spawn_Done",
+  ""
+ ],
+ "$c116": [
+  "Spawn_Here",
+  ""
+ ],
+ "$c121": [
+  "Spawn_Kind",
+  ""
+ ],
+ "$c12d": [
+  "Spawn_NotRight",
+  ""
+ ],
+ "$c133": [
+  "Spawn_NotLeft",
+  ""
+ ],
+ "$c13c": [
+  "Spawn_Delay",
+  ""
+ ],
+ "$c141": [
+  "Objects_Update",
+  "Move every object down; at the player's height test for a catch or a hit."
+ ],
+ "$c143": [
+  "Objects_Loop",
+  ""
+ ],
+ "$c173": [
+  "Objects_Rock",
+  ""
+ ],
+ "$c176": [
+  "Objects_Remove",
+  ""
+ ],
+ "$c17b": [
+  "Objects_Next",
+  ""
+ ],
+ "$c17f": [
+  "Score_Add",
+  "One point; every ten stars the fall speed goes up, to a limit of 4."
+ ],
+ "$c1a7": [
+  "Score_Counted",
+  ""
+ ],
+ "$c1bf": [
+  "Score_Beep",
+  ""
+ ],
+ "$c1d4": [
+  "Player_Hit",
+  "A rock costs a life unless the player was hit in the last second."
+ ],
+ "$c1f1": [
+  "Player_Hit_Done",
+  ""
+ ],
+ "$c1f2": [
+  "Draw_Sprites",
+  ""
+ ],
+ "$c1fc": [
+  "Draw_PlayerShown",
+  ""
+ ],
+ "$c1fe": [
+  "Draw_PlayerY",
+  ""
+ ],
+ "$c225": [
+  "Draw_Loop",
+  ""
+ ],
+ "$c231": [
+  "Draw_Object",
+  ""
+ ],
+ "$c24c": [
+  "Draw_Next",
+  ""
+ ],
+ "$c254": [
+  "Over_Enter",
+  ""
+ ],
+ "$c26a": [
+  "State_Over",
+  ""
+ ],
+ "$c273": [
+  "State_Over_Wait",
+  ""
+ ],
+ "$c27c": [
+  "State_Over_Done",
+  ""
+ ],
+ "$c27f": [
+  "ReadPad",
+  ""
+ ],
+ "$c28e": [
+  "ReadPad_Loop",
+  ""
+ ],
+ "$c2a0": [
+  "Rng_Step",
+  "16-bit shift register, stepped once a frame."
+ ],
+ "$c2ac": [
+  "Rng_Done",
+  ""
+ ],
+ "$c2ad": [
+  "ScreenOff",
+  ""
+ ],
+ "$c2b6": [
+  "ScreenOn",
+  ""
+ ],
+ "$c2b9": [
+  "ScreenOn_Wait",
+  ""
+ ],
+ "$c2d1": [
+  "ClearNametable",
+  ""
+ ],
+ "$c2de": [
+  "ClearNametable_Loop",
+  ""
+ ],
+ "$c2e8": [
+  "DrawString",
+  "A = string number. A string is a PPU address (high byte first), the text, and a zero."
+ ],
+ "$c302": [
+  "DrawString_Loop",
+  ""
+ ],
+ "$c30c": [
+  "DrawString_Done",
+  ""
+ ],
+ "$c30d": [
+  "HideSprites",
+  ""
+ ],
+ "$c311": [
+  "HideSprites_Loop",
+  ""
+ ],
+ "$c31b": [
+  "LoadPalette",
+  ""
+ ],
+ "$c327": [
+  "LoadPalette_Loop",
+  ""
+ ],
+ "$c333": [
+  "Nmi",
+  ""
+ ],
+ "$c352": [
+  "Nmi_Score",
+  ""
+ ],
+ "$c375": [
+  "Nmi_NoHud",
+  ""
+ ],
+ "$c38d": [
+  "Irq",
+  ""
+ ],
+ "$c38e": [
+  "Palette",
+  ""
+ ],
+ "$c3ae": [
+  "StringTable",
+  ""
+ ],
+ "$c3b8": [
+  "Str_Title",
+  ""
+ ],
+ "$c3c2": [
+  "Str_Press",
+  ""
+ ],
+ "$c3d0": [
+  "Str_Score",
+  ""
+ ],
+ "$c3d8": [
+  "Str_Lives",
+  ""
+ ],
+ "$c3e0": [
+  "Str_Over",
+  ""
+ ]
+}

@@ -20,3 +20,10 @@ smb1.labels.json
 
 # Rendered listings are output, not source
 1942.html
+
+# The example ROM is ours and is distributed
+!example/skyfall.nes
+
+# Local annotation of a commercial game: not distributed
+/labels.json
+/1942.cdl.json

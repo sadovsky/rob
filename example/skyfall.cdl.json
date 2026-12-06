@@ -1,0 +1,34 @@
+{
+ "format": "rob-cdl-1",
+ "rom_md5": "be7228ebbea883035d607a610a24b4dd",
+ "runs": [
+  {"name": "explore-1", "frames": 12059, "genie": []},
+  {"name": "random-3", "frames": 6025, "genie": []}
+ ],
+ "ram": {
+  "0004": {"kind": "joypad", "order": "msb", "hits": 364},
+  "0003": {"kind": "joypad", "order": "msb", "hits": 364}
+ },
+ "code": [
+  "c000-c05b", "c062-c13b", "c141-c186", "c1a7-c1b2", "c1bf-c38d"
+ ],
+ "data": [
+  "c05c-c061", "c13d-c13d", "c38e-c3eb"
+ ],
+ "indirect": {
+  "c07c": ["jmp:c059"],
+  "c0c3": ["jmp:c059"],
+  "c26a": ["jmp:c059"]
+ },
+ "readers": {
+  "c04f": ["c05c", "c05e", "c060"],
+  "c054": ["c05d", "c05f", "c061"],
+  "c106": ["c13d"],
+  "c2ea": ["c3ae", "c3b0", "c3b2", "c3b4", "c3b6"],
+  "c2ef": ["c3af", "c3b1", "c3b3", "c3b5", "c3b7"],
+  "c2f6": ["c3b8", "c3c2", "c3d0", "c3d8", "c3e0"],
+  "c2fc": ["c3b9", "c3c3", "c3d1", "c3d9", "c3e1"],
+  "c302": ["c3ba-c3c1", "c3c4-c3cf", "c3d2-c3d7", "c3da-c3df", "c3e2-c3eb"],
+  "c327": ["c38e-c3ad"]
+ }
+}
