@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared routines across NES games</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* layout: one phone-width column; map first, then a per-game lookup, then the family list */
+:root {
+  --paper: #f4f5f1; --card: #ffffff; --ink: #1c2321; --dim: #5f6964; --rule: #d9dcd3; --link: #1d4fa3;
+  --series-1: #257de0; --series-2: #f47230; --faint: #c9cec6;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12161a; --card: #191d21; --ink: #e6ebe7; --dim: #9aa59e; --rule: #2c353d; --link: #8ab4ff;
+    --series-1: #338ced; --series-2: #e76624; --faint: #3a444c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12161a; --card: #191d21; --ink: #e6ebe7; --dim: #9aa59e; --rule: #2c353d; --link: #8ab4ff;
+  --series-1: #338ced; --series-2: #e76624; --faint: #3a444c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0 auto; padding: 20px 16px 48px; max-width: 42rem; background: var(--paper); color: var(--ink);
+       font: 16px/1.5 var(--sans); overflow-wrap: anywhere; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+h1 { font-size: 1.9rem; line-height: 1.1; margin: 0 0 .35em; text-wrap: balance; }
+h2 { font-size: 1.25rem; line-height: 1.2; margin: 2.2em 0 .5em; text-wrap: balance; }
+p { margin: 0 0 .9em; }
+code { font-family: var(--mono); font-size: .86em; }
+.eyebrow { font: .72rem var(--mono); color: var(--dim); margin: 0 0 .5em; }
+.lede { color: var(--dim); font-size: 1.05rem; }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 1.2em 0; padding: 0; list-style: none; }
+.facts li { background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: .6em .75em;
+            font-size: .82rem; color: var(--dim); }
+.facts b { display: block; font: 600 1.15rem var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+figure { margin: 1em 0; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 10px; }
+figcaption { font-size: .85rem; color: var(--dim); margin-top: .8em; padding: 0 2px; }
+#map { display: block; width: 100%; height: auto; touch-action: manipulation; }
+#map text { font: 600 9.5px var(--sans); fill: var(--ink); text-anchor: middle; paint-order: stroke;
+            stroke: var(--card); stroke-width: 2.5px; }
+#map .ring { fill: none; stroke: var(--rule); }
+#map .e { stroke: var(--series-1); stroke-opacity: .13; stroke-width: .6; }
+#map .n { fill: var(--series-1); stroke: var(--card); stroke-width: .8; }
+#map .n.a { fill: var(--series-2); stroke: var(--ink); stroke-width: 1.2; }
+#map .n.sel { stroke: var(--ink); stroke-width: 2.2; }
+#map .n.rel { fill: var(--ink); }
+.legend { display: flex; flex-wrap: wrap; gap: .3em 1.2em; font-size: .8rem; color: var(--dim); margin: .2em 2px .6em; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: .4em; vertical-align: -1px; }
+.find label { display: block; font-size: .8rem; color: var(--dim); margin-bottom: .25em; }
+.find input { width: 100%; font: 16px var(--sans); padding: .6em .7em; color: var(--ink);
+              background: var(--card); border: 1px solid var(--rule); border-radius: 8px; }
+#hits { list-style: none; margin: .3em 0 0; padding: 0; display: grid; gap: 2px; }
+#hits button { width: 100%; text-align: left; font: inherit; font-size: .9rem; color: var(--link);
+               background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: .5em .7em; }
+#who { margin-top: .9em; }
+#who h3 { margin: 0; font-size: 1.05rem; }
+#who .sub { font-size: .84rem; color: var(--dim); margin: .1em 0 .7em; }
+.bars { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bars button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
+.bars .t { display: flex; justify-content: space-between; gap: .6em; font-size: .86rem; }
+.bars .t b { font: 600 .86rem var(--mono); font-variant-numeric: tabular-nums; }
+.bars .bar { height: 8px; border-radius: 0 4px 4px 0; background: var(--series-1); margin-top: 2px; min-width: 2px; }
+details.fam { background: var(--card); border: 1px solid var(--rule); border-radius: 8px; margin: .45em 0; }
+details.fam summary { cursor: pointer; padding: .65em .8em; display: flex; justify-content: space-between; gap: .8em; }
+details.fam summary b { font-weight: 600; }
+details.fam summary span { color: var(--dim); font: .82rem var(--mono); white-space: nowrap; }
+details.fam .in { padding: 0 .8em .8em; font-size: .88rem; }
+details.fam .in p { color: var(--dim); margin-bottom: .6em; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { font: inherit; font-size: .8rem; color: var(--ink); background: var(--paper);
+                border: 1px solid var(--rule); border-radius: 999px; padding: .2em .65em; }
+.chips button.a { border-color: var(--series-2); border-width: 2px; }
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .84rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .45em .45em; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--dim); font-weight: 600; font-size: .78rem; }
+td:first-child, th:first-child { text-align: right; font-family: var(--mono); }
+.small { font-size: .86rem; color: var(--dim); }
+.small li { margin-bottom: .3em; }
+.note { font-size: .85rem; color: var(--dim); border-top: 1px solid var(--rule); margin-top: 2.5em; padding-top: 1em; }
+</style>
+</head>
+<body>
+<header>
+<p class="eyebrow">NES · 723 machine-generated disassemblies compared</p>
+<h1>Shared routines across NES games</h1>
+<p class="lede">Which games contain the same code. Matching every routine in every listing against every other groups the library into families.</p>
+<ul class="facts" id="facts"></ul>
+</header>
+
+<h2>The families</h2>
+<figure>
+<div class="legend"><span><i style="background:var(--series-1)"></i>one game</span><span><i style="background:var(--series-2);outline:1.5px solid var(--ink)"></i>annotated by experiment</span><span>line: 8 or more routines in common</span></div>
+<svg id="map" role="img" aria-label="Map of 26 families of NES games that share code. Each dot is a game and each circle a family; the family list below gives the same grouping as text."></svg>
+<figcaption>Each dot is a game, each circle a family of games that share code with one another more than with anything outside. Tap a dot to see that game's closest relatives below. Position inside a circle has no meaning beyond keeping linked games near each other.</figcaption>
+</figure>
+
+<h2>Look up a game</h2>
+<div class="find">
+<label for="q">Game title</label>
+<input id="q" type="search" placeholder="Search for a game…" autocomplete="off" spellcheck="false">
+<ul id="hits"></ul>
+</div>
+<figure id="who" aria-live="polite"></figure>
+
+<h2>Family by family</h2>
+<p>Family names, where given, are attributions added by a person. The matching only shows that the code is shared, not who wrote it.</p>
+<div id="fams"></div>
+<details class="fam"><summary><b>Smaller groups</b><span id="smalln"></span></summary><div class="in"><ul class="small" id="smalls"></ul></div></details>
+
+<h2>The most widely copied routines</h2>
+<div class="tw"><table>
+<thead><tr><th>Games</th><th>Routine</th><th>Mostly found in</th></tr></thead>
+<tbody id="top"></tbody>
+</table></div>
+<p class="small" style="margin-top:.8em">A name appears only where one of the annotated or pipeline-labelled games has named that routine. The rest are still <code>L_xxxx</code> in every listing.</p>
+
+<h2>How the matching works, and its limits</h2>
+<ul class="small">
+<li>A routine is the first 16 instructions from a labelled address in code the execution log or the vectors prove is code. Two copies match when opcodes, immediate values, branch distances and hardware registers are identical and their other addresses line up one for one.</li>
+<li>Requiring 16 identical instructions misses routines that were edited between games, so real sharing is higher than shown. It also means short common idioms rarely match by accident.</li>
+<li>Only proven code is compared. Games whose execution log is thin contribute fewer routines and look more isolated than they are.</li>
+<li>Families come from a community-detection pass over pairs with 8 or more routines in common. Mixed families exist because sound drivers and small libraries were licensed or reused across studios.</li>
+<li>Prototypes and revisions of one game count as separate games and sit next to each other.</li>
+</ul>
+
+<p class="note"><b>Research project.</b> This is a research project about annotated assembly: how to recover and explain the structure of old software. No ROM images are distributed, and no graphics, audio or other game assets have been extracted or reconstructed as part of it. The listings are machine-generated and no human has reviewed them.</p>
+
+<script>
+var D = /*DATA*/;
+(function () {
+  var SHORT = D.fams.map(function (f, i) { return f.short || ('Family ' + (i + 1)); });
+  var NS = 'http://www.w3.org/2000/svg', G = D.games, S = D.stats;
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function sv(tag, attrs) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  var nf = function (n) { return n.toLocaleString('en-US'); };
+
+  [[nf(S.games), 'game listings compared'],
+   [nf(S.shared), 'routines found in more than one game, of ' + nf(S.distinct) + ' distinct'],
+   [nf(S.linked), 'games share 8 or more routines with at least one other'],
+   [String(D.fams.length), 'families of 7 or more games, holding ' + S.infam + ' of them']
+  ].forEach(function (f) {
+    var li = el('li'); li.appendChild(el('b', {}, f[0])); li.appendChild(document.createTextNode(f[1]));
+    document.getElementById('facts').appendChild(li);
+  });
+
+  var map = document.getElementById('map');
+  map.setAttribute('viewBox', '0 0 ' + D.W + ' ' + D.H);
+  D.fams.forEach(function (f) { map.appendChild(sv('circle', { class: 'ring', cx: f.x, cy: f.y, r: f.r })); });
+  var path = '';
+  D.edges.forEach(function (e) {
+    var a = G[e[0]].p, b = G[e[1]].p;
+    path += 'M' + a[0] + ' ' + a[1] + 'L' + b[0] + ' ' + b[1];
+  });
+  map.appendChild(sv('path', { class: 'e', d: path, fill: 'none' }));
+  var dots = {};
+  G.forEach(function (g, i) {
+    if (!g.p) return;
+    var c = sv('circle', { class: 'n' + (g.a ? ' a' : ''), cx: g.p[0], cy: g.p[1], r: g.a ? 4 : 2.6 });
+    var t = sv('title', {}); t.textContent = g.t; c.appendChild(t);
+    dots[i] = c;
+    if (!g.a) map.appendChild(c);
+  });
+  G.forEach(function (g, i) { if (g.p && g.a) map.appendChild(dots[i]); });
+  D.fams.forEach(function (f, i) {
+    var t = sv('text', { x: Math.max(34, Math.min(D.W - 34, f.x)), y: f.y - f.r - 3 });
+    t.textContent = SHORT[i]; map.appendChild(t);
+  });
+
+  var who = document.getElementById('who'), current = -1;
+  function pick(i, scroll) {
+    current = i;
+    var g = G[i];
+    Object.keys(dots).forEach(function (k) { dots[k].classList.remove('sel', 'rel'); dots[k].setAttribute('r', G[k].a ? 4 : 2.6); });
+    if (dots[i]) { dots[i].classList.add('sel'); dots[i].setAttribute('r', 5.5); map.appendChild(dots[i]); }
+    g.r.forEach(function (r) { if (dots[r[0]]) dots[r[0]].classList.add('rel'); });
+    who.textContent = '';
+    who.appendChild(el('h3', {}, g.t));
+    var fam = g.f >= 0 ? 'Family: ' + D.fams[g.f].name : 'Not in one of the 26 families';
+    who.appendChild(el('p', { class: 'sub' }, fam + ' · ' + nf(g.n) + ' routines compared' + (g.a ? ' · annotated by experiment' : '')));
+    if (!g.r.length) {
+      who.appendChild(el('p', { class: 'sub' }, 'No other game shares 3 or more routines with it.'));
+    } else {
+      var max = g.r[0][1], ul = el('ul', { class: 'bars' });
+      g.r.forEach(function (r) {
+        var li = el('li'), b = el('button', { type: 'button', 'aria-label': 'Show ' + G[r[0]].t });
+        var t = el('div', { class: 't' });
+        t.appendChild(el('span', {}, G[r[0]].t)); t.appendChild(el('b', {}, nf(r[1])));
+        b.appendChild(t);
+        var bar = el('div', { class: 'bar' }); bar.style.width = (100 * r[1] / max) + '%'; b.appendChild(bar);
+        b.addEventListener('click', function () { pick(r[0]); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+      who.appendChild(ul);
+      who.appendChild(el('figcaption', {}, 'Routines in common with ' + g.t + ', closest relatives first. The marked dots on the map are these games. Tap a row to move to that game.'));
+    }
+    if (scroll) who.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  map.addEventListener('click', function (ev) {
+    var r = map.getBoundingClientRect(), k = D.W / r.width;
+    var x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, best = -1, bd = 14 * 14;
+    G.forEach(function (g, i) {
+      if (!g.p) return;
+      var d = (g.p[0] - x) * (g.p[0] - x) + (g.p[1] - y) * (g.p[1] - y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best >= 0) pick(best, true);
+  });
+
+  var q = document.getElementById('q'), hits = document.getElementById('hits');
+  q.addEventListener('input', function () {
+    var t = q.value.trim().toLowerCase();
+    hits.textContent = '';
+    if (!t) return;
+    var n = 0;
+    G.forEach(function (g, i) {
+      if (n >= 8 || g.t.toLowerCase().indexOf(t) < 0) return;
+      n++;
+      var li = el('li'), b = el('button', { type: 'button' }, g.t);
+      b.addEventListener('click', function () { hits.textContent = ''; q.value = ''; pick(i, true); });
+      li.appendChild(b); hits.appendChild(li);
+    });
+  });
+
+  var fams = document.getElementById('fams');
+  D.fams.forEach(function (f) {
+    var d = el('details', { class: 'fam' }), s = el('summary');
+    s.appendChild(el('b', {}, f.name)); s.appendChild(el('span', {}, f.m.length + ' games'));
+    d.appendChild(s);
+    var inn = el('div', { class: 'in' });
+    inn.appendChild(el('p', {}, f.note + ' ' + nf(f.half) + ' routines appear in at least half of these games.'));
+    var chips = el('div', { class: 'chips' });
+    f.m.forEach(function (i) {
+      var b = el('button', { type: 'button', class: G[i].a ? 'a' : '' }, G[i].t);
+      b.addEventListener('click', function () { pick(i, true); });
+      chips.appendChild(b);
+    });
+    inn.appendChild(chips); d.appendChild(inn); fams.appendChild(d);
+  });
+  document.getElementById('smalln').textContent = S.nsmall + ' groups, ' + S.insmall + ' games';
+  D.smalls.forEach(function (c) {
+    document.getElementById('smalls').appendChild(el('li', {}, c.map(function (i) { return G[i].t; }).join(' · ')));
+  });
+
+  D.top.forEach(function (w) {
+    var tr = el('tr');
+    tr.appendChild(el('td', {}, String(w.n)));
+    var td = el('td');
+    if (w.name) td.appendChild(el('code', {}, w.name)); else td.textContent = 'unnamed';
+    tr.appendChild(td);
+    tr.appendChild(el('td', {}, w.fams.map(function (f) {
+      return (f[0] < 0 ? 'no family' : SHORT[f[0]]) + ' ' + f[1];
+    }).join(', ')));
+    document.getElementById('top').appendChild(tr);
+  });
+
+  var start = 0;
+  G.forEach(function (g, i) { if (!start && g.a) start = i; });
+  pick(start);
+})();
+</script>
+</body>
+</html>
