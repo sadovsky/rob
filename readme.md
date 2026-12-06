@@ -167,7 +167,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Thirty-three of those were then annotated in depth by experiment with
+Thirty-four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -176,7 +176,7 @@ exactly:
 Castlevania, Castlevania II: Simon's Quest, Contra, Crystalis, Double
 Dragon, Dragon Warrior, DuckTales, Faxanadu, Final Fantasy, Kirby's
 Adventure, The Legend of Zelda, Little Samson, Mega Man, Mega Man 2, Mega
-Man 3, Mega Man 4, Metroid, Ninja Gaiden, Ninja Gaiden II, River City Ransom,
+Man 3, Mega Man 4, Metroid, Ninja Gaiden, Ninja Gaiden II, River City Ransom, Rygar,
 StarTropics, Super C, Super Mario Bros., Super Mario Bros. 2, Super Mario
 Bros. 3, Tetris, Zelda II: The Adventure of Link.
 
