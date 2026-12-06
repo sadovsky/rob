@@ -921,6 +921,13 @@ def cmd_show(args, ix):
     if not ix:
         sys.exit('show needs --listing')
     bank, _, addr = args.addr.rpartition(':')
+    if not re.fullmatch(r'\$?[0-9a-fA-F]{1,4}', addr):     # a label name
+        hit = [(bk, it['addr']) for bk, _, _, _, items in ix.sections
+               for it in items if it.get('label') == args.addr]
+        if not hit:
+            sys.exit(f'show: no label named {args.addr} (give a name or [bank:]hexaddr)')
+        bank, addr = ('' if hit[0][0] is None else f'{hit[0][0]:x}'), hit[0][1]
+    addr = addr.lstrip('$')
     for line in ix.show(int(bank, 16) if bank else None, int(addr, 16), args.n):
         print(line)
 

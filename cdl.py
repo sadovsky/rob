@@ -1809,6 +1809,9 @@ def main():
                     help='drop the first N frames of the movie (our power-on '
                          'timing differs from the recording emulator; find '
                          'the offset that stays in sync with lab.py view)')
+    ap.add_argument('--movie-frames', type=int, default=0, metavar='N',
+                    help='replay only the first N frames (after the skip): '
+                         'stop a long movie where it loses sync')
     ap.add_argument('--movie-probe', action='store_true',
                     help='print how much code each offset 0-4 reaches')
     ap.add_argument('--from', dest='state', metavar='STATE',
@@ -1853,7 +1856,8 @@ def main():
             align_movie(rom, steps, progress=lambda k, c: print(
                 f'  {os.path.basename(path)}: dropping {k} frames reaches {c} code bytes',
                 file=sys.stderr))
-        return steps[args.movie_skip:]
+        steps = steps[args.movie_skip:]
+        return steps[:args.movie_frames] if args.movie_frames else steps
 
     if args.explore:
         log = (CDL.load(out, rom['prg32']) if args.merge and os.path.exists(out)
