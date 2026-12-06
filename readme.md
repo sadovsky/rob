@@ -270,7 +270,6 @@ Re-run `python3 disasm.py 1942.nes` after any `labels.json` edit.
 - `fiber_trace.py`, `genie.py`, `genie_candidates.py` — 1942 analysis helpers.
 - `roundtrip.py` — reassembly round-trip check.
 - `labels.json` — per-game names, comments and page metadata.
-- `1942.html` — pre-rendered example output.
 
 The 1942 ROM itself is not redistributed here — supply your own dump as
 `1942.nes`.

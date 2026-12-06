@@ -17,3 +17,6 @@ games/*
 !games/*.py
 !games/annot_brief.txt
 smb1.labels.json
+
+# Rendered listings are output, not source
+1942.html
