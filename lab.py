@@ -225,16 +225,24 @@ class ListingIndex:
                           if ':' not in k and int(k, 16) < 0x8000}
         # Code labels in key order, to name the routine holding an address.
         # `named` holds only curated names; `keys` every label.
+        # A routine is where a JSR lands, or a name an annotator gave;
+        # a Game Genie label marks a patched byte, not a routine.
         self.keys, self.names = [], []
         self.ckeys, self.cnames = [], []
+        called = set()                # CPU addresses some JSR targets
+        for bank, rom_off, cpu, size, items in self.sections:
+            for it in items:
+                if it['kind'] == 'code' and it.get('op') == 'jsr' and it.get('ref'):
+                    called.add(int(it['ref'], 16))
         for bank, rom_off, cpu, size, items in self.sections:
             for it in items:
                 if it.get('label') and it['kind'] == 'code':
-                    k = rom_off + int(it['addr'], 16) - cpu if self.banked \
-                        else int(it['addr'], 16)
+                    a = int(it['addr'], 16)
+                    k = rom_off + a - cpu if self.banked else a
                     self.keys.append(k)
                     self.names.append(it['label'])
-                    if not AUTO_NAME.match(it['label']):
+                    gg = it['label'].startswith('GG_')
+                    if (a in called and not gg) or not (gg or AUTO_NAME.match(it['label'])):
                         self.ckeys.append(k)
                         self.cnames.append(it['label'])
 
@@ -653,15 +661,19 @@ def cmd_calls(args, ix):
 
 
 def report_pair(ix, a, b, name_a, name_b, limit):
-    ra, rb = a.ram(), b.ram()
     skip = a.quiet()
-    rows = [x for x in range(0x800) if ra[x] != rb[x] and not skip(x)]
-    print(f'RAM that differs at the end: {len(rows)} bytes '
+    ma, mb = a.t.mem, b.t.mem
+    span = list(range(0x800)) + list(range(0x6000, 0x8000))    # RAM and cartridge RAM
+    rows = [x for x in span if ma[x] != mb[x] and not skip(x)]
+    # Named bytes first and never cut off: they are the ones being asked about.
+    named = [x for x in rows if ix and ix.ram_names.get(x)]
+    plain = [x for x in rows if x not in set(named)]
+    print(f'RAM that differs at the end: {len(rows)} bytes, {len(named)} of them named '
           f'(stack and sprite buffer not shown)')
-    for x in rows[:limit]:
-        print(f'  {nm(ix, x):<28s} {name_a}=${ra[x]:02x}  {name_b}=${rb[x]:02x}')
-    if len(rows) > limit:
-        print(f'  … {len(rows) - limit} more')
+    for x in named + plain[:limit]:
+        print(f'  {nm(ix, x):<28s} {name_a}=${ma[x]:02x}  {name_b}=${mb[x]:02x}')
+    if len(plain) > limit:
+        print(f'  … {len(plain) - limit} more unnamed (raise --limit to see them)')
     ea, eb = a.executed(), b.executed()
     for label, only in ((name_a, ea - eb), (name_b, eb - ea)):
         if ix:
@@ -803,6 +815,9 @@ def cmd_cover(args, ix):
     log.save(path)
     print(f'{path}: +{sum(log.code) - before} opcodes ({sum(log.code)} total) '
           f'from {n} scripted frames')
+    if args.save:
+        b.save(args.save, args.script)
+        print(f'saved {args.save}')
 
 
 def cmd_seek(args, ix):
@@ -940,7 +955,9 @@ def main():
     add('sprites', cmd_sprites)
     add('find', cmd_find, 'values').add_argument('--keep')
     add('dump', cmd_dump, script='opt').add_argument('--range', default='0000-07ff')
-    add('cover', cmd_cover).add_argument('--cdl', help='default: <rom>.cdl.json')
+    p = add('cover', cmd_cover)
+    p.add_argument('--cdl', help='default: <rom>.cdl.json')
+    p.add_argument('--save', help='also save the state the run ends in')
     p = add('seek', cmd_seek, 'goal')
     p.add_argument('--frames', type=int, default=1200)
     p.add_argument('--tries', type=int, default=10)

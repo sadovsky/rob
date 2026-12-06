@@ -79,11 +79,14 @@ def _cycles(mnem, mode):
     return special.get(mnem, 2)
 
 
-# OPS[opcode] = (kind, mode, cycles, needs_value, is_rmw_or_store)
+# OPS[opcode] = (kind, mode, cycles, needs_value, page_penalty): a read
+# through abs,X / abs,Y / (zp),Y costs one more cycle when the index
+# carries into the next page.
 OPS = [None] * 256
 for _op, (_mn, _md) in disasm.OPCODES.items():
     OPS[_op] = (_KIND_ID[_mn], _MODE_ID[_md], _cycles(_mn, _md),
-                _mn in _READ_OPS or (_mn in _RMW_OPS and _md != 'acc'))
+                _mn in _READ_OPS or (_mn in _RMW_OPS and _md != 'acc'),
+                _mn in _READ_OPS and _md in ('abx', 'aby', 'iny'))
 
 # NTSC frame, in CPU cycles, measured from the start of VBlank.
 FRAME_CYCLES = 29781
@@ -597,7 +600,7 @@ class Tracer:
                                f'(frame {self.frames})')
             if pc >= 0x8000:
                 code[pc - 0x8000] = 1
-            kind, mode, cy, need = ent
+            kind, mode, cy, need, pen = ent
             cyc += cy
 
             # -- addressing --
@@ -633,6 +636,8 @@ class Tracer:
                     off = mem[pc - 1]
                     cyc += 1
                     if off & 0x80:
+                        if (pc & 0xff) < 256 - off:
+                            cyc += 1             # branch into another page
                         pc += off - 256
                         # Idle-loop skip: a side-effect-free wait loop that
                         # has just run one full uninterrupted iteration can
@@ -654,6 +659,8 @@ class Tracer:
                         last_back = ipc
                         last_cyc = cyc
                     else:
+                        if (pc & 0xff) + off > 0xff:
+                            cyc += 1
                         pc += off
                 continue
             else:
@@ -663,9 +670,13 @@ class Tracer:
                 elif mode == M_ABX:
                     ea = ((mem[pc + 1] | (mem[pc + 2] << 8)) + x) & 0xffff
                     pc += 3
+                    if pen and (ea & 0xff) < x:
+                        cyc += 1
                 elif mode == M_ABY:
                     ea = ((mem[pc + 1] | (mem[pc + 2] << 8)) + y) & 0xffff
                     pc += 3
+                    if pen and (ea & 0xff) < y:
+                        cyc += 1
                 elif mode == M_ZPX:
                     ea = (mem[pc + 1] + x) & 0xff
                     pc += 2
@@ -673,6 +684,8 @@ class Tracer:
                     zp = mem[pc + 1]
                     ea = ((mem[zp] | (mem[(zp + 1) & 0xff] << 8)) + y) & 0xffff
                     pc += 2
+                    if pen and (ea & 0xff) < y:
+                        cyc += 1
                 elif mode == M_INX:
                     zp = (mem[pc + 1] + x) & 0xff
                     ea = mem[zp] | (mem[(zp + 1) & 0xff] << 8)
@@ -704,6 +717,8 @@ class Tracer:
                     io_write(ea, a)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                    if ea == 0x4014:
+                        cyc += 513               # sprite DMA halts the CPU
             elif kind == K_JSR:
                 ret = pc - 1
                 mem[0x100 + sp] = ret >> 8
@@ -1364,7 +1379,10 @@ class CDL:
         covered = bytearray(n)
         for off in range(n):
             if self.code[off]:
-                ln = disasm.MODE_LEN[disasm.OPCODES[self.prg[off]][1]]
+                # A Game Genie run can execute a byte that is no opcode
+                # in the unpatched ROM: log it as one byte.
+                ent = disasm.OPCODES.get(self.prg[off])
+                ln = disasm.MODE_LEN[ent[1]] if ent else 1
                 ln = min(ln, 0x2000 - (off & 0x1fff)) if self.banked else ln
                 covered[off:off + ln] = b'\x01' * ln
 
