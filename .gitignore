@@ -1,8 +1,13 @@
 # Commercial ROM dumps — do not redistribute
 *.nes
 
-# Reference disassembly used as a format model — not ours to redistribute
-SuperMarioBros.html
+# Local reference material and annotations of commercial games: not distributed
+/*.html
+golden.py
+scenarios.py
+drift.py
+fiber_trace.py
+genie_candidates.py
 
 # Python
 __pycache__/
@@ -16,14 +21,12 @@ __pycache__/
 games/*
 !games/*.py
 !games/annot_brief.txt
-smb1.labels.json
+/*.labels.json
 
-# Rendered listings are output, not source
-1942.html
 
 # The example ROM is ours and is distributed
 !example/skyfall.nes
 
 # Local annotation of a commercial game: not distributed
 /labels.json
-/1942.cdl.json
+/*.cdl.json

@@ -103,7 +103,7 @@ def _self_test():
     print(f'roundtrip: {len(cases)}/{len(cases)} ok')
 
 
-def lookup_in_html(addr, html_path='1942.html'):
+def lookup_in_html(addr, html_path='game.html'):
     """Find the disassembly line for `addr` and the surrounding context."""
     pat = re.compile(rf'^{addr:04x}: ')
     surrounding = []
@@ -145,7 +145,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('codes', nargs='*',
                     help='6- or 8-letter Game Genie code(s)')
-    ap.add_argument('--html', default='1942.html',
+    ap.add_argument('--html', default='game.html',
                     help='disassembly HTML to look up addresses in')
     ap.add_argument('--no-context', action='store_true',
                     help='just print decoded address/value, skip disassembly lookup')

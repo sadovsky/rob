@@ -1,8 +1,7 @@
 # Annotating a listing by experiment
 
-How to turn a machine-generated listing into an annotated one, the way
-the 1942 and Little Samson listings were done: run experiments in the
-emulator, and record with every name what was observed. Written for an
+How to turn a machine-generated listing into an annotated one: run
+experiments in the emulator, and record with every name what was observed. Written for an
 LLM (or a person) driving the tools; nothing here is game-specific.
 
 ## Files in a working folder
@@ -49,7 +48,7 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   it automatically): some games read RAM they never initialised.
   An .fm2's second controller is replayed too; scripted button steps drive
   controller 1 only. `--genie` takes one code per flag (repeat the flag).
-  Code a game copies into RAM and runs below $8000 (Zelda does) is logged
+  Code a game copies into RAM and runs below $8000 (some games do) is logged
   against the ROM bytes it was copied from, and the listing header says
   where each copy runs. who/calls still report the RAM addresses.
   The reset button in an .fm2 is replayed. The stable undocumented opcodes

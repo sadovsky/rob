@@ -5,14 +5,14 @@ the original PRG. This catches line-emission bugs (skipped bytes,
 double-emit, off-by-one addresses) regardless of how the rest of the line
 is formatted.
 
-Usage: python3 roundtrip.py [rom.nes [listing.html]]   (default: 1942)
+Usage: python3 roundtrip.py rom.nes [listing.html]
 """
 
 import os
 import re
 import sys
 
-ROM = sys.argv[1] if len(sys.argv) > 1 else '1942.nes'
+ROM = sys.argv[1] if len(sys.argv) > 1 else sys.exit(__doc__)
 LISTING = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(ROM)[0] + '.html'
 _raw = open(ROM, 'rb').read()
 _off = 16 + (512 if _raw[6] & 4 else 0)

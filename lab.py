@@ -3,8 +3,8 @@
 
 Every command runs the ROM on the tracing 6502 (cdl.Tracer, any supported
 mapper), driven by an input script, and prints evidence rather than
-conclusions. It is the generic version of what scenarios.py / drift.py did
-for 1942, meant to be driven by a person or an LLM annotating a listing.
+conclusions. It is meant to be driven by a person or an LLM annotating a
+listing.
 
 Input scripts are space-separated steps:
     idle*120 start*6 right+a*30          buttons*frames (a b select start
@@ -125,7 +125,7 @@ class Bench:
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'])
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
-        # A banked board with a single fixed 32 KB PRG (Tetris on MMC1) is
+        # A banked board with a single fixed 32 KB PRG (some MMC1 games) is
         # listed by CPU address like any unbanked game.
         self.big = self.t.banked and len(prg) > 0x8000
         self.history = ''            # how the current state was reached

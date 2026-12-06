@@ -65,26 +65,10 @@ watches RAM and reports bytes it can identify by behaviour (the
 controller mirror, per-frame counters).
 
 `--score` is the regression test for the static tiers: it disassembles
-without the log and checks the result against it. On 1942, static
-analysis alone finds 5277/5277 executed opcodes with 0 misaligned
-instructions (the previous single-pass heuristics: 87.5%, 15 misaligned,
-157 data bytes decoded as code).
-
-## Golden set (`golden.py`)
-
-doppelganger's hand-made Super Mario Bros. disassembly is the answer key.
-`golden.py` parses it and grades rob's output for the same ROM: which
-instructions were found, whether anything the human called data was
-decoded as code, and how many pointer words and named routines were
-located.
-
-```
-python3 golden.py smb1.nes SuperMarioBros.html
-```
-
-Static analysis alone currently scores 10690/10701 instructions (99.9%),
-0 bytes of false code, 0 misaligned instructions, 247/250 pointer words.
-Run it (and `cdl.py 1942.nes --score`) after any change to code discovery.
+without the log and checks the result against it: how many executed
+opcodes static analysis found, how many instructions it decoded at the
+wrong alignment, and how many bytes the CPU read as data were decoded as
+code. Run it after any change to code discovery.
 
 ## Batch (`batch.py`)
 
@@ -129,8 +113,7 @@ python3 banked.py game.nes --score           # grade static-only analysis
   keeps plain names. Writes to mapper registers are named
   (`sta MMC3_BankSelect`). Label files use `bb:aaaa` keys for ROM.
 
-On the titles checked so far (Little Samson, Mega Man 2, Contra, Metroid,
-Battletoads, Super Mario Bros. 3) static analysis alone finds 23-98% of
+On the bank-switched titles checked so far static analysis alone finds 23-98% of
 the code the tracer executed, with 0-1 misaligned instructions and almost
 nothing decoded as code that the CPU read as data. With the log, executed
 code is proven and the rest is layered on top.
@@ -173,7 +156,7 @@ be backed by others from the same source game. Each carried name says
 what it matched and is listed under `_matched` in the label file.
 
 ```
-python3 propagate.py ../dissassembly/NES --sources mega-man-3 duck-tales contra --verbose
+python3 propagate.py ../dissassembly/NES --sources SLUG [SLUG ...] --verbose
 python3 propagate.py ../dissassembly/NES --sources ... --write
 ```
 
@@ -185,17 +168,16 @@ python3 propagate.py ../dissassembly/NES --sources ... --write
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate
-  timing. It tracks nes-py closely on 1942 (5 RAM bytes differ after 550
-  frames, all timing phase), but games that depend on precise raster
-  effects may stall.
+  timing. `games/diffemu.py` compares its RAM frame by frame with a
+  reference emulator; games that depend on precise raster effects may
+  still stall.
 - **No CHR decoding.** Pattern tables are ignored.
 - **Undocumented 6502 opcodes** are treated as data.
 
 ## Usage
 
-Requires Python 3. `disasm.py` and `cdl.py` have no dependencies. The
-RAM-diffing probe (`scenarios.py`, `drift.py`) additionally needs
-[`nes-py`](https://github.com/Kautenja/nes-py).
+Requires Python 3. `disasm.py` and `cdl.py` have no dependencies;
+`lab.py view` needs Pillow.
 
 ```
 python3 disasm.py game.nes              # writes game.html
@@ -213,27 +195,13 @@ its definition.
   that every byte in the listing reconstructs the original PRG exactly
   (no skipped, double-emitted, or misaddressed bytes).
 - `cdl.py <rom> --score` grades code discovery against the execution log.
-- `scenarios.py press_start` boots the ROM through `nes-py`, presses
-  Start, and checks that the RAM addresses we labeled (`Score_*`,
-  `Lives_*`, `Rolls`, `Level`) actually hold the values Data Crystal
-  documents once the game is running.
 
 ## Label discovery
 
-`scenarios.py` is a harness for discovering *semantic* labels (real
-routine names, real RAM names) by driving the ROM through scripted
-button inputs and watching which RAM bytes change. Each scenario is a
-list of `(action_bitmask, frame_count)` steps plus a set of checkpoint
-indices. After running, the harness diffs RAM between checkpoints and
-cross-references every changed address against the `STA/STX/STY`
-instructions in the disassembly — so each experiment yields a tight
-list of "address → routine(s) that write it," which you can inspect and
-name.
-
-```
-python3 scenarios.py --list
-python3 scenarios.py press_start
-```
+`lab.py` is the bench for discovering *semantic* labels (real routine
+names, real RAM names): it drives the ROM with scripted button input,
+save states, RAM pokes and patches, and reports which RAM bytes change
+and which instructions touch them. `ANNOTATING.md` is the guide.
 
 Newly discovered labels go in a label file (`--labels`, default
 `labels.json`), a hex-keyed map:
@@ -263,15 +231,13 @@ Re-run `disasm.py` after any edit to the label file.
 - `lab.py` — experiment bench for annotation; `ANNOTATING.md` — the guide.
 - `games/*.py` — helpers to fetch an input movie and set up or install
   one game's annotation pass.
-- `golden.py` — grader against the human SMB1 disassembly.
-- `scenarios.py`, `drift.py` — scripted RAM-diff harness (nes-py).
-- `fiber_trace.py`, `genie.py`, `genie_candidates.py` — 1942 analysis helpers.
+- `genie.py` — Game Genie code decoder.
 - `roundtrip.py` — reassembly round-trip check.
 - `example/` — Skyfall, a small original game written for this repository,
   with everything needed to try the tools (see below).
 
-No commercial ROM, and no listing or label file of one, is distributed
-here. The 1942-specific helpers above expect your own dump as `1942.nes`.
+Nothing here is specific to a commercial game: no ROM, listing, label
+file or analysis of one is distributed. Bring your own dumps.
 
 ## The example game (`example/`)
 
@@ -300,10 +266,9 @@ python3 ../lab.py skyfall.nes --listing skyfall.json view shot.png "idle*60 star
 - `pages/phone/mk.py LISTING.html OUT.html` re-lays a listing for a narrow screen.
 - `pages/shared/share.py` and `build.py` match every routine in every listing
   against every other and group games into families that share code.
-- `pages/meta/meta.py` and `build.py` collect library-wide statistics and write
-  the analysis page.
+  Families are numbered; names a person gives them carry over from the
+  previous run's `data.json`.
+- `pages/meta/meta.py` collects library-wide statistics (code share, opcode
+  mix, dispatch idioms, hardware use) into one JSON file.
 - `pages/overview/BRIEF.md` is the brief for a per-game "How it runs" page
-  (what players are told, set beside what the annotation shows);
-  `little-samson.html` is the model.
-- `pages/tas/` writes the notes on what each annotated game's code offers a
-  tool-assisted run.
+  (what players are told, set beside what the annotation shows).

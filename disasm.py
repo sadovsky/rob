@@ -15,8 +15,8 @@ Code discovery works in tiers, strongest evidence first:
                 all-or-nothing hypothesis and thrown away if it collides
                 with decoded code, known data, or decodes badly.
 
-The HTML listing is styled like the doppelheathen SuperMarioBros
-disassembly (address, bytes, label, mnemonic, operand, comment) with
+The HTML listing is laid out like a classic hand-made disassembly
+(address, bytes, label, mnemonic, operand, comment) with
 hyperlinked names, comment blocks carrying label descriptions and
 cross-references, and pointer tables rendered as `.word` rows.
 """
@@ -1156,7 +1156,7 @@ def fmt_byte(b): return f'${b:02x}'
 def fmt_word(w): return f'${w:04x}'
 
 
-# Column layout (matches the SMB disassembly this was modelled on):
+# Column layout:
 #   address "XXXX: " · bytes (13) · label (16) · mnemonic (8) · operand (24)
 #   · ;comment
 ADDR_W = 6

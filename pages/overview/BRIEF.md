@@ -2,8 +2,9 @@
 
 One page per deeply annotated game. It sets what players are told about the
 game beside what the annotated disassembly shows, and draws how the game
-runs. The model to follow is `pages/overview/little-samson.html` in this
-repo: read it first, whole, and reuse its CSS, structure and tone.
+runs. The model to follow is an existing overview page in the output
+repo (any page in `~/code/dissassembly/NES/overview/`): read it
+first, whole, and reuse its CSS, structure and tone.
 
 ## Inputs for game SLUG
 
@@ -14,7 +15,7 @@ repo: read it first, whole, and reuse its CSS, structure and tone.
   source of claims about the code.** Read all of it.
 - `~/code/dissassembly/NES/json/SLUG.json`: `title`, `rom`, `stats`,
   `notes` (use `python3 -c` to print those keys; never read the whole file).
-- `pages/shared/relatives.json`: for SLUG, the family it shares code with
+- `~/code/dissassembly/NES/analysis/shared/relatives.json`: for SLUG, the family it shares code with
   and its eight closest relatives by number of shared routines.
 - Wikipedia, for how the game is described to players:
   `curl -s -A "listing-tool/1.0" "https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&titles=ARTICLE"`
