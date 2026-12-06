@@ -56,7 +56,9 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   The reset button in an .fm2 is replayed. The stable undocumented opcodes
   (NOP variants, LAX, SAX, DCP, ISB, SLO, RLA, SRE, RRA...) run; the
   listing shows them as bytes.
-  Options go after the script in lab.py commands (`view out.png SCRIPT --from s`).
+  A command's own options go after the script (`view out.png SCRIPT --from s`);
+  the bench-wide ones (`--listing`, `--gg CODE`, `--fceux-ram`) go before the
+  command name (`lab.py game.nes --gg CODE view out.png SCRIPT`).
 - `lab.py game.nes cover SCRIPT --from x.state --cdl game.cdl.json` adds a
   scripted run to the execution log. In menu-driven games (RPGs, strategy)
   this is where nearly all new coverage comes from; random exploration
