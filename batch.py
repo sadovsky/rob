@@ -572,9 +572,11 @@ def write_index(results, skipped, path):
         ext = ' '.join(f'{res[k]} {k[:5]}' for k in ('disassemblies', 'maps')
                        if res[k]) or '<span class="dim">–</span>'
         fault = ' ⚠' if r.get('trace_faults') else ''
+        over = (f' <a href="overview/{r["slug"]}.html">how it runs</a>'
+                if os.path.exists(os.path.join(os.path.dirname(path), 'overview', r['slug'] + '.html')) else '')
         rows.append(
             f'<tr><td><a href="html/{r["slug"]}.html">{html.escape(r["title"])}</a> '
-            f'<a class="dim" href="json/{r["slug"]}.json">json</a></td>'
+            f'<a class="dim" href="json/{r["slug"]}.json">json</a>{over}</td>'
             f'<td>{r["mapper"]}</td><td>{r["prg_kb"]}K</td>'
             f'<td>{r["code_bytes"]:,} <span class="dim">({pct:.0f}%)</span></td>'
             f'<td><span class="bar" style="width:{ex * 0.6:.0f}px"></span> {ex:.0f}%{fault}</td>'
@@ -594,6 +596,10 @@ def write_index(results, skipped, path):
                 f'<b>Executed</b> is the share of decoded code the tracer actually '
                 f'ran; a low figure usually means random input never got past the '
                 f'title screen. ⚠ marks a run the tracer could not finish.</p>'
+                f'<p>Across the library: <a href="overview/meta.html">what the disassemblies show</a>, '
+                f'<a href="overview/shared-routines.html">which games share code</a>, '
+                f'<a href="overview/tas.html">what the code offers a tool-assisted run</a>. '
+                f'Games annotated in depth have a "how it runs" page.</p>'
                 f'<p class="dim">Not yet supported (bank-switched boards): '
                 f'{len(skipped)} games — {skipped_txt}.</p>'
                 f'<table><tr><th>Game</th><th>Mapper</th><th>PRG</th><th>Code</th>'

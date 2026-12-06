@@ -92,6 +92,11 @@ for _op, (_mn, _md) in disasm.OPCODES.items():
 FRAME_CYCLES = 29781
 VBLANK_END = 2273          # 20 scanlines of VBlank
 SCANLINE = 113.667
+# CPU cycles between two sample-byte fetches of the DMC channel, by the
+# rate in $4010 (NTSC); each fetch halts the CPU for DMC_STEAL cycles.
+DMC_PERIOD = [8 * n for n in (428, 380, 340, 320, 286, 254, 226, 214,
+                              190, 160, 142, 128, 106, 84, 72, 54)]
+DMC_STEAL = 4
 
 
 _PURE = {'lda', 'ldx', 'ldy', 'cmp', 'cpx', 'cpy', 'bit', 'and', 'ora'}
@@ -160,6 +165,9 @@ UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2
 MMC3_LIKE = (4, 118, 119, 206)
 BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
 BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32
+# Boards with nothing mapped at $6000-$7FFF: reads there return open bus
+# (the list is what FCEUmm does, probed with a test ROM per mapper).
+NO_WRAM = (2, 7, 11, 66, 71, 79, 113, 119, 206, 232)
 
 
 class Tracer:
@@ -167,6 +175,8 @@ class Tracer:
         self.mem = bytearray(0x10000)
         self.mapper = mapper
         self.banked = mapper in BANKED_MAPPERS
+        self.wram = mapper not in NO_WRAM
+        self.bus = 0
         self.rom = bytes(prg)
         if self.banked:
             # Trace logs are kept per ROM offset. `code`/`data` below are
@@ -227,6 +237,10 @@ class Tracer:
         self.irq_line = False
         self.irq_latch = self.irq_cnt = 0
         self.irq_reload = self.irq_en = False
+        self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
+        self.dmc_len = 1
+        self.dmc_period = DMC_PERIOD[0]
+        self.dmc_loop = False
         self.oam_page = 2
         self.mreg = [0] * 10
         if self.banked:
@@ -417,7 +431,8 @@ class Tracer:
     _STATE = ('a', 'x', 'y', 'sp', 'pc', 'c', 'v', 'd', 'i', 'rz', 'rn',
               'ctrl', 'mask', 'vbl', 's0', 'nmi', 'latch', 'vaddr', 'vbuf',
               'oamaddr', 'strobe', 'frames', 'poll', 'irq_line', 'irq_latch',
-              'irq_cnt', 'irq_reload', 'irq_en', 'scx', 'scy', 'sc_nt')
+              'irq_cnt', 'irq_reload', 'irq_en', 'scx', 'scy', 'sc_nt',
+              'dmc_left', 'dmc_next', 'dmc_len', 'dmc_period', 'dmc_loop')
 
     def snapshot(self):
         """Machine state (not the trace logs) as an opaque value."""
@@ -529,8 +544,12 @@ class Tracer:
             self.pad_shift[n] = (self.pad_shift[n] >> 1) | 0x80
             return 0x40 | bit
         if 0x6000 <= addr < 0x8000:
-            return self.mem[addr]
-        return 0
+            if self.wram:
+                return self.mem[addr]
+        # Nothing drives the bus here: it keeps the last byte the CPU put
+        # on it, the high byte of the operand address. Castlevania reads
+        # level data through a $7Fxx pointer and gets $7F.
+        return self.bus if addr >= 0x4018 else 0
 
     def _io_write(self, addr, val):
         if addr < 0x4000:
@@ -572,13 +591,25 @@ class Tracer:
             if base is not None:
                 page = self.mem[base:base + 256]
                 self.oam[:len(page)] = page
+        elif addr == 0x4010:
+            self.dmc_period = DMC_PERIOD[val & 15]
+            self.dmc_loop = bool(val & 0x40)
+        elif addr == 0x4013:
+            self.dmc_len = val * 16 + 1
+        elif addr == 0x4015:
+            if not val & 0x10:
+                self.dmc_left = 0
+            elif not self.dmc_left:
+                self.dmc_left = self.dmc_len
+                self.dmc_next = 0
         elif addr == 0x4016:
             if self.strobe & 1 and not val & 1:
                 self.pad_shift[0] = self.pad[0]
                 self.pad_shift[1] = self.pad[1]
             self.strobe = val & 1
         elif 0x6000 <= addr < 0x8000:
-            self.mem[addr] = val
+            if self.wram:
+                self.mem[addr] = val
             if addr == 0x7ffd and self.mapper == 34 and self.chr:
                 self.mreg[0] = val & 1      # NINA-001
                 self._remap()
@@ -613,6 +644,19 @@ class Tracer:
         c = self.c; v = self.v; rz = self.rz; rn = self.rn
         idle = self.idle
         cyc = 0
+        if self.dmc_left:
+            # A playing DMC sample steals CPU time for every byte it
+            # fetches. Charged once per slice: games that run their
+            # logic to within a few dozen cycles of the next NMI (Kirby's
+            # Adventure) drop a frame or not depending on it.
+            t = self.dmc_next
+            while t < budget and self.dmc_left:
+                cyc += DMC_STEAL
+                t += self.dmc_period
+                self.dmc_left -= 1
+                if not self.dmc_left and self.dmc_loop:
+                    self.dmc_left = self.dmc_len
+            self.dmc_next = t - budget
         ea = 0
         val = 0
         last_back = -1
@@ -694,6 +738,8 @@ class Tracer:
                             ea &= 0x7ff
                             val = mem[ea]
                         else:
+                            if ea >= 0x4018:
+                                self.bus = ea >> 8   # open bus (ignores a page carry)
                             val = io_read(ea)
                 out = None
                 if name == 'lax':
@@ -870,6 +916,9 @@ class Tracer:
                         ea &= 0x7ff
                         val = mem[ea]
                     else:
+                        if ea >= 0x4018:         # for open bus: operand high byte
+                            self.bus = ((ea - x if mode == M_ABX else ea - y
+                                         if mode == M_ABY or mode == M_INY else ea) >> 8) & 0xff
                         val = io_read(ea)
 
             # -- operation --
@@ -939,6 +988,8 @@ class Tracer:
                     io_write(ea, x)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                    if ea == 0x4014:
+                        cyc += 513               # sprite DMA halts the CPU
             elif kind == K_STY:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = y
@@ -946,6 +997,8 @@ class Tracer:
                     io_write(ea, y)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                    if ea == 0x4014:
+                        cyc += 513               # sprite DMA halts the CPU
             elif kind == K_TAX:
                 x = rz = rn = a
             elif kind == K_TAY:
