@@ -74,6 +74,8 @@ import genie as genie_mod
 
 BUTTONS = {'a': 1, 'b': 2, 'select': 4, 'start': 8, 'up': 16, 'down': 32,
            'left': 64, 'right': 128, 'idle': 0, 'none': 0}
+# Controller 2: the same names with a 2 in front (2a, 2start, 2left ...).
+BUTTONS.update({'2' + k: v << 8 for k, v in list(BUTTONS.items()) if v})
 AUTO_NAME = re.compile(r'^[LD][0-9a-f]{0,2}_[0-9a-f]{4}$')
 
 

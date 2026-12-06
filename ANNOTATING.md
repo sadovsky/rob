@@ -18,6 +18,8 @@ LLM (or a person) driving the tools; nothing here is game-specific.
 - `lab.py game.nes --listing game.json CMD ...` is the experiment bench.
   Scripts are steps like `idle*300 start*6 right+a*30`, plus
   `poke:ADDR=VAL`, `hold:ADDR=VAL ... release`, `movie:run.fm2`.
+  Controller 2 buttons take a 2 in front: `2a*4`, `a+2start*2`. Give each
+  `hold:` its own step.
   Save states: `run SCRIPT --save x.state`, then `--from x.state`.
   - `view out.png [SCRIPT] [--every N]`: draw the screen. Look at it.
     This is how you tell title, menu, gameplay and game over apart.
