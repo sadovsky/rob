@@ -1076,6 +1076,9 @@ class Disassembler:
         code. Both plain and RTS-trick (address - 1) encodings are tried."""
         changed = False
         off = self.base - 0x8000
+        tried = {}          # target -> result of the dry run; nothing is
+        #                     committed between table installs, so a result
+        #                     stays valid until then
         while off < 0x8000 - 6:
             if self.is_op_byte[off] or (0x8000 + off) in self.table_at \
                     or not self.home[off >> 13]:
@@ -1096,8 +1099,13 @@ class Disassembler:
                     if self.is_code[toff]:
                         if target not in self.call_targets:
                             break
-                    elif not self._try(target, MIN_SCAN_INSNS, commit=False):
-                        break
+                    else:
+                        ok = tried.get(target)
+                        if ok is None:
+                            ok = tried[target] = bool(
+                                self._try(target, MIN_SCAN_INSNS, commit=False))
+                        if not ok:
+                            break
                     targets.append(target)
                     o += 2
                 # A real jump table points at routine starts. Trim the run
@@ -1114,6 +1122,7 @@ class Disassembler:
             lo = 0x8000 + off
             self._install_table(lo, lo + 1, 'words', kind, None, ORIGIN_GUESS,
                                 targets)
+            tried.clear()
             changed = True
             off += 2 * len(targets)
         return changed
