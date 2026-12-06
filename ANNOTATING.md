@@ -17,6 +17,8 @@ LLM (or a person) driving the tools; nothing here is game-specific.
 - `lab.py game.nes --listing game.json CMD ...` is the experiment bench.
   Scripts are steps like `idle*300 start*6 right+a*30`, plus
   `poke:ADDR=VAL`, `hold:ADDR=VAL ... release`, `movie:run.fm2`.
+  To read code: `show NAME_OR_ADDR -n 80` prints that many listing lines,
+  `show c100-c1ff` (or `03:8000-80ff`) a whole range, across labels.
   Controller 2 buttons take a 2 in front: `2a*4`, `a+2start*2`. Give each
   `hold:` its own step.
   Save states: `run SCRIPT --save x.state`, then `--from x.state`.

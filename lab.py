@@ -289,13 +289,15 @@ class ListingIndex:
                     out.append((cur, self.fmt(it, bank)))
         return out
 
-    def show(self, bank, addr, n):
+    def show(self, bank, addr, n, end=None):
+        """Listing lines from addr: n of them, or all up to address `end`."""
         for b, rom_off, cpu, size, items in self.sections:
             if (bank is not None and b != bank) or not cpu <= addr < cpu + size:
                 continue
             addrs = [int(it['addr'], 16) for it in items]
             i = max(0, bisect.bisect_right(addrs, addr) - 1)
-            return [self.fmt(it, b) for it in items[i:i + n]]
+            j = bisect.bisect_right(addrs, end) if end is not None else i + n
+            return [self.fmt(it, b) for it in items[i:j]]
         return []
 
     def call_args(self, name):
@@ -902,15 +904,17 @@ def cmd_xref(args, ix):
 def cmd_show(args, ix):
     if not ix:
         sys.exit('show needs --listing')
-    bank, _, addr = args.addr.rpartition(':')
+    spec, _, end = args.addr.partition('-')        # ADDR-END prints a range
+    end = int(end.lstrip('$'), 16) if end else None
+    bank, _, addr = spec.rpartition(':')
     if not re.fullmatch(r'\$?[0-9a-fA-F]{1,4}', addr):     # a label name
         hit = [(bk, it['addr']) for bk, _, _, _, items in ix.sections
-               for it in items if it.get('label') == args.addr]
+               for it in items if it.get('label') == spec]
         if not hit:
-            sys.exit(f'show: no label named {args.addr} (give a name or [bank:]hexaddr)')
+            sys.exit(f'show: no label named {spec} (give a name or [bank:]hexaddr)')
         bank, addr = ('' if hit[0][0] is None else f'{hit[0][0]:x}'), hit[0][1]
     addr = addr.lstrip('$')
-    for line in ix.show(int(bank, 16) if bank else None, int(addr, 16), args.n):
+    for line in ix.show(int(bank, 16) if bank else None, int(addr, 16), args.n, end):
         print(line)
 
 
@@ -985,7 +989,8 @@ def main():
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--save')
     add('xref', cmd_xref, 'addr', script=False)
-    add('show', cmd_show, 'addr', script=False).add_argument('-n', type=int, default=30)
+    add('show', cmd_show, 'addr', script=False).add_argument(
+        '-n', type=int, default=30, help='lines to print (default 30); or give ADDR-END')
     add('args', cmd_args, 'addr', script=False)
     args = ap.parse_args()
     Bench.fceux_ram = args.fceux_ram
