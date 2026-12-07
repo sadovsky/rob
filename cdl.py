@@ -178,10 +178,33 @@ UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2
 # Boards whose PRG is bank-switched, as emulated here.
 MMC3_LIKE = (4, 118, 119, 206)
 BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
-BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32
+MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
+MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
+BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32 + (MMC2, MMC5)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
-# (the list is what FCEUmm does, probed with a test ROM per mapper).
-NO_WRAM = (2, 7, 11, 66, 71, 79, 113, 119, 206, 232)
+# (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
+# PNROM board has no RAM chip, added without probing).
+NO_WRAM = (2, 7, 9, 11, 66, 71, 79, 113, 119, 206, 232)
+
+# MMC5 register file, as kept in Tracer.mreg (indexes).
+_M5_PMODE = 0           # $5100 PRG mode
+_M5_CMODE = 1           # $5101 CHR mode
+_M5_PROT = 2            # $5102, $5103 work RAM write protect
+_M5_EXMODE = 4          # $5104 ExRAM mode
+_M5_NTMAP = 5           # $5105 nametable mapping
+_M5_FILL = 6            # $5106 fill tile, $5107 fill attribute
+_M5_WRAM = 8            # $5113 work RAM bank at $6000
+_M5_PRG = 9             # $5114-$5117 PRG banks
+_M5_CHR = 13            # $5120-$512b CHR banks (upper bits folded in)
+_M5_CHRHI = 25          # $5130 CHR bank upper bits
+_M5_CHRSET = 26         # 0: $5120-$5127 written last, 1: $5128-$512b
+_M5_MUL = 27            # $5205, $5206 multiplier operands
+_M5_IRQCMP = 29         # $5203 scanline to interrupt at
+_M5_IRQEN = 30          # $5204 bit 7 written
+_M5_IRQPEND = 31        # IRQ pending ($5204 bit 7 read)
+_M5_INFRAME = 32        # PPU is drawing ($5204 bit 6 read)
+_M5_LINE = 33           # scanline counter
+_M5_SIZE = 34
 
 
 class Tracer:
@@ -202,6 +225,15 @@ class Tracer:
             self.slots = [-1, -1, -1, -1]   # ROM offset mapped at each 8 KB slot
             self.ctxs = {}                  # slots -> [readers, indirect, idle, exec mask, calls]
             self.fold = 0
+            if mapper == MMC5:
+                # Up to 64 KB of work RAM, 8 KB of it at $6000 at a time
+                # ($5113). Boards had 8-64 KB, some as two chips with the
+                # bank's bit 2 picking the chip; we give every bank number
+                # its own RAM, which is right for any game that reads back
+                # through the bank number it wrote with.
+                self.wram_banks = bytearray(0x10000)
+                self.wram_bank = 0
+                self.prg_ram_maps = 0       # times RAM was put at $8000-$dfff
         else:
             self.mem[0x8000:] = bytes(prg) * (0x8000 // len(prg))
             self.fold = 0x8000 - len(prg)   # 16 KB PRG: low mirror -> high
@@ -211,6 +243,7 @@ class Tracer:
         n = min(len(chr_rom), 0x2000)       # CNROM powers up on bank 0
         self.vram[:n] = chr_rom[:n]
         self.cnrom_bank = 0                 # CHR offset of the CNROM-style bank in vram
+        self.chr_ctx = None                 # MMC5: 'bg'/'spr' while lab.py draws
         self.chr_data = bytearray(len(chr_rom))   # 1 = CHR ROM byte the CPU read via $2007
         self.vbuf_off = -1                  # CHR offset of the byte in the read buffer
         self.cur_line = -1                  # scanline being run (MMC3 boards), else -1
@@ -263,11 +296,26 @@ class Tracer:
         self.dmc_loop = False
         self.oam_page = 2
         self.mreg = [0] * 10
+        self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
         if self.banked:
             if self.mapper == 1:
                 self.mreg[2] = 0x0c         # MMC1 powers up with the last bank fixed
             elif self.mapper in MMC3_LIKE:
                 self.mreg[8] = 1
+            elif self.mapper == MMC2:
+                # Which of each window's two CHR banks the latches start on
+                # is not defined; the first $FD/$FE tile drawn settles it.
+                self.mreg[6] = self.mreg[7] = 1
+            elif self.mapper == MMC5:
+                r = self.mreg = [0] * _M5_SIZE
+                # Powers up in the four-8 KB mode with every PRG register
+                # at $FF, so the last bank (and its vectors) is at $e000.
+                r[_M5_PMODE] = 3
+                r[_M5_PRG:_M5_PRG + 4] = [0xff] * 4
+                r[_M5_MUL] = r[_M5_MUL + 1] = 0xff
+                r[_M5_CMODE] = 3
+                self.wram_wr = False        # until $5102/$5103 unlock it
+                self._mmc5_wram(0)
             self._remap()
             self.pc = m[0xfffc] | (m[0xfffd] << 8)
 
@@ -316,6 +364,11 @@ class Tracer:
             else:
                 lo, hi = outer | p, last
             want = (lo * 2, lo * 2 + 1, hi * 2, hi * 2 + 1)
+        elif m == MMC2:
+            # One 8 KB bank at $8000; the last three are fixed behind it.
+            want = (r[0], n8 - 3, n8 - 2, n8 - 1)
+        elif m == MMC5:
+            want = self._mmc5_units()
         else:                               # MMC3 family
             if r[0] & 0x40:
                 want = (n8 - 2, r[8], r[7], n8 - 1)
@@ -340,6 +393,128 @@ class Tracer:
             self.slots[slot] = off
         self._open_ctx()
         self.switched = True
+
+    def _mmc5_units(self):
+        """8 KB ROM unit in each slot from MMC5's PRG mode and registers.
+        The bank numbers are in 8 KB units whatever the mode; a 16 KB or
+        32 KB window ignores the low bit(s). Bit 7 clear in $5114-$5116
+        maps work RAM there instead of ROM: games run from ROM, so that is
+        counted (prg_ram_maps) but the ROM bank is kept in the slot."""
+        r = self.mreg
+        mode = r[_M5_PMODE]
+        p0, p1, p2, p3 = r[_M5_PRG:_M5_PRG + 4]
+        if mode == 0:
+            b = p3 & 0x7c
+            return (b, b + 1, b + 2, b + 3)
+        if mode == 1:
+            ram = not p1 & 0x80
+            lo, hi = p1 & 0x7e, p3 & 0x7e
+            want = (lo, lo + 1, hi, hi + 1)
+        elif mode == 2:
+            ram = not (p1 & p2) & 0x80
+            lo = p1 & 0x7e
+            want = (lo, lo + 1, p2 & 0x7f, p3 & 0x7f)
+        else:
+            ram = not (p0 & p1 & p2) & 0x80
+            want = (p0 & 0x7f, p1 & 0x7f, p2 & 0x7f, p3 & 0x7f)
+        if ram:
+            self.prg_ram_maps += 1
+        return want
+
+    def _mmc5_wram(self, bank):
+        """Put work RAM bank `bank` at $6000 (the old one is saved)."""
+        old = self.wram_bank * 0x2000
+        self.wram_banks[old:old + 0x2000] = self.mem[0x6000:0x8000]
+        self.wram_bank = bank & 7
+        new = self.wram_bank * 0x2000
+        self.mem[0x6000:0x8000] = self.wram_banks[new:new + 0x2000]
+        self.mreg[_M5_WRAM] = bank
+
+    def _mmc5_read(self, addr):
+        r = self.mreg
+        if addr >= 0x5c00:
+            # ExRAM, read as plain RAM. (In ExRAM modes 0 and 1 the chip
+            # holds nametable or attribute data and CPU reads return open
+            # bus; no game is known to depend on that.)
+            return self.mem[addr]
+        if addr == 0x5204:
+            val = (r[_M5_IRQPEND] << 7) | (r[_M5_INFRAME] << 6)
+            r[_M5_IRQPEND] = 0              # reading acknowledges the IRQ
+            self.irq_line = False
+            return val
+        if addr == 0x5205:
+            return (r[_M5_MUL] * r[_M5_MUL + 1]) & 0xff
+        if addr == 0x5206:
+            return (r[_M5_MUL] * r[_M5_MUL + 1]) >> 8
+        return self.bus                     # sound status etc.: not emulated
+
+    def _mmc5_write(self, addr, val):
+        r = self.mreg
+        if addr >= 0x5c00:
+            self.mem[addr] = val            # ExRAM (see _mmc5_read)
+            return
+        if addr == 0x5100:
+            r[_M5_PMODE] = val & 3
+        elif addr == 0x5101:
+            r[_M5_CMODE] = val & 3
+        elif addr in (0x5102, 0x5103):
+            # Work RAM takes writes only while $5102 = 2 and $5103 = 1.
+            r[_M5_PROT + addr - 0x5102] = val & 3
+            self.wram_wr = r[_M5_PROT] == 2 and r[_M5_PROT + 1] == 1
+            return
+        elif addr == 0x5104:
+            r[_M5_EXMODE] = val & 3
+            return
+        elif addr == 0x5105:
+            r[_M5_NTMAP] = val
+        elif addr in (0x5106, 0x5107):
+            r[_M5_FILL + addr - 0x5106] = val if addr == 0x5106 else val & 3
+        elif addr == 0x5113:
+            self._mmc5_wram(val)
+            return
+        elif 0x5114 <= addr <= 0x5117:
+            r[_M5_PRG + addr - 0x5114] = val
+        elif 0x5120 <= addr <= 0x512b:
+            # The upper bits ($5130) are taken when the bank is written.
+            i = addr - 0x5120
+            r[_M5_CHR + i] = val | (r[_M5_CHRHI] << 8)
+            r[_M5_CHRSET] = 0 if i < 8 else 1
+        elif addr == 0x5130:
+            r[_M5_CHRHI] = val & 3
+            return
+        elif addr == 0x5203:
+            r[_M5_IRQCMP] = val
+            return
+        elif addr == 0x5204:
+            r[_M5_IRQEN] = val >> 7
+            self.irq_line = bool(r[_M5_IRQPEND] and r[_M5_IRQEN])
+            return
+        elif addr in (0x5205, 0x5206):
+            r[_M5_MUL + addr - 0x5205] = val
+            return
+        else:
+            # Sound ($5000-$5015), the vertical split ($5200-$5202) and
+            # the rest are not emulated: writes are ignored.
+            return
+        self._remap()                       # also notes mid-frame changes
+
+    def _mmc5_line(self, line):
+        """End of visible scanline `line`: MMC5 sees the PPU start fetching
+        the next line, counts it, and raises its IRQ when the count reaches
+        $5203. So a compare value of N interrupts just before line N is
+        drawn (0 never does). line -1 is the pre-render line."""
+        r = self.mreg
+        if not self.mask & 0x18:
+            r[_M5_INFRAME] = 0
+        elif line < 0 or not r[_M5_INFRAME]:
+            r[_M5_INFRAME] = 1              # first line of a frame
+            r[_M5_LINE] = 0
+            r[_M5_IRQPEND] = 0
+        else:
+            r[_M5_LINE] += 1
+            if r[_M5_LINE] == r[_M5_IRQCMP]:
+                r[_M5_IRQPEND] = 1
+        self.irq_line = bool(r[_M5_IRQPEND] and r[_M5_IRQEN])
 
     def _store(self, slot):
         """Copy one slot's log window back to the per-ROM-offset logs."""
@@ -446,8 +621,15 @@ class Tracer:
             r[9] = val & 3
         elif m == 34:
             r[0] = val
+        elif m == MMC2:
+            # $a000 PRG bank, $b000/$c000 CHR $0000 for latch FD/FE,
+            # $d000/$e000 CHR $1000 for latch FD/FE, $f000 mirroring.
+            if addr < 0xa000:
+                return
+            i = (addr >> 12) - 0xa
+            r[i] = val & (0x0f if i == 0 else 0x1f if i < 5 else 1)
         else:
-            return
+            return                          # MMC5: ROM writes do nothing
         self._remap()
 
     # ---- save states --------------------------------------------------
@@ -459,13 +641,17 @@ class Tracer:
 
     def snapshot(self):
         """Machine state (not the trace logs) as an opaque value."""
-        return (tuple(getattr(self, k) for k in self._STATE),
+        snap = (tuple(getattr(self, k) for k in self._STATE),
                 bytes(self.mem[:0x800]), bytes(self.mem[0x6000:0x8000]),
                 bytes(self.vram), bytes(self.oam), tuple(self.pad_shift),
                 tuple(self.mreg))
+        if self.mapper == MMC5 and self.banked:     # all work RAM, and ExRAM
+            self._mmc5_wram(self.wram_bank)
+            snap += ((bytes(self.wram_banks), bytes(self.mem[0x5c00:0x6000])),)
+        return snap
 
     def restore(self, snap):
-        regs, ram, wram, vram, oam, shift, mreg = snap
+        regs, ram, wram, vram, oam, shift, mreg = snap[:7]
         if len(regs) == len(self._STATE) + 1:     # saved before 'poll' went
             regs = regs[:22] + regs[23:]
         self.mreg = list(mreg)
@@ -474,6 +660,13 @@ class Tracer:
         for k, val in zip(self._STATE, regs):
             setattr(self, k, val)
         self.mem[:0x800] = ram
+        if len(snap) > 7:
+            banks, exram = snap[7]
+            self.wram_banks[:] = banks
+            self.wram_bank = mreg[_M5_WRAM] & 7
+            self.mem[0x5c00:0x6000] = exram
+            p = mreg[_M5_PROT:_M5_PROT + 2]
+            self.wram_wr = p[0] == 2 and p[1] == 1
         self.mem[0x6000:0x8000] = wram
         self.vram[:] = vram
         self.vbuf_off = -1
@@ -505,13 +698,18 @@ class Tracer:
         # and the scanline it happened on (for lab.py's renderer).
         self.bank_log = [(0, tuple(self.mreg))]
         self.scroll_log = []
-        if self.mapper in MMC3_LIKE:
+        mmc5 = self.mapper == MMC5 and self.banked
+        if self.mapper in MMC3_LIKE or mmc5 or self.mapper == MMC2:
             self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
                                 self.sc_nt, self.ctrl)]
             # Scanline by scanline, so the MMC3 counter can raise its IRQ
-            # at the right point in the frame.
+            # at the right point in the frame. (MMC2 has no IRQ; its games
+            # split the screen on sprite 0 and switch CHR banks there, so
+            # the lines are kept to log where.)
             hit = y0 + 2 if y0 < 239 else -1
             acc = 0.0
+            if mmc5:
+                self._mmc5_line(-1)
             for line in range(241):
                 acc += SCANLINE
                 n = int(acc)
@@ -520,7 +718,12 @@ class Tracer:
                 over = self._exec(n + over)
                 if line == hit and self.mask & 0x18:
                     self.s0 = 1
-                if self.mask & 0x18:
+                if mmc5:
+                    if line < 240:
+                        self._mmc5_line(line)
+                    else:
+                        self.mreg[_M5_INFRAME] = 0      # vblank: PPU idle
+                elif self.mask & 0x18 and self.mapper != MMC2:
                     if self.irq_cnt == 0 or self.irq_reload:
                         self.irq_cnt = self.irq_latch
                         self.irq_reload = False
@@ -582,6 +785,8 @@ class Tracer:
         if 0x6000 <= addr < 0x8000:
             if self.wram:
                 return self.mem[addr]
+        elif addr >= 0x5000 and self.mapper == MMC5 and self.banked:
+            return self._mmc5_read(addr)
         # Nothing drives the bus here: it keeps the last byte the CPU put
         # on it, the high byte of the operand address. One game reads
         # level data through a $7Fxx pointer and gets $7F.
@@ -611,7 +816,40 @@ class Tracer:
             return ((r[3] & 0x1e) * 0x1000 + a) % n
         if m in (11, 66, 79, 113):
             return (r[9] * 0x2000 + a) % n
+        if m == MMC2 and self.banked:
+            # Each 4 KB half has two banks; its latch (r[6], r[7]: 0 = FD,
+            # 1 = FE) picks one. The PPU flips the latches as it draws
+            # (see lab.py's renderer); the tracer itself does not fetch
+            # patterns, so here they stay as last set.
+            h = a >> 12
+            return (r[1 + 2 * h + r[6 + h]] * 0x1000 + (a & 0xfff)) % n
+        if m == MMC5 and self.banked:
+            return self._mmc5_chr(a) % n
         return (self.cnrom_bank + a) % n        # CNROM: the bank is copied into vram
+
+    def _mmc5_chr(self, a):
+        """MMC5 CHR offset. There are two register sets: A ($5120-$5127)
+        and B ($5128-$512b, 4 KB worth repeated over both halves). With
+        8x16 sprites, sprites use A and the background B. With 8x8 sprites
+        everything uses the set written last (what FCEUX and Mesen do;
+        accounts of the hardware differ). `chr_ctx` ('bg', 'spr' or None)
+        is set by lab.py's renderer; CPU reads through $2007 use the set
+        written last."""
+        r = self.mreg
+        mode = r[_M5_CMODE]
+        ctx = self.chr_ctx
+        if ctx is not None and self.ctrl & 0x20:
+            b = ctx == 'bg'
+        else:
+            b = r[_M5_CHRSET]
+        size = 0x2000 >> mode               # 8, 4, 2 or 1 KB banks
+        # A window takes the last A register of its stretch ($5127 for
+        # 8 KB, $5123/$5127 for 4 KB, ...); B has only four, so the same
+        # register's low two bits pick among $5128-$512b.
+        reg = (a // size + 1) * (8 >> mode) - 1
+        if b:
+            reg = 8 + (reg & 3)
+        return r[_M5_CHR + reg] * size + (a & (size - 1))
 
     def _mid_scroll(self, v):
         """Note a scroll change made while the picture is being drawn (a
@@ -689,7 +927,7 @@ class Tracer:
                 self.pad_shift[1] = self.pad[1]
             self.strobe = val & 1
         elif 0x6000 <= addr < 0x8000:
-            if self.wram:
+            if self.wram_wr:
                 self.mem[addr] = val
             if addr == 0x7ffd and self.mapper == 34 and self.chr:
                 self.mreg[0] = val & 1      # NINA-001
@@ -701,6 +939,8 @@ class Tracer:
                 self.mreg[0] = (val >> 3) & (1 if self.mapper == 79 else 7)
                 self.mreg[9] = val & 7
                 self._remap()
+        elif 0x5000 <= addr < 0x6000 and self.mapper == MMC5 and self.banked:
+            self._mmc5_write(addr, val)
         elif addr >= 0x8000 and len(self.chr) > 0x2000:
             # CNROM: any write to ROM selects the 8 KB CHR bank.
             bank = (val % (len(self.chr) // 0x2000)) * 0x2000
@@ -1416,6 +1656,10 @@ def genie_offsets(addr, size, mapper=None):
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper in (4, 118, 119) and addr >= 0xe000:    # MMC3: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
+    if mapper == MMC2 and addr >= 0xa000:             # MMC2: last 24 KB fixed
+        return [size - 0x6000 + (addr - 0xa000)]
+    # Otherwise any bank of the window size; MMC5 can put any 8 KB bank
+    # in any slot (even $e000, though games mostly leave the last there).
     if mapper in (7, 11, 66, 34):                     # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
     if mapper in (1, 2, 30, 71):                      # 16 KB windows

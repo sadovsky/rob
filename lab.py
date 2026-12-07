@@ -393,22 +393,83 @@ def render(t, scroll=True):
             regs = r
         return regs
 
-    def tile(base, n, line=0):
-        regs = regs_at(line)
-        k = (base, n, regs)
+    def tile(base, n, line=0, regs=None, ctx=None):
+        regs = regs or regs_at(line)
+        k = (base, n, regs, ctx)
         if k not in cache:
             t.mreg[:] = regs
+            t.chr_ctx = ctx
             rows = []
             for y in range(8):
                 lo, hi = rd(base + n * 16 + y), rd(base + n * 16 + y + 8)
                 rows.append([((lo >> (7 - x)) & 1) | (((hi >> (7 - x)) & 1) << 1)
                              for x in range(8)])
             t.mreg[:] = end_regs
+            t.chr_ctx = None
             cache[k] = rows
         return cache[k]
+
+    # MMC2 switches CHR banks by itself while the picture is drawn: each
+    # 4 KB half has a latch that the PPU flips by fetching the pattern of
+    # tile $FD or $FE (for the $0000 half only row 0's fetch, $0FD8/$0FE8,
+    # does it; for $1000 any row). The tile that flips it is still drawn
+    # with the old bank. We replay the fetches in drawing order, each
+    # scanline's background tiles left to right and then the sprites for
+    # the next line, and run the frame twice: the latches at the top of a
+    # frame are wherever the previous frame left them.
+    mmc2 = t.mapper == cdl.MMC2 and t.banked
+    latch = list(regs_at(0)[6:8]) if mmc2 else None
+
+    def latched(line):
+        r = regs_at(line)
+        return r[:6] + tuple(latch) + r[8:]
+
+    def fetched(addr, n, row):
+        if n in (0xfd, 0xfe) and (addr or row == 0):
+            latch[addr >> 12] = n - 0xfd
+    tall = bool(t.ctrl & 0x20)
+    sp = 0x1000 if t.ctrl & 8 else 0
+    spr_regs = {}                            # (sprite, line) -> MMC2 registers
+
+    def sprite_fetches(y):
+        """MMC2: the PPU fetches the sprites of line y + 1 at the end of
+        line y (the first eight in OAM order that are on it)."""
+        rows = 16 if tall else 8
+        found = 0
+        for s in range(64):
+            sy, n, attr = t.oam[s * 4:s * 4 + 3]
+            r = y - sy
+            if sy >= 0xef or not 0 <= r < rows:
+                continue
+            spr_regs[(s, y + 1)] = latched(y + 1)
+            if attr & 0x80:
+                r = rows - 1 - r
+            if tall:
+                fetched(0x1000 if n & 1 else 0, (n & 0xfe) + (r >> 3), r & 7)
+            else:
+                fetched(sp, n, r)
+            found += 1
+            if found == 8:
+                break
     img = Image.new('RGB', (256, 240))
     p = img.load()
     vert = getattr(t, 'mirror_v', None)      # header: vertical mirroring?
+    ext = False
+    if mmc2:
+        vert = not t.mreg[5] & 1             # $f000
+    elif t.mapper == cdl.MMC5 and t.banked:
+        vert = (t.mreg[cdl._M5_NTMAP] & 0x0c) == 0x04   # $2400 on the 2nd table
+        # (ExRAM or fill-mode nametables and the vertical split are not drawn.)
+        ext = t.mreg[cdl._M5_EXMODE] == 1 and bool(t.chr)
+        ext_hi = t.mreg[cdl._M5_CHRHI] << 6
+
+    def ext_tile(off):
+        if off not in cache:
+            ch = t.chr
+            cache[off] = [[((ch[(off + y) % len(ch)] >> (7 - x)) & 1)
+                           | (((ch[(off + y + 8) % len(ch)] >> (7 - x)) & 1) << 1)
+                           for x in range(8)] for y in range(8)]
+        return cache[off]
 
     def table(k):
         """Where logical nametable k lives: itself if the game wrote it,
@@ -427,36 +488,57 @@ def render(t, scroll=True):
             [(0, t.scx, t.scy if t.scy < 240 else 0, t.sc_nt, t.ctrl)]
     else:
         slog = [(0, 0, 0, t.ctrl & 3, t.ctrl)]
-    _, ox, wy0, k0, ctrl = slog[0]
-    nxt = 1
-    for y in range(240):
-        while nxt < len(slog) and slog[nxt][0] < y:
-            ln, x, yy, k, ctrl = slog[nxt]
-            ox = x
-            if yy is None:                 # X only: keep the vertical table bit
-                k0 = (k0 & 2) | (k & 1)
-            else:
-                wy0, k0 = yy - (ln + 1), k
-            nxt += 1
-        bg = 0x1000 if ctrl & 0x10 else 0
-        wy = wy0 + y
-        ky = (wy // 240) & 1
-        ty, fy = (wy % 240) // 8, (wy % 240) & 7
-        for sx in range(-(ox & 7), 256, 8):
-            wx = ox + sx
-            tx = (wx % 256) // 8
-            nt = bases[k0 ^ ((wx // 256) & 1) ^ (ky << 1)]
-            n = v[nt + ty * 32 + tx]
-            at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
-            pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
-            row = tile(bg, n, y)[fy]
-            for x in range(8):
-                if 0 <= sx + x < 256:
-                    c = row[x]
-                    p[sx + x, y] = NES_PALETTE[
-                        v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
-    tall = bool(t.ctrl & 0x20)
-    sp = 0x1000 if t.ctrl & 8 else 0
+    def background(draw):
+        _, ox, wy0, k0, ctrl = slog[0]
+        nxt = 1
+        for y in range(240):
+            while nxt < len(slog) and slog[nxt][0] < y:
+                ln, x, yy, k, ctrl = slog[nxt]
+                ox = x
+                if yy is None:                 # X only: keep the vertical table bit
+                    k0 = (k0 & 2) | (k & 1)
+                else:
+                    wy0, k0 = yy - (ln + 1), k
+                nxt += 1
+            bg = 0x1000 if ctrl & 0x10 else 0
+            wy = wy0 + y
+            ky = (wy // 240) & 1
+            ty, fy = (wy % 240) // 8, (wy % 240) & 7
+            # The PPU fetches 33 tiles a line whatever the fine X scroll;
+            # the 33rd matters only for MMC2's latches.
+            for sx in range(-(ox & 7), 256 if not mmc2 else 264 - (ox & 7), 8):
+                wx = ox + sx
+                tx = (wx % 256) // 8
+                nt = bases[k0 ^ ((wx // 256) & 1) ^ (ky << 1)]
+                n = v[nt + ty * 32 + tx]
+                if mmc2:
+                    regs = latched(y)
+                    fetched(bg, n, fy)
+                    if not draw or sx >= 256:
+                        continue
+                else:
+                    regs = None
+                if ext:
+                    # MMC5 extended attributes: the ExRAM byte at the
+                    # tile's nametable position gives its palette (bits
+                    # 6-7) and its 4 KB CHR bank (bits 0-5, over $5130).
+                    e = t.mem[0x5c00 + ty * 32 + tx]
+                    pal = e >> 6
+                    row = ext_tile(((ext_hi | (e & 0x3f)) << 12) + n * 16)[fy]
+                else:
+                    at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
+                    pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
+                    row = tile(bg, n, y, regs, 'bg')[fy]
+                for x in range(8):
+                    if 0 <= sx + x < 256:
+                        c = row[x]
+                        p[sx + x, y] = NES_PALETTE[
+                            v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
+            if mmc2:
+                sprite_fetches(y)
+    if mmc2:
+        background(False)                    # settle the latches
+    background(True)
     for s in range(63, -1, -1):
         y, n, attr, x = t.oam[s * 4:s * 4 + 4]
         if y >= 0xef:
@@ -464,10 +546,12 @@ def render(t, scroll=True):
         rows = 16 if tall else 8
         for yy in range(rows):
             sy = rows - 1 - yy if attr & 0x80 else yy
+            regs = spr_regs.get((s, y + 1 + yy))
             if tall:
-                px = tile(0x1000 if n & 1 else 0, (n & 0xfe) + (sy >> 3), y + 1 + yy)
+                px = tile(0x1000 if n & 1 else 0, (n & 0xfe) + (sy >> 3), y + 1 + yy,
+                          regs, 'spr')
             else:
-                px = tile(sp, n, y + 1 + yy)
+                px = tile(sp, n, y + 1 + yy, regs, 'spr')
             for xx in range(8):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
                 if c and x + xx < 256 and y + 1 + yy < 240:

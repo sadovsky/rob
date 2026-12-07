@@ -13,7 +13,7 @@ graphics, audio or other game assets are extracted or reconstructed by it.
 ## What it does
 
 - Parses iNES headers and reads the PRG ROM: fixed 16/32 KB carts directly,
-  bank-switched carts (MMC1, MMC3, UxROM and others) through `banked.py`.
+  bank-switched carts (MMC1, MMC3, MMC5, UxROM and others) through `banked.py`.
 - Finds code in three tiers, strongest evidence first:
   1. **proven** — recursive descent from the NMI / RESET / IRQ vectors,
      plus (when an execution log exists, see below) every opcode the CPU
@@ -111,8 +111,12 @@ python3 banked.py game.nes --score           # grade static-only analysis
 ```
 
 - The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ, UxROM,
-  AxROM, Color Dreams, GxROM, BNROM, NINA-03/06, Camerica) and records every
-  arrangement of banks the game used, and which slots ran code under each.
+  AxROM, Color Dreams, GxROM, BNROM, NINA-03/06, Camerica, MMC2, and MMC5
+  with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
+  and records every arrangement of banks the game used, and which slots
+  ran code under each. MMC5's vertical split, extended attributes and
+  sound are not emulated; `lab.py` draws MMC2's self-switching CHR latches
+  by replaying the PPU's pattern fetches.
 - From that, each 8 KB unit of PRG gets a home address and the set of
   units that are always mapped beside it. One disassembly pass runs per
   distinct arrangement, with every other slot treated as absent.
@@ -208,8 +212,8 @@ first stages, and the rest of the code is found statically.
 ## Scope and limits
 
 - **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
-  bank-switched boards listed above. Not supported: MMC5, MMC2, RAMBO-1,
-  Sunsoft FME-7 and a few one-off boards.
+  bank-switched boards listed above. Not supported: RAMBO-1, Sunsoft
+  FME-7 and a few one-off boards.
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate
