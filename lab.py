@@ -1109,8 +1109,18 @@ def cmd_show(args, ix):
 def cmd_args(args, ix):
     if not ix:
         sys.exit('args needs --listing')
-    rows = ix.call_args(args.addr)
-    print(f'{len(rows)} calls of {args.addr}')
+    name = args.addr
+    bank, _, addr = name.rpartition(':')
+    if re.fullmatch(r'\$?[0-9a-fA-F]{1,4}', addr):      # [bank:]hexaddr
+        a = int(addr.lstrip('$'), 16)
+        bk = int(bank, 16) if bank else None
+        ix.check_bank(bk, a, 'args')
+        hit = [it.get('label') for b, _, cpu, size, items in ix.sections
+               if (bk is None or b == bk) and cpu <= a < cpu + size
+               for it in items if int(it['addr'], 16) == a]
+        name = next((h for h in hit if h), f'${a:04x}')
+    rows = ix.call_args(name)
+    print(f'{len(rows)} calls of {name}')
     for where, routine, loads in rows[:args.limit * 5]:
         print(f'  {where}  in {routine:<24s} {loads}')
 
