@@ -964,7 +964,7 @@ def cmd_show(args, ix):
     if not ix:
         sys.exit('show needs --listing')
     spec, _, end = args.addr.partition('-')        # ADDR-END prints a range
-    end = int(end.lstrip('$'), 16) if end else None
+    end = int(end.rpartition(':')[2].lstrip('$'), 16) if end else None   # 00:9289 or 9289
     bank, _, addr = spec.rpartition(':')
     if not re.fullmatch(r'\$?[0-9a-fA-F]{1,4}', addr):     # a label name
         hit = [(bk, it['addr']) for bk, _, _, _, items in ix.sections
