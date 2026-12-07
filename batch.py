@@ -89,8 +89,15 @@ def _norm_title(s):
     s = re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', s).lower()
     s = s.replace('&', ' and ')
     s = re.sub(r"[^a-z0-9 ]+", ' ', s.replace("'", ''))
-    words = [w for w in s.split() if w not in ('the', 'a')]
+    words = [_ROMAN.get(w, w) for w in s.split() if w not in ('the', 'a')]
     return ' '.join(words)
+
+
+_ROMAN = {'ii': '2', 'iii': '3', 'iv': '4', 'vi': '6', 'vii': '7', 'viii': '8'}
+
+
+def _numbers(key):
+    return re.findall(r'\d+', key.replace(' ', ''))
 
 
 def index_cheats(root):
@@ -119,6 +126,11 @@ def find_cheat_files(title, index):
         hits = index[key]
     else:
         close = difflib.get_close_matches(key, list(index), n=1, cutoff=0.9)
+        # A near miss that differs in a number is another game of the
+        # series ("... 2" against "..."), whose codes would land on
+        # unrelated bytes here.
+        if close and _numbers(close[0]) != _numbers(key):
+            close = []
         hits = index[close[0]] if close else []
     # Prefer USA releases; other regions often have different code.
     usa = [p for p in hits if '(USA' in p or '(World' in p]
