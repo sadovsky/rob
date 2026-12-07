@@ -62,6 +62,11 @@ def register_name(mapper, addr):
         return 'Camerica_PrgBank' if addr >= 0xc000 else 'Camerica_Mirroring'
     if mapper == 232:
         return 'Quattro_PrgBank' if addr >= 0xc000 else 'Quattro_Block'
+    if mapper == cdl_mod.MMC2:
+        # (MMC5's registers sit at $5000-$5fff, not under the ROM.)
+        return ('MMC2_PrgBank', 'MMC2_Chr0FD', 'MMC2_Chr0FE', 'MMC2_Chr1FD',
+                'MMC2_Chr1FE', 'MMC2_Mirroring')[(addr >> 12) - 0xa] \
+            if addr >= 0xa000 else None
     return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank',
             66: 'GxROM_Bank', 34: 'BNROM_PrgBank'}.get(mapper)
 
@@ -87,22 +92,32 @@ class View:
 # ---------------------------------------------------------------------
 # Planning: which units go together
 # ---------------------------------------------------------------------
-def _self_reference_slot(prg, u, strong=False):
+def _self_reference_slot(prg, u, strong=False, nslots=2):
     """Guess an MMC3 unit's address from the absolute JSR/JMP operands
-    inside it: code mostly calls routines in its own bank."""
+    inside it: code mostly calls routines in its own bank. `nslots` is
+    how many slots from $8000 up the unit could sit in (MMC5: 3 or 4)."""
     chunk = prg[u << 13:(u + 1) << 13]
-    votes = [0, 0]
+    votes = [0] * nslots
+    top = 0x80 + nslots * 0x20
     for i in range(len(chunk) - 2):
         if chunk[i] in (0x20, 0x4c):
             hi = chunk[i + 2]
-            if 0x80 <= hi < 0xc0:
-                votes[(hi >> 5) & 1] += 1
+            if 0x80 <= hi < top:
+                votes[(hi - 0x80) >> 5] += 1
+    best = max(votes)
     if strong:              # only a clear majority counts, else None
-        hi, lo = max(votes), min(votes)
-        return votes.index(hi) if hi >= 20 and hi >= 2 * lo else None
-    if votes[0] == votes[1]:
-        return u & 1
-    return 0 if votes[0] > votes[1] else 1
+        rest = sorted(votes)[-2]
+        return votes.index(best) if best >= 20 and best >= 2 * rest else None
+    if votes.count(best) > 1:
+        return u % nslots
+    return votes.index(best)
+
+
+def mmc5_fixed_last(log, n8):
+    """Does this MMC5 game leave its last 8 KB bank at $e000 and put
+    nothing else there? The board does not force it; the log tells."""
+    maps = log.maps if log is not None else {}
+    return all(m[3] == n8 - 1 for m in maps)
 
 
 def plan(rom, log=None):
@@ -127,9 +142,18 @@ def plan(rom, log=None):
             for b in range(blk, last, 2):
                 add((b, b + 1, last, last + 1), (0, 1))
             add((None, None, last, last + 1), (2, 3))
+    elif mapper == cdl_mod.MMC2:
+        for b in range(n8 - 3):
+            add((b, n8 - 3, n8 - 2, n8 - 1), (0,))
+        add((None, n8 - 3, n8 - 2, n8 - 1), (1, 2, 3))
     else:
         maps = log.maps if log is not None else {}
         big = mapper == 1 and len(prg) > 0x40000
+        # MMC5 can put any bank anywhere: only a last bank the game never
+        # moves counts as fixed, and the others may live in any slot below.
+        m5 = mapper == cdl_mod.MMC5
+        m5_fixed = m5 and mmc5_fixed_last(log, n8)
+        m5_slots = (3 if m5_fixed else 4) if m5 else 2
 
         def fixed_slot(u):
             """Slot a unit sits in by the board's design, or None."""
@@ -137,13 +161,15 @@ def plan(rom, log=None):
                 if u >= n8 - 2 or (big and u in (30, 31)):
                     return 2 + (u & 1)
                 return None
+            if m5:
+                return 3 if m5_fixed and u == n8 - 1 else None
             return 2 + (u - (n8 - 2)) if u >= n8 - 2 else None
 
         def static_home(u):
             f = fixed_slot(u)
             if f is not None:
                 return f
-            return u & 1 if mapper == 1 else _self_reference_slot(prg, u)
+            return u & 1 if mapper == 1 else _self_reference_slot(prg, u, nslots=m5_slots)
 
         def static_mate(u, s, t):
             """Unit expected in slot t while u sits in slot s."""
@@ -154,6 +180,8 @@ def plan(rom, log=None):
                     last = 30 if (big and u < 32) else n8 - 2
                     return last + (t & 1)
                 return None
+            if m5:
+                return n8 - 1 if m5_fixed and t == 3 and s != t else None
             if t >= 2 and s != t:
                 return n8 - 2 + (t - 2)
             return None
@@ -172,7 +200,7 @@ def plan(rom, log=None):
                 # Only ever read there, never run: a bank whose code is
                 # plainly linked for the other slot (a stage's data bank
                 # that also holds code) keeps its code address.
-                g = _self_reference_slot(prg, u, strong=True)
+                g = _self_reference_slot(prg, u, strong=True, nslots=m5_slots)
                 if g is not None:
                     s = g
             units = [None] * 4
@@ -294,6 +322,10 @@ class Analysis:
         """Units whose names need no bank tag: the fixed bank(s)."""
         if self.mapper in MMC3_LIKE or self.mapper in (1, 2, 71):
             return unit >= self.n8 - 2
+        if self.mapper == cdl_mod.MMC2:
+            return unit >= self.n8 - 3
+        if self.mapper == cdl_mod.MMC5:
+            return unit == self.n8 - 1 and mmc5_fixed_last(self.log, self.n8)
         return False
 
     def tag(self, unit):
