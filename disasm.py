@@ -772,7 +772,10 @@ class Disassembler:
                     k += 1
                 if k >= 64 or ft + k >= 0x8000 or not any(
                         kind == 'rts' for kind, _s in landed.get(0x8000 + ft + k, ())):
-                    continue
+                    # Never came back to the bytes after it, which were
+                    # read as data: a table or arguments the routine uses
+                    # without returning here (a jump engine).
+                    k = None
             else:
                 continue               # never came back that we saw
             sites[0x8000 + off] = k
@@ -780,7 +783,7 @@ class Disassembler:
         per = {}
         for tgt, ks in by.items():
             if 0 in ks:
-                for p in [p for p, k in sites.items() if k and
+                for p in [p for p, k in sites.items() if k != 0 and
                           (prg[p - 0x8000 + 1] | (prg[p - 0x8000 + 2] << 8)) == tgt]:
                     del sites[p]       # returns normally: not an argument taker
                 continue
