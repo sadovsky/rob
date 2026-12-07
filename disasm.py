@@ -291,6 +291,7 @@ class Disassembler:
         self.nofall = set()                     # branches treated as always taken
         self._dispatchers = {}                  # call target -> engine shape or False
         self.inline_sites = {}                  # pc of `jsr <jump engine>` -> shape
+        self._argfns = {}                       # routine -> inline argument bytes
         self.is_code = bytearray(0x8000)        # 1 = start of an instruction
         self.is_op_byte = bytearray(0x8000)     # 1 = part of an instruction
         self.origin = bytearray(0x8000)         # ORIGIN_* per instruction byte
@@ -462,6 +463,10 @@ class Disassembler:
                 self.data_xref[target].add(pc)
         elif mode in ('inx', 'iny', 'ind'):
             self.zp_pointers.add(self.operand(pc, mode))
+        if mnemonic == 'jsr':
+            for i in range(self._inline_args(self.read_word(pc + 1))):
+                if self.in_prg(pc + 3 + i):
+                    self.known_data[off + 3 + i] = 1
 
     def _flow(self, pc, mnemonic, mode, length):
         """Return (successor_targets, falls_through, is_call) for an insn."""
@@ -566,7 +571,7 @@ class Disassembler:
                 if not falls:
                     break
                 prev = pc
-                pc += length
+                pc += length + (self._inline_args(targets[0]) if is_call else 0)
 
     def _speculate_cross(self):
         """Entries into our banks that only code in a borrowed bank points
@@ -626,6 +631,44 @@ class Disassembler:
                     break
                 pc += length
         self._dispatchers[target] = hit
+        return hit
+
+    def _inline_args(self, target):
+        """How many argument bytes a call to `target` carries inline, right
+        after the JSR: the routine pulls its return address, adds N to it
+        and pushes it back, so it returns past N bytes of data (a far-call
+        trampoline that reads bank and address that way, for instance).
+
+            pla / sta p / pla / sta p+1 / ... / adc #N / ... / pha / ... / pha
+        """
+        hit = self._argfns.get(target)
+        if hit is not None:
+            return hit
+        hit = 0
+        if self.in_prg(target):
+            pc, pulls, n, pushes = target, 0, 0, 0
+            for _ in range(28):
+                info = self.insn(pc) if self.in_prg(pc) else None
+                if info is None:
+                    break
+                mnemonic, mode, length = info
+                if mnemonic == 'pla':
+                    if n:
+                        break
+                    pulls += 1
+                elif mnemonic == 'adc' and mode == 'imm' and pulls >= 2:
+                    n = self.prg[pc + 1 - 0x8000]
+                elif mnemonic == 'pha' and n:
+                    pushes += 1
+                    if pushes == 2:
+                        hit = n if 1 <= n <= 8 else 0
+                        break
+                elif mnemonic in ('pha', 'php', 'plp', 'jsr', 'jmp', 'rts',
+                                  'rti', 'brk') or (mode == 'rel' and
+                                                    self.operand(pc, mode) <= pc):
+                    break
+                pc += length
+        self._argfns[target] = hit
         return hit
 
     def _skip_len(self, pc):
@@ -758,7 +801,7 @@ class Disassembler:
                     break
                 prev_call = targets[0] if is_call else None
                 prev = pc
-                pc += length
+                pc += length + (self._inline_args(targets[0]) if is_call else 0)
         if len(local) < min_insns:
             return 0
         if need_end and not any(self.prg[pc - 0x8000] in TERMINATORS
