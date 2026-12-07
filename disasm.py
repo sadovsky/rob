@@ -254,6 +254,12 @@ def _executed_len(op):
     import cdl
     return cdl._op_len(op)
 
+# Instructions that leave N, Z, C and V alone: an always-taken branch
+# test may look past them to the instruction that set the flags.
+FLAG_NEUTRAL = {'sta', 'stx', 'sty', 'nop', 'pha', 'php', 'sei', 'cli',
+                'sed', 'cld', 'txs'}
+
+
 class Disassembler:
     def __init__(self, prg, cdl=None, heuristics=True, present=None,
                  home=None, seeds=None, soft_vectors=False):
@@ -296,6 +302,7 @@ class Disassembler:
         # We list the byte as data and decode the hidden instruction.
         self.skip_bytes = {}                    # addr -> hidden insn length
         self.nofall = set()                     # branches treated as always taken
+        self._nofall_mid = {}                   # insn between flag setter and such a branch -> branch
         self._dispatchers = {}                  # call target -> engine shape or False
         self.inline_sites = {}                  # pc of `jsr <jump engine>` -> shape
         self._argfns = {}                       # routine -> inline argument bytes
@@ -509,6 +516,38 @@ class Disassembler:
                     or (mnemonic == 'bmi' and imm >= 0x80))
         return (op, mnemonic) in ((0x38, 'bcs'), (0x18, 'bcc'), (0xb8, 'bvc'))
 
+    def _revive_mid(self, t):
+        """A jump lands between the flag setter and a branch we took as
+        always taken: the flags there are unknown, so its fall-through is
+        live. Returns where to resume."""
+        b = self._nofall_mid.pop(t, None)
+        if b is None or b not in self.nofall:
+            return []
+        self.nofall.discard(b)
+        return [b + 2]
+
+    def _log_never_falls(self, pc):
+        """The execution log ran this conditional branch, never ran the
+        byte after it, and saw that byte read as data: the branch is
+        always taken in practice and what follows is a table."""
+        c = self.cdl
+        if c is None:
+            return False
+        off = pc - 0x8000
+        if off + 2 >= 0x8000 or not c.code[off] or c.code[off + 2]:
+            return False
+        if not c.data[off + 2] or (pc + 2) in self.jump_targets:
+            return False
+        clean = getattr(self, '_table_reads', None)
+        if clean is None:
+            # Bytes read by an instruction that never read executed code:
+            # a table lookup, not a checksum or copy loop over the ROM.
+            clean = self._table_reads = set()
+            for addrs in getattr(c, 'readers', {}).values():
+                if not any(0x8000 <= a < 0x10000 and c.code[a - 0x8000] for a in addrs):
+                    clean.update(addrs)
+        return (pc + 2) in clean
+
     def _descend(self, roots, origin=ORIGIN_PROVEN):
         """Follow control flow from `roots`, committing as we go. Used only
         for roots we trust; anomalies stop the path and are recorded."""
@@ -516,18 +555,22 @@ class Disassembler:
         while stack:
             pc = stack.pop()
             prev = None            # insn we just fell out of, if any
+            fsrc = None            # last insn on this straight path that set flags
+            between = []           # flag-neutral insns since then
             while True:
                 if not self.in_prg(pc):
                     break
                 off = pc - 0x8000
                 if pc in self.skip_bytes:
                     pc += 1 + self.skip_bytes[pc]
-                    prev = None
+                    prev = fsrc = None
                     continue
                 if self.is_code[off]:
                     # A branch we took for unconditional, now reached by
                     # another route: its fall-through is live after all.
-                    if prev is None and pc in self.nofall:
+                    if prev is None and pc in self.nofall \
+                            and pc in self.jump_targets \
+                            and not self._log_never_falls(pc):
                         self.nofall.discard(pc)
                         pc += 2
                         continue
@@ -572,12 +615,22 @@ class Disassembler:
                         if is_call:
                             self.call_targets.add(t)
                         stack.append(t)
-                if mode == 'rel' and self._always_taken(prev, pc, mnemonic):
+                        stack.extend(self._revive_mid(t))
+                if mode == 'rel' and (self._always_taken(fsrc, pc, mnemonic)
+                                      or self._log_never_falls(pc)):
                     self.nofall.add(pc)
+                    for m in between:
+                        self._nofall_mid[m] = pc
                     break
                 if not falls:
                     break
                 prev = pc
+                if mnemonic in FLAG_NEUTRAL and fsrc is not None:
+                    between.append(pc)
+                else:
+                    fsrc, between = pc, []
+                if is_call:
+                    fsrc, between = None, []
                 pc += length + (self._inline_args(targets[0]) if is_call else 0)
 
     def _speculate_cross(self):
@@ -745,8 +798,8 @@ class Disassembler:
                     prev = None
                     continue
                 if (self.is_code[off] and pc not in freed) or pc in local:
-                    if prev is None and (pc in nofall or (
-                            pc in self.nofall and pc not in revive)):
+                    if prev is None and not self._log_never_falls(pc) and (
+                            pc in nofall or (pc in self.nofall and pc not in revive)):
                         nofall.discard(pc)
                         if pc in self.nofall:
                             revive.add(pc)
@@ -828,6 +881,9 @@ class Disassembler:
                 self.code_xref[t].add(src)
                 if is_call:
                     self.call_targets.add(t)
+            revived = [r for t, _s, _c in edges for r in self._revive_mid(t)]
+            if revived:
+                self._descend(revived)
             self.jump_targets.add(entry)
         return len(local)
 
@@ -1129,7 +1185,8 @@ class Disassembler:
         routine. Accept it only as a clean, self-consistent trace."""
         changed = False
         for off in range(0x8000 - 3):
-            if not self.is_code[off] or self.prg[off] not in TERMINATORS:
+            if not self.is_code[off] or (self.prg[off] not in TERMINATORS
+                                         and 0x8000 + off not in self.nofall):
                 continue
             nxt = off + MODE_LEN[OPCODES[self.prg[off]][1]]
             if nxt >= 0x8000 or self.is_op_byte[nxt] or self.known_data[nxt]:
