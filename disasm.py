@@ -781,13 +781,23 @@ class Disassembler:
             sites[0x8000 + off] = k
             by.setdefault(tgt, set()).add(k)
         per = {}
+        def drop(tgt, keep):
+            for p in [p for p, k in sites.items() if not keep(k) and
+                      (prg[p - 0x8000 + 1] | (prg[p - 0x8000 + 2] << 8)) == tgt]:
+                del sites[p]
         for tgt, ks in by.items():
-            if 0 in ks:
-                for p in [p for p, k in sites.items() if k != 0 and
-                          (prg[p - 0x8000 + 1] | (prg[p - 0x8000 + 2] << 8)) == tgt]:
-                    del sites[p]       # returns normally: not an argument taker
+            known = {k for k in ks if k is not None}
+            if 0 in known:
+                drop(tgt, lambda k: k == 0)    # returns normally: not an argument taker
                 continue
-            per[tgt] = ks.pop() if len(ks) == 1 else None
+            if known:
+                # Calls that came back past their arguments outvote calls
+                # the log never saw come back (the trace ended inside, or
+                # the routine left another way).
+                drop(tgt, lambda k: k is not None)
+                per[tgt] = known.pop() if len(known) == 1 else None
+            else:
+                per[tgt] = None
         self._logargs = (sites, per)
         return self._logargs
 
