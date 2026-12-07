@@ -1385,17 +1385,33 @@ class RamObserver:
         return out
 
 
-def genie_patch(prg, codes, report=None):
+def genie_offsets(addr, size, mapper=None):
+    """PRG offsets that can appear at CPU address addr ($8000-$ffff)."""
+    if size <= 0x8000:
+        return [(addr - 0x8000) % size]
+    if mapper in (2, 30, 71) and addr >= 0xc000:      # UxROM: last 16 KB fixed
+        return [size - 0x4000 + (addr & 0x3fff)]
+    if mapper in (4, 118, 119) and addr >= 0xe000:    # MMC3: last 8 KB fixed
+        return [size - 0x2000 + (addr & 0x1fff)]
+    if mapper in (7, 11, 66, 34):                     # 32 KB windows
+        return list(range(addr - 0x8000, size, 0x8000))
+    if mapper in (1, 2, 30, 71):                      # 16 KB windows
+        return list(range(addr & 0x3fff, size, 0x4000))
+    return list(range(addr & 0x1fff, size, 0x2000))
+
+
+def genie_patch(prg, codes, report=None, mapper=None):
     """PRG with Game Genie codes applied. The device only sees the CPU
     address, so on a bank-switched cart a code hits that address in every
-    bank whose byte passes the compare (every 8 KB unit here)."""
+    bank that can be mapped there and whose byte passes the compare. With
+    the mapper known that is the fixed bank for an address in a fixed
+    window, and otherwise each bank of the board's window size; without it,
+    every 8 KB unit."""
     prg = bytearray(prg)
     for code in codes:
         addr, value, compare = genie_mod.decode(code)
         hits = 0
-        for off in range(addr & 0x1fff, len(prg), 0x2000):
-            if len(prg) <= 0x8000 and off != (addr - 0x8000) % len(prg):
-                continue
+        for off in genie_offsets(addr, len(prg), mapper):
             if compare is None or prg[off] == compare:
                 prg[off] = value
                 hits += 1
@@ -1411,7 +1427,7 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     to a pooled state, plays a short burst of random input, and pools the
     result if it executed or read anything new. Returns (Tracer, RamObserver)."""
     rng = random.Random(seed)
-    prg = genie_patch(rom['prg'], genie_codes)
+    prg = genie_patch(rom['prg'], genie_codes, mapper=rom.get('mapper'))
     t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
     t.error = None
     obs = RamObserver()
@@ -1888,7 +1904,7 @@ def cdl_path_for(rom_path):
 
 
 def trace_run(rom, steps, genie_codes=(), progress=None):
-    prg = genie_patch(rom['prg'], genie_codes)
+    prg = genie_patch(rom['prg'], genie_codes, mapper=rom.get('mapper'))
     t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
     t.error = None
     total = sum(n for _, n in steps)

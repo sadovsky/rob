@@ -120,7 +120,8 @@ class Bench:
         self.rom = disasm.load_ines(rom_path)
         prg = cdl.genie_patch(self.rom['prg'], genie, lambda code, addr, value, hits: print(
             f'; genie {code}: ${addr:04x} <- ${value:02x} '
-            f'({hits} ROM byte{"s" if hits != 1 else ""} patched)'))
+            f'({hits} ROM byte{"s" if hits != 1 else ""} patched)'),
+            mapper=self.rom['mapper'])
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'])
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
