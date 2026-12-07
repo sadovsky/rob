@@ -51,6 +51,9 @@ graphics, audio or other game assets are extracted or reconstructed by it.
   `PPUDATA`, after the PRG listing, and disassembles at its RAM address
   any code that was copied out of CHR ROM and run there. Both come from
   the execution log.
+- Prints ASCII text found in data beside the bytes that hold it, when a
+  run of printable bytes reads like English rather than graphics or a
+  character table.
 
 ## Execution log (`cdl.py`)
 

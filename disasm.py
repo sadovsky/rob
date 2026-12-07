@@ -1257,6 +1257,49 @@ def label_for(addr, dis, ram_labels):
     return (None, None, None)
 
 
+def _printable(b):
+    return 0x20 <= b < 0x7f
+
+
+_PAIRS = set("""th he in er an re on at en nd ti es or te of ed is it al ar st to nt ng se
+ha as ou io le ve co me de hi ri ro ic ne ea ra ce li ch ll be ma si om ur ca el ta la ns ge ly
+ei os no pe do su pa ec ac ot di ol tr sh ga am ad ai ia us ut ho wa we wi lo et il ct pr mo ir
+ss ie ee ui un ab ag ap av ay bl br bu ck cl cr da em ep ev ex fa fe fi fo fr gh gr ht id ig im
+ip iv ke ki ld lu mb mi mp na ni nc nn nu ob oc od ok op ow pl po pp qu rd rm rn rs rt ry sa sc
+sp sy tt tu ty ub ue ug ul um up uc ud va vi wh wo xt yo rr dr go ny gi ff oo tc ys rl lt ks
+ts ms ds ws ps nk gu ua oa ey oy ew aw ku ka sk by my fu cu mu hu pu ru""".split())
+_TEXT_PIECE = re.compile(r"[A-Za-z0-9 .,!?'\-:;\"$/&()*=]{8,}")
+
+
+def _wordlike(t):
+    """Does a run of printable characters read like English a person wrote,
+    rather than graphics or table bytes that fall in the ASCII range?"""
+    if re.search(r'(.)\1\1\1', t) or re.search(r'(..+?)\1\1', t):
+        return False                       # runs and repeating patterns
+    words = re.findall(r'[A-Za-z]+', t)
+    long = [w for w in words if len(w) >= 3]
+    if not (len(long) >= 2 or any(len(w) >= 6 for w in long)):
+        return False
+    letters = ''.join(words)
+    vowels = sum(ch in 'aeiouyAEIOUY' for ch in letters) / len(letters)
+    if not 0.22 <= vowels <= 0.6:
+        return False
+    for w in long:
+        if not (w.isupper() or w.islower() or (w[0].isupper() and w[1:].islower())):
+            return False
+        if not re.search(r'[aeiouyAEIOUY]', w):
+            return False
+
+    def english(w):
+        w = w.lower()
+        return sum(w[k:k + 2] in _PAIRS for k in range(len(w) - 1)) / (len(w) - 1)
+    score = sum(english(w) * len(w) for w in long) / sum(len(w) for w in long)
+    if score < (0.7 if len(long) >= 2 else 0.8):
+        return False
+    low = letters.lower()                  # alphabet runs are character-set tables
+    return not any(low[k:k + 4] in 'abcdefghijklmnopqrstuvwxyz' for k in range(len(low) - 3))
+
+
 class Listing:
     extra_data = frozenset()      # data addresses other banks refer to
     data_per_row = DATA_PER_ROW
@@ -1727,6 +1770,38 @@ class Listing:
         self.lines.append(line)
         return 1
 
+    def _text_at(self, pc, n):
+        """The ASCII text among the n data bytes at pc, or None. Text is a
+        run of at least 8 printable bytes that reads like words."""
+        dis = self.dis
+        cache = getattr(self, '_text_cache', None)
+        if cache is None:
+            cache = self._text_cache = {}
+        out, hit = [], False
+        for a in range(pc, pc + n):
+            if a not in cache:
+                lo = a
+                while lo > 0x8000 and _printable(dis.read(lo - 1)) \
+                        and not dis.is_op_byte[lo - 1 - 0x8000]:
+                    lo -= 1
+                hi = a
+                while hi < 0xffff and _printable(dis.read(hi)) \
+                        and not dis.is_op_byte[hi - 0x8000]:
+                    hi += 1
+                for x in range(lo, max(hi, a + 1)):
+                    cache[x] = False
+                run = ''.join(chr(dis.read(x)) for x in range(lo, hi))
+                for m in _TEXT_PIECE.finditer(run):
+                    if _wordlike(m.group(0).strip()):
+                        for x in range(lo + m.start(), lo + m.end()):
+                            cache[x] = True
+            if cache[a] and _printable(dis.read(a)):
+                out.append(chr(dis.read(a)))
+                hit = True
+            else:
+                out.append('.')
+        return ''.join(out).strip('.') if hit else None
+
     def emit_data_row(self, pc):
         """Emit up to DATA_PER_ROW plain data bytes starting at pc; rows
         break at labels, tables and code. Returns the byte count."""
@@ -1761,6 +1836,9 @@ class Listing:
             pad = ' ' * max(2, ADDR_W + BYTES_W + LABEL_W + MNEMONIC_W
                             + OPERAND_W - vis_len)
             line += f'{pad}<span class="c">; read by {note}</span>'
+        text = self._text_at(pc, len(run))
+        if text:
+            line += f'  <span class="c">; "{html.escape(text)}"</span>'
         self.lines.append(line)
         return len(run)
 
