@@ -1106,6 +1106,8 @@ def cmd_xref(args, ix):
     print(f'{len(rows)} references to {where}')
     for routine, line in rows[:args.limit]:
         print(f'  in {routine:<20s} {line}')
+    if len(rows) > args.limit:
+        print(f'  ... {len(rows) - args.limit} more (--limit {len(rows)} shows all)')
 
 
 def cmd_show(args, ix):
