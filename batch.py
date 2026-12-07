@@ -355,7 +355,9 @@ def merge_labels(path, auto_labels, meta, fmt=None):
             edited = sigs[key] != _sig(existing[key])
         else:
             new = auto_labels.get(_unfmt(key, auto_labels, fmt))
-            edited = new is None or list(new) != list(existing[key])
+            name = (list(existing[key]) or [''])[0]
+            edited = (not name.startswith('GG_')) if new is None \
+                else list(new) != list(existing[key])
         if edited:
             old_auto.discard(key)
     dropped = set(existing.get('_drop', []))   # auto entries an annotator rejected
@@ -454,10 +456,31 @@ def process(job):
             an = banked.Analysis(rom, log)
             prg = rom['prg']
 
+            used = None
+
             def locate(addr, compare):
+                nonlocal used
                 offs = an.candidates(addr)
                 if compare is not None:
                     offs = [o for o in offs if prg[o] == compare]
+                if len(offs) > 1:
+                    # Prefer the banks where the byte is code or was seen
+                    # read: the same byte in another bank is usually data
+                    # the code never patched by the cheat touches.
+                    if used is None:
+                        used = bytearray(len(prg))
+                        for v in an.views:
+                            for sl in range(4):
+                                if v.home[sl]:
+                                    o = v.units[sl] << 13
+                                    used[o:o + 0x2000] = v.dis.is_op_byte[sl << 13:(sl + 1) << 13]
+                        if log is not None:
+                            for i, d in enumerate(log.data):
+                                if d:
+                                    used[i] = 1
+                    live = [o for o in offs if used[o]]
+                    if live:
+                        offs = live
                 # Without a compare byte (or with the same byte in several
                 # banks) there is no telling which bank a code is meant for.
                 return [(0x10000 + o, prg[o]) for o in offs] if len(offs) <= 2 \
