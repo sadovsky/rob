@@ -256,6 +256,13 @@ def _executed_len(op):
 
 # Instructions that leave N, Z, C and V alone: an always-taken branch
 # test may look past them to the instruction that set the flags.
+# Instructions that leave the carry alone (branches other than bcc/bcs
+# included: falling through one says nothing about the carry).
+CARRY_NEUTRAL = {'lda', 'ldx', 'ldy', 'sta', 'stx', 'sty', 'tax', 'tay',
+                 'txa', 'tya', 'tsx', 'txs', 'inx', 'iny', 'dex', 'dey',
+                 'inc', 'dec', 'and', 'ora', 'eor', 'bit', 'nop', 'pha',
+                 'pla', 'php', 'sei', 'cli', 'cld', 'sed', 'clv',
+                 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}
 FLAG_NEUTRAL = {'sta', 'stx', 'sty', 'nop', 'pha', 'php', 'sei', 'cli',
                 'sed', 'cld', 'txs'}
 
@@ -499,6 +506,17 @@ class Disassembler:
             return [], False, False
         return [], True, False
 
+    def _carry_taken(self, csrc, mnemonic):
+        """Is a carry branch certain to be taken, judging by the last
+        instruction on this path that could change the carry? `sec`/`clc`,
+        or the opposite carry branch we just fell through (`bcs x / dex /
+        bcc y`): nothing since has touched the carry."""
+        if csrc is None or mnemonic not in ('bcc', 'bcs'):
+            return False
+        op = self.prg[csrc - 0x8000]
+        want = {'bcs': (0x38, 0x90), 'bcc': (0x18, 0xb0)}[mnemonic]
+        return op in want
+
     def _always_taken(self, prev, pc, mnemonic):
         """Is the branch at pc certain to be taken, judging by the
         instruction straight before it? Covers the usual 6502 stand-ins
@@ -557,13 +575,14 @@ class Disassembler:
             prev = None            # insn we just fell out of, if any
             fsrc = None            # last insn on this straight path that set flags
             between = []           # flag-neutral insns since then
+            csrc, cbetween = None, []   # the same for the carry flag alone
             while True:
                 if not self.in_prg(pc):
                     break
                 off = pc - 0x8000
                 if pc in self.skip_bytes:
                     pc += 1 + self.skip_bytes[pc]
-                    prev = fsrc = None
+                    prev = fsrc = csrc = None
                     continue
                 if self.is_code[off]:
                     # A branch we took for unconditional, now reached by
@@ -616,10 +635,12 @@ class Disassembler:
                             self.call_targets.add(t)
                         stack.append(t)
                         stack.extend(self._revive_mid(t))
-                if mode == 'rel' and (self._always_taken(fsrc, pc, mnemonic)
+                carry_known = mode == 'rel' and self._carry_taken(csrc, mnemonic)
+                if mode == 'rel' and (carry_known
+                                      or self._always_taken(fsrc, pc, mnemonic)
                                       or self._log_never_falls(pc)):
                     self.nofall.add(pc)
-                    for m in between:
+                    for m in (cbetween if carry_known else between):
                         self._nofall_mid[m] = pc
                     break
                 if not falls:
@@ -631,9 +652,14 @@ class Disassembler:
                         if self.in_prg(pc + 1 + i):
                             self.known_data[off + 1 + i] = 1
                     fsrc, between = None, []
+                    csrc, cbetween = None, []
                     pc += 1 + skip
                     continue
                 prev = pc
+                if mnemonic in CARRY_NEUTRAL and csrc is not None and not is_call:
+                    cbetween.append(pc)
+                else:
+                    csrc, cbetween = (None if is_call else pc), []
                 if mnemonic in FLAG_NEUTRAL and fsrc is not None:
                     between.append(pc)
                 else:
@@ -688,7 +714,10 @@ class Disassembler:
                     break
                 mnemonic, mode, length = info
                 if mnemonic == 'pla':
-                    pulls += 1
+                    if pushes:                 # gets back a byte it saved
+                        pushes -= 1
+                    else:
+                        pulls += 1
                 elif mnemonic == 'jmp' and mode == 'ind':
                     hit = ('words', 'code') if pulls >= 2 and not pushes else False
                     break
