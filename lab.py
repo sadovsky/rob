@@ -276,8 +276,19 @@ class ListingIndex:
                 + ' '.join(raw[i:i + 2] for i in range(0, min(len(raw), 48), 2))
                 + (f' … ({len(raw) // 2} bytes)' if len(raw) > 48 else ''))
 
-    def xref(self, addr):
+    def label_at(self, bank, addr):
+        for b, rom_off, cpu, size, items in self.sections:
+            if b == bank and cpu <= addr < cpu + size:
+                for it in items:
+                    if int(it['addr'], 16) == addr:
+                        return it.get('label')
+        return None
+
+    def xref(self, addr, bank=None):
+        """References to addr. With a bank, only those whose operand names
+        the label at bank:addr (other banks share the CPU address)."""
         want = f'{addr:04x}'
+        name = self.label_at(bank, addr) if bank is not None else None
         out = []
         for bank, rom_off, cpu, size, items in self.sections:
             cur = ''
@@ -285,7 +296,8 @@ class ListingIndex:
                 if it.get('label') and it['kind'] == 'code' and \
                         not AUTO_NAME.match(it['label']):
                     cur = it['label']
-                if it.get('ref') == want:
+                if it.get('ref') == want and (
+                        name is None or name in it.get('arg', '')):
                     out.append((cur, self.fmt(it, bank)))
         return out
 
@@ -897,8 +909,18 @@ def cmd_seek(args, ix):
 def cmd_xref(args, ix):
     if not ix:
         sys.exit('xref needs --listing')
-    rows = ix.xref(int(args.addr, 16))
-    print(f'{len(rows)} references to ${int(args.addr, 16):04x}')
+    bank, _, addr = args.addr.rpartition(':')
+    if not re.fullmatch(r'\$?[0-9a-fA-F]{1,4}', addr):     # a label name
+        hit = [(bk, it['addr']) for bk, _, _, _, items in ix.sections
+               for it in items if it.get('label') == args.addr]
+        if not hit:
+            sys.exit(f'xref: no label named {args.addr} (give a name or [bank:]hexaddr)')
+        bank, addr = ('' if hit[0][0] is None else f'{hit[0][0]:x}'), hit[0][1]
+    addr = int(addr.lstrip('$'), 16)
+    bank = int(bank, 16) if bank else None
+    rows = ix.xref(addr, bank)
+    where = f'{bank:02x}:{addr:04x}' if bank is not None else f'${addr:04x}'
+    print(f'{len(rows)} references to {where}')
     for routine, line in rows[:args.limit]:
         print(f'  in {routine:<20s} {line}')
 
