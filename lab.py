@@ -743,11 +743,16 @@ def report_pair(ix, a, b, name_a, name_b, limit):
 
 
 def cmd_diff(args, ix):
-    a = Bench(args.rom, args.state)
-    b = Bench(args.rom, args.state)
-    a.play(parse_script(args.script))
-    b.play(parse_script(args.script_b))
-    report_pair(ix, a, b, 'A', 'B', args.limit)
+    """Compare RAM after two scripts from the same start, or between two
+    save states: either argument may be a .state file, which is loaded
+    and compared as it is."""
+    def side(arg):
+        if arg.endswith('.state') and os.path.exists(arg):
+            return Bench(args.rom, arg)
+        bench = Bench(args.rom, args.state)
+        bench.play(parse_script(arg))
+        return bench
+    report_pair(ix, side(args.script), side(args.script_b), 'A', 'B', args.limit)
 
 
 def cmd_freeze(args, ix):

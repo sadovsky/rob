@@ -30,7 +30,8 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   - `changes SCRIPT --noise "idle*60"`: what RAM each input moves.
   - `who ADDR... SCRIPT`: which instructions read/wrote an address while
     the script ran (slow; keep the script to a few dozen frames).
-  - `diff A B`, `freeze ADDR=VAL... SCRIPT`, `genie CODE... SCRIPT`:
+  - `diff A B` (two scripts from the same start, or two `.state` files),
+    `freeze ADDR=VAL... SCRIPT`, `genie CODE... SCRIPT`:
     discriminating experiments. Did the thing you expect stop happening?
   - `sprites SCRIPT`: RAM that follows sprite coordinates.
   - `watch`, `find`, `calls`, `seek` (play towards raising a RAM value,
