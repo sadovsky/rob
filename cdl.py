@@ -186,7 +186,7 @@ class Tracer:
             self.rom_code = bytearray(len(prg))
             self.rom_data = bytearray(len(prg))
             self.slots = [-1, -1, -1, -1]   # ROM offset mapped at each 8 KB slot
-            self.ctxs = {}                  # slots -> [readers, indirect, idle, exec mask]
+            self.ctxs = {}                  # slots -> [readers, indirect, idle, exec mask, calls]
             self.fold = 0
         else:
             self.mem[0x8000:] = bytes(prg) * (0x8000 // len(prg))
@@ -202,6 +202,7 @@ class Tracer:
         self.data = bytearray(0x8000)       # 1 = byte read as data
         self.readers = set()                # (pc << 16) | addr read from PRG
         self.indirect = {}                  # target -> {(kind, src_pc)}
+        self.calls = set()                  # (pc << 16) | target of JSRs across slots
         self.jsr_returns = set()
         self.undoc = set()                  # (pc, opcode) of undocumented opcodes run
         self.ram_exec = {}                  # pc below $8000 -> opcode executed there
@@ -346,9 +347,10 @@ class Tracer:
     def _open_ctx(self):
         ctx = self.ctxs.get(tuple(self.slots))
         if ctx is None:
-            ctx = self.ctxs[tuple(self.slots)] = [set(), {}, {}, 0]
+            ctx = self.ctxs[tuple(self.slots)] = [set(), {}, {}, 0, set()]
         self._ctx = ctx
         self.readers, self.indirect, self.idle = ctx[0], ctx[1], ctx[2]
+        self.calls = ctx[4]
         code = self.code
         self._cnt = [code.count(1, s << 13, (s << 13) + 0x2000) for s in range(4)]
 
@@ -660,6 +662,7 @@ class Tracer:
         data = self.data
         readers_add = self.readers.add
         indirect = self.indirect
+        calls_add = self.calls.add
         jsr_returns = self.jsr_returns
         ram_exec = self.ram_exec
         io_read = self._io_read
@@ -834,7 +837,7 @@ class Tracer:
                     else:
                         io_write(ea, out)
                         if self.switched:
-                            self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                            self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                 continue
             if pc >= 0x8000:
                 code[pc - 0x8000] = 1
@@ -959,7 +962,7 @@ class Tracer:
                 else:
                     io_write(ea, a)
                     if self.switched:
-                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
                         cyc += 513               # sprite DMA halts the CPU
             elif kind == K_JSR:
@@ -968,6 +971,8 @@ class Tracer:
                 mem[0x100 + ((sp - 1) & 0xff)] = ret & 0xff
                 sp = (sp - 2) & 0xff
                 jsr_returns.add(pc)
+                if ea >= 0x8000 and (ea ^ ipc) & 0xe000:
+                    calls_add((ipc << 16) | ea)   # which bank it really reached
                 pc = ea
             elif kind == K_RTS:
                 lo = mem[0x100 + ((sp + 1) & 0xff)]
@@ -1016,7 +1021,7 @@ class Tracer:
                 else:
                     io_write(ea, x)
                     if self.switched:
-                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
                         cyc += 513               # sprite DMA halts the CPU
             elif kind == K_STY:
@@ -1025,7 +1030,7 @@ class Tracer:
                 else:
                     io_write(ea, y)
                     if self.switched:
-                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
                         cyc += 513               # sprite DMA halts the CPU
             elif kind == K_TAX:
@@ -1083,7 +1088,7 @@ class Tracer:
                     # bus first; that is the write mappers react to.
                     io_write(ea, t if ea < 0x8000 else val)
                     if self.switched:
-                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle
+                        self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
             elif kind == K_CPX:
                 t = x - val
                 c = 1 if t >= 0 else 0
@@ -1482,6 +1487,7 @@ class CDL:
         self.data = bytearray(len(prg))   # bytes read as data
         self.indirect = {}                # target -> {(kind, src)}
         self.readers = {}                 # reader pc -> set of PRG addrs
+        self.calls = {}                   # caller offset -> offsets it reached (banked)
         self.runs = []
         self.rom_md5 = ''
         self.ram = {}                     # 'addr' -> fact dict (RamObserver)
@@ -1527,7 +1533,7 @@ class CDL:
                 if src.count(1, i, i + 0x2000):
                     dst[i:i + 0x2000] = bytes(
                         p | q for p, q in zip(dst[i:i + 0x2000], src[i:i + 0x2000]))
-        for slots, (readers, indirect, _idle, mask) in t.ctxs.items():
+        for slots, (readers, indirect, _idle, mask, calls) in t.ctxs.items():
             def off(addr):
                 return slots[(addr >> 13) & 3] + (addr & 0x1fff)
             rmask = 0
@@ -1540,6 +1546,10 @@ class CDL:
                 if tgt >= 0x8000:
                     self.indirect.setdefault(off(tgt), set()).update(
                         (k, off(s) if s >= 0x8000 else -1) for k, s in srcs)
+            for key in calls:
+                pc, ea = key >> 16, key & 0xffff
+                if pc >= 0x8000:
+                    self.calls.setdefault(off(pc), set()).add(off(ea))
             if mask or rmask:
                 m = self.maps.setdefault(tuple(o >> 13 for o in slots), [0, 0])
                 m[0] |= mask
@@ -1680,6 +1690,9 @@ class CDL:
                 for t, srcs in sorted(self.indirect.items())},
             'readers': readers,
         }
+        if self.calls:
+            doc['calls'] = {hx(s): sorted(hx(t) for t in ts)
+                            for s, ts in sorted(self.calls.items())}
         if self.ram_code:
             doc['ram_code'] = [[hx(k), hx(a), n] for k, (a, n) in sorted(self.ram_code.items())]
         if self.banked:
@@ -1743,6 +1756,8 @@ class CDL:
                 kind, _, src = s.partition(':')
                 self.indirect.setdefault(int(t, 16), set()).add(
                     (kind, -1 if src == 'ram' else int(src, 16)))
+        for s, ts in doc.get('calls', {}).items():
+            self.calls.setdefault(int(s, 16), set()).update(int(t, 16) for t in ts)
         for pc, spans in doc.get('readers', {}).items():
             dst = self.readers.setdefault(int(pc, 16), set())
             for s in spans:

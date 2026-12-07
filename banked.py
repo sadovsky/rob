@@ -257,12 +257,20 @@ class Analysis:
         # Cross-bank references, for the listing.
         self.xcallers = collections.defaultdict(set)   # ROM offset -> {ROM offsets}
         self.xdata = set()                             # ROM offsets
+        calls = getattr(log, 'calls', None) or {}
         for v in self.views:
             d = v.dis
             for t, srcs in d.code_xref.items():
                 to = v.off(t)
                 if to is None or not d.is_code[t - 0x8000]:
                     continue
+                # A call into a switchable slot is seen once per bank that
+                # can sit there; where the log saw the call made, keep it
+                # only in the banks it actually reached.
+                drop = {src for src in srcs if (src >> 13) != (t >> 13)
+                        and calls.get(v.off(src)) and to not in calls[v.off(src)]}
+                if drop:
+                    srcs -= drop
                 for src in srcs:
                     so = v.off(src)
                     if so is not None and (so >> 13) != (to >> 13):
