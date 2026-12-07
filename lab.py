@@ -584,15 +584,16 @@ def cmd_watch(args, ix):
     b = Bench(args.rom, args.state)
     print('frame  step            ' + ' '.join(f'{a:04x}' for a in addrs))
     last = [None]
+    every = args.every if args.every is not None else (0 if args.on_change else 10)
 
     def each(n, tok):
         vals = [b.t.mem[a] for a in addrs]
-        if n % args.every == 0 or (args.on_change and vals != last[0]):
+        if (every and n % every == 0) or (args.on_change and vals != last[0]):
             print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in vals))
         last[0] = vals
         last.append((n, tok))
     b.play(parse_script(args.script), each=each)
-    if len(last) > 1 and last[-1][0] % args.every:
+    if len(last) > 1 and (not every or last[-1][0] % every):
         n, tok = last[-1]
         print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in last[0]) + '  (end)')
 
@@ -1035,8 +1036,10 @@ def main():
     p.add_argument('script')
     p.add_argument('addrs', nargs='+')
     p.add_argument('--from', dest='state')
-    p.add_argument('--every', type=int, default=10)
-    p.add_argument('--on-change', action='store_true')
+    p.add_argument('--every', type=int, default=None,
+                   help='print every N frames (default 10, or none with --on-change)')
+    p.add_argument('--on-change', action='store_true',
+                   help='print the frames where a watched byte changed')
     p.set_defaults(fn=cmd_watch)
     add('who', cmd_who, 'addrs')
     add('calls', cmd_calls)
