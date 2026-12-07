@@ -210,6 +210,9 @@ class Tracer:
         self.chr = bytes(chr_rom)
         n = min(len(chr_rom), 0x2000)       # CNROM powers up on bank 0
         self.vram[:n] = chr_rom[:n]
+        self.cnrom_bank = 0                 # CHR offset of the CNROM-style bank in vram
+        self.chr_data = bytearray(len(chr_rom))   # 1 = CHR ROM byte the CPU read via $2007
+        self.vbuf_off = -1                  # CHR offset of the byte in the read buffer
         self.oam = bytearray(256)
         # Trace logs (indexed by PRG offset, i.e. addr - $8000).
         self.code = bytearray(0x8000)       # 1 = opcode byte executed here
@@ -468,6 +471,12 @@ class Tracer:
         self.mem[:0x800] = ram
         self.mem[0x6000:0x8000] = wram
         self.vram[:] = vram
+        self.vbuf_off = -1
+        if len(self.chr) > 0x2000:
+            for b in range(0, len(self.chr), 0x2000):
+                if self.chr[b:b + 0x2000] == bytes(vram[:0x2000]):
+                    self.cnrom_bank = b
+                    break
         self.oam[:] = oam
         self.pad_shift = list(shift)
 
@@ -539,8 +548,14 @@ class Tracer:
                     val = self.vram[va]
                 else:
                     val = self.vbuf
-                    self.vbuf = (self.chr_read(va) if va < 0x2000 and self.chr
-                                 else self.vram[va])
+                    if self.vbuf_off >= 0:
+                        self.chr_data[self.vbuf_off] = 1
+                    if va < 0x2000 and self.chr:
+                        self.vbuf_off = self.chr_offset(va)
+                        self.vbuf = self.chr[self.vbuf_off]
+                    else:
+                        self.vbuf_off = -1
+                        self.vbuf = self.vram[va]
                 self.vaddr = (va + (32 if self.ctrl & 4 else 1)) & 0x7fff
                 return val
             return 0
@@ -563,23 +578,27 @@ class Tracer:
         """Pattern-table byte at PPU address a ($0000-$1fff) through the
         board's current CHR banking. Some games keep data in CHR ROM and
         read it back through PPUDATA (packed screens, in one game)."""
-        ch, r, m = self.chr, self.mreg, self.mapper
-        if not ch:
+        if not self.chr:
             return self.vram[a]
+        return self.chr[self.chr_offset(a)]
+
+    def chr_offset(self, a):
+        """CHR ROM offset that PPU address a ($0000-$1fff) maps to."""
+        ch, r, m = self.chr, self.mreg, self.mapper
         n = len(ch)
         if m in MMC3_LIKE:
             if r[0] & 0x80:
                 a ^= 0x1000
             if a < 0x1000:
-                return ch[((r[1 + (a >> 11)] & 0xfe) * 0x400 + (a & 0x7ff)) % n]
-            return ch[(r[3 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n]
+                return ((r[1 + (a >> 11)] & 0xfe) * 0x400 + (a & 0x7ff)) % n
+            return (r[3 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n
         if m == 1:
             if r[2] & 0x10:
-                return ch[(r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n]
-            return ch[((r[3] & 0x1e) * 0x1000 + a) % n]
+                return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
+            return ((r[3] & 0x1e) * 0x1000 + a) % n
         if m in (11, 66, 79, 113):
-            return ch[(r[9] * 0x2000 + a) % n]
-        return self.vram[a]                     # CNROM: the bank is copied into vram
+            return (r[9] * 0x2000 + a) % n
+        return (self.cnrom_bank + a) % n        # CNROM: the bank is copied into vram
 
     def _io_write(self, addr, val):
         if addr < 0x4000:
@@ -656,6 +675,7 @@ class Tracer:
             # CNROM: any write to ROM selects the 8 KB CHR bank.
             bank = (val % (len(self.chr) // 0x2000)) * 0x2000
             self.vram[:0x2000] = self.chr[bank:bank + 0x2000]
+            self.cnrom_bank = bank
             self.mreg[9] = 0
 
     # ---- CPU ---------------------------------------------------------
@@ -1512,6 +1532,8 @@ class CDL:
         self.rom_md5 = ''
         self.ram = {}                     # 'addr' -> fact dict (RamObserver)
         self.ram_code = {}                # PRG offset/addr -> (RAM address, length)
+        self.chr_data = set()             # CHR ROM offsets read through $2007
+        self.chr_code = {}                # CHR offset -> (RAM address, length) run from RAM
 
     def _absorb_ram(self, t):
         """Code the game copied into RAM and ran there (The Legend of
@@ -1519,6 +1541,8 @@ class CDL:
         executed ROM. Find each executed stretch of RAM in the PRG image
         and, when it occurs exactly once, log those ROM bytes as executed
         and remember where the copy lives."""
+        if t.chr_data.count(1):
+            self.chr_data.update(i for i, v in enumerate(t.chr_data) if v)
         if not t.ram_exec:
             return
         pcs = sorted(t.ram_exec)
@@ -1535,6 +1559,15 @@ class CDL:
         for lo, end in runs:
             blob = bytes(t.mem[lo:end])
             at = prg.find(blob) if len(blob) >= 6 else -1
+            if at < 0 and len(blob) >= 6 and t.chr:
+                # Some games keep code in CHR ROM and copy it out
+                # through $2007: remember where, though no PRG byte is it.
+                c = t.chr.find(blob)
+                if c >= 0 and t.chr.find(blob, c + 1) < 0:
+                    old = self.chr_code.get(c)
+                    if old is None or old[1] < end - lo:
+                        self.chr_code[c] = (lo, end - lo)
+                continue
             if at < 0 or prg.find(blob, at + 1) >= 0:
                 continue                      # not in ROM as is, or ambiguous
             for pc in pcs:
@@ -1715,6 +1748,14 @@ class CDL:
                             for s, ts in sorted(self.calls.items())}
         if self.ram_code:
             doc['ram_code'] = [[hx(k), hx(a), n] for k, (a, n) in sorted(self.ram_code.items())]
+        if self.chr_data:
+            flags = bytearray(max(self.chr_data) + 1)
+            for o in self.chr_data:
+                flags[o] = 1
+            doc['chr_data'] = [f'{lo:05x}-{hi:05x}' if lo != hi else f'{lo:05x}'
+                               for lo, hi in _ranges(flags, 0)]
+        if self.chr_code:
+            doc['chr_code'] = [[f'{k:05x}', hx(a), n] for k, (a, n) in sorted(self.chr_code.items())]
         if self.banked:
             doc['maps'] = [list(k) + v for k, v in sorted(self.maps.items())]
         with open(path, 'w') as f:
@@ -1757,6 +1798,10 @@ class CDL:
         self.runs = doc.get('runs', [])
         self.ram = doc.get('ram', {})
         self.ram_code = {int(k, 16): (int(a, 16), n) for k, a, n in doc.get('ram_code', [])}
+        self.chr_code = {int(k, 16): (int(a, 16), n) for k, a, n in doc.get('chr_code', [])}
+        for sp in doc.get('chr_data', []):
+            lo, _, hi = sp.partition('-')
+            self.chr_data.update(range(int(lo, 16), int(hi or lo, 16) + 1))
 
         def span(s):
             lo, _, hi = s.partition('-')
@@ -1813,7 +1858,7 @@ def score(rom, log):
     inside = bytearray(0x8000)          # operand bytes of executed insns
     truth = [off for off in range(0x8000) if log.code[off]]
     for off in truth:
-        n = disasm.MODE_LEN[disasm.OPCODES[prg[off]][1]]
+        n = _op_len(prg[off])
         inside[off + 1:off + n] = b'\x01' * (n - 1)
     print(f'executed opcodes in log: {len(truth)}')
     for name, heur in (('static, with heuristics', True),

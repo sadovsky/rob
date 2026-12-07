@@ -247,6 +247,13 @@ class Table:
         return (self.lo + self.stride * i, self.hi + self.stride * i)
 
 
+
+def _executed_len(op):
+    """Length of an instruction the trace saw run; undocumented opcodes
+    are counted with their real length."""
+    import cdl
+    return cdl._op_len(op)
+
 class Disassembler:
     def __init__(self, prg, cdl=None, heuristics=True, present=None,
                  home=None, seeds=None, soft_vectors=False):
@@ -1200,7 +1207,7 @@ class Disassembler:
         if self.cdl is not None:
             for off in range(0x8000):
                 if self.cdl.code[off]:
-                    executed += MODE_LEN[OPCODES[self.prg[off]][1]]
+                    executed += _executed_len(self.prg[off])
         return {
             'code_bytes': sum(self.is_op_byte),
             'by_origin': dict(by_origin),

@@ -345,7 +345,7 @@ class Analysis:
             prg = self.prg
             for off in range(len(prg)):
                 if self.log.code[off]:
-                    executed += disasm.MODE_LEN[disasm.OPCODES[prg[off]][1]]
+                    executed += cdl_mod._op_len(prg[off])
         return {
             'code_bytes': code, 'by_origin': dict(by_origin),
             'executed_bytes': executed,
@@ -653,7 +653,7 @@ def score(rom, log):
     truth = [o for o in range(len(prg)) if log.code[o]]
     inside = bytearray(len(prg))
     for o in truth:
-        n = disasm.MODE_LEN[disasm.OPCODES[prg[o]][1]]
+        n = cdl_mod._op_len(prg[o])
         inside[o + 1:o + n] = b'\x01' * (n - 1)
     print(f'executed opcodes in log: {len(truth)}')
     for name, kw in (('static, with heuristics', {}),
