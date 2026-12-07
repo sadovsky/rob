@@ -594,7 +594,13 @@ def cmd_view(args, ix):
         b.play(parse_script(args.script or ''))
     if not shots:
         shots = [(b.t.frames, render(b.t, not args.no_scroll))]
-    shots = shots[:48]
+    note = ''
+    if len(shots) > 48:                  # one sheet: thin evenly, keep the last
+        n = len(shots)
+        note = (f' ({n} captured at --every {args.every}; the sheet holds 48, '
+                f'so 48 evenly spaced ones are shown: raise --every or split '
+                f'the script to see them all)')
+        shots = [shots[round(i * (n - 1) / 47)] for i in range(48)]
     cols = min(len(shots), 6)
     rows = (len(shots) + cols - 1) // cols
     scale = 2 if len(shots) == 1 else 1
@@ -607,7 +613,8 @@ def cmd_view(args, ix):
     print(f'wrote {args.out}: {len(shots)} frame(s)'
           + (f' at script frames {[n for n, _ in shots]}' if len(shots) > 1 else '')
           + f'; ppuctrl=${b.t.ctrl:02x} ppumask=${b.t.mask:02x}'
-          + ('' if args.no_scroll else f' scroll={b.t.scx},{b.t.scy} table {b.t.sc_nt}'))
+          + ('' if args.no_scroll else f' scroll={b.t.scx},{b.t.scy} table {b.t.sc_nt}')
+          + note)
 
 
 # ---------------------------------------------------------------------
