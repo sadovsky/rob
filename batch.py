@@ -323,6 +323,17 @@ def observed_labels(log, labels, names):
 # ---------------------------------------------------------------------
 # labels.json handling
 # ---------------------------------------------------------------------
+def _sig(val):
+    return hashlib.md5(json.dumps(val, ensure_ascii=False).encode()).hexdigest()[:8]
+
+
+def _unfmt(key, auto_labels, fmt):
+    for addr in auto_labels:
+        if fmt(addr) == key:
+            return addr
+    return None
+
+
 def merge_labels(path, auto_labels, meta, fmt=None):
     """Write labels.json: pipeline-generated entries are refreshed, anything
     a person added or renamed is preserved. `fmt` turns a label key into
@@ -333,6 +344,20 @@ def merge_labels(path, auto_labels, meta, fmt=None):
         with open(path) as f:
             existing = json.load(f)
     old_auto = set(existing.get('_auto', []))
+    sigs = existing.get('_auto_sig', {})
+    # An auto entry someone edited is curated now: keep it. Files written
+    # before signatures were kept fall back to the value: anything that is
+    # not what the pipeline would write now is kept.
+    for key in list(old_auto):
+        if key not in existing:
+            continue
+        if key in sigs:
+            edited = sigs[key] != _sig(existing[key])
+        else:
+            new = auto_labels.get(_unfmt(key, auto_labels, fmt))
+            edited = new is None or list(new) != list(existing[key])
+        if edited:
+            old_auto.discard(key)
     dropped = set(existing.get('_drop', []))   # auto entries an annotator rejected
     doc = {'_meta': dict(existing.get('_meta', {}), **meta)}
     if dropped:
@@ -351,6 +376,7 @@ def merge_labels(path, auto_labels, meta, fmt=None):
             continue
         doc[key] = val
     doc['_auto'] = auto_keys
+    doc['_auto_sig'] = {k: _sig(doc[k]) for k in auto_keys}
     with open(path, 'w') as f:
         f.write('{\n')
         items = list(doc.items())
