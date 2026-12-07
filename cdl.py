@@ -1518,6 +1518,28 @@ def _op_len(op):
     return UNDOC_LEN[UNDOC[op][1]] if op in UNDOC else 1
 
 
+def _find_modified(prg, blob, lo, opcodes):
+    """Where in prg a copy of code that has since rewritten some of its
+    own operands came from: the one place where every executed opcode
+    matches and at least three quarters of all bytes agree, or -1."""
+    if len(opcodes) < 6:
+        return -1
+    first = min(opcodes)
+    k0, op0 = first - lo, opcodes[first]
+    found = -1
+    i = prg.find(bytes([op0]), k0)
+    while i >= 0:
+        at = i - k0
+        if at + len(blob) <= len(prg) and all(prg[at + pc - lo] == op for pc, op in opcodes.items()):
+            same = sum(1 for j in range(len(blob)) if prg[at + j] == blob[j])
+            if same * 4 >= len(blob) * 3:
+                if found >= 0:
+                    return -1                 # two candidates: ambiguous
+                found = at
+        i = prg.find(bytes([op0]), i + 1)
+    return found
+
+
 class CDL:
     """In-memory view of a <rom>.cdl.json file.
 
@@ -1577,8 +1599,13 @@ class CDL:
                     if old is None or old[1] < end - lo:
                         self.chr_code[c] = (lo, end - lo)
                 continue
-            if at < 0 or prg.find(blob, at + 1) >= 0:
-                continue                      # not in ROM as is, or ambiguous
+            if at < 0 and len(blob) >= 16:
+                at = _find_modified(prg, blob, lo,
+                                    {pc: t.ram_exec[pc] for pc in pcs if lo <= pc < end})
+            elif at >= 0 and prg.find(blob, at + 1) >= 0:
+                at = -1
+            if at < 0:
+                continue                      # not in ROM, or ambiguous
             for pc in pcs:
                 if lo <= pc < end and prg[at + pc - lo] == t.ram_exec[pc]:
                     self.code[at + pc - lo] = 1
