@@ -623,7 +623,16 @@ class Disassembler:
                         self._nofall_mid[m] = pc
                     break
                 if not falls:
-                    break
+                    skip = self._brk_args(pc) if mnemonic == 'brk' else None
+                    if skip is None:
+                        break
+                    # BRK used as a call: its arguments, then code again.
+                    for i in range(skip):
+                        if self.in_prg(pc + 1 + i):
+                            self.known_data[off + 1 + i] = 1
+                    fsrc, between = None, []
+                    pc += 1 + skip
+                    continue
                 prev = pc
                 if mnemonic in FLAG_NEUTRAL and fsrc is not None:
                     between.append(pc)
@@ -712,6 +721,21 @@ class Disassembler:
             return sites[pc]
         return per.get(target, 0)
 
+    def _brk_args(self, pc):
+        """Bytes after the opcode of a BRK the game uses as a call, or None
+        when the walk should stop there. From the log: the BRK at pc ran
+        and execution came back (by RTI or RTS) a few bytes on; a BRK the
+        log did not reach takes the length all logged ones agree on, if
+        at least three did."""
+        if self.cdl is None:
+            return None
+        sites, _per = self._logged_args()
+        brks = self._logbrk
+        if pc in brks:
+            return brks[pc]
+        ks = set(brks.values())
+        return ks.pop() if len(brks) >= 3 and len(ks) == 1 else None
+
     def _logged_args(self):
         """From the log: {jsr pc: argument bytes} for calls whose routine
         returned (by RTS) past data it read, and {routine: bytes, or None when its
@@ -723,6 +747,16 @@ class Disassembler:
         c, prg = self.cdl, self.prg
         landed = c.indirect
         sites, by = {}, {}
+        self._logbrk = {}
+        for off in range(0x8000 - 1):
+            if not c.code[off] or prg[off] != 0x00:
+                continue
+            k = 0
+            while k < 16 and off + 1 + k < 0x8000 and not c.code[off + 1 + k]:
+                k += 1
+            if 0 < k < 16 and off + 1 + k < 0x8000 and any(
+                    kind in ('rti', 'rts') for kind, _s in landed.get(0x8000 + off + 1 + k, ())):
+                self._logbrk[0x8000 + off] = k
         for off in range(0x8000 - 3):
             if not c.code[off] or prg[off] != 0x20:
                 continue

@@ -1191,6 +1191,8 @@ class Tracer:
                 self.i = (p >> 2) & 1; self.d = (p >> 3) & 1
                 v = (p >> 6) & 1; rn = p & 0x80
                 pc = lo | (hi << 8)
+                if pc not in jsr_returns:     # not back to an interrupted spot
+                    indirect.setdefault(pc, set()).add(('rti', ipc))
                 irq_now = self.irq_line
             elif kind == K_TXS:
                 sp = x
