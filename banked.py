@@ -496,7 +496,7 @@ class Book:
         L.append(f'; {"=" * 76}')
         for n, (lst, lo, hi, rom_off) in enumerate(runs):
             lst.lines = []
-            if n:
+            if n or len(runs) > 1:      # mark where each part's rows start
                 lst.lines.append(
                     f'; ---- ROM ${rom_off:05x}-${rom_off + hi - lo - 1:05x} '
                     f'at ${lo:04x}-${hi - 1:04x} ----')
