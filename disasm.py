@@ -1853,6 +1853,9 @@ class Listing:
                              for a, (ram, n) in sorted(dis.cdl.ram_code.items()))
             extra.append('Some code is copied into RAM and runs there, so its jumps and calls '
                          f'name RAM addresses and not the ROM addresses shown: {rows}.')
+        note = chr_note(dis.cdl) if self.rom.get('chr') else None
+        if note:
+            extra.append(note)
         return preamble_html(self.title, dis.stats(), dis.size,
                              dis.cdl.runs if dis.cdl is not None else None,
                              meta_notes(self.meta), extra)
@@ -2003,7 +2006,7 @@ class Listing:
         with open(out_path, 'w') as f:
             f.write(HTML_HEADER.replace('@@TITLE@@', title))
             f.write(self.preamble())
-            f.write('\n'.join(lines))
+            f.write('\n'.join(lines + chr_lines(self.dis.cdl, self.rom.get('chr'))))
             f.write('\n' + HTML_FOOTER)
 
 
@@ -2097,6 +2100,100 @@ HTML_HEADER = """<!DOCTYPE html>
 </head>
 <body>
 """
+
+
+# ---------------------------------------------------------------------------
+# CHR ROM the program reads as data
+# ---------------------------------------------------------------------------
+_OPERAND = {
+    'imp': '', 'acc': 'a', 'imm': '#${:02x}', 'zp': '${:02x}', 'zpx': '${:02x},x',
+    'zpy': '${:02x},y', 'abs': '${:04x}', 'abx': '${:04x},x', 'aby': '${:04x},y',
+    'ind': '(${:04x})', 'inx': '(${:02x},x)', 'iny': '(${:02x}),y', 'rel': '${:04x}'}
+CHR_ROWS_MAX = 2048                     # 32 KB of rows at most
+
+
+def chr_note(log):
+    """Preamble sentence for the CHR section, or None."""
+    data = getattr(log, 'chr_data', None) if log is not None else None
+    code = getattr(log, 'chr_code', None) if log is not None else None
+    if not data and not code:
+        return None
+    parts = []
+    if data:
+        parts.append(f'reads {len(data):,} bytes of CHR (graphics) ROM as data '
+                     'through PPUDATA ($2007)')
+    if code:
+        parts.append(f'runs {len(code)} block{"s" if len(code) > 1 else ""} of code '
+                     'that it copied out of CHR ROM into RAM')
+    return ('The program ' + ' and '.join(parts) + '. Those bytes are not part of '
+            'the PRG listing; they are shown after it, under <a href="#chr">CHR ROM '
+            'used as data</a>.')
+
+
+def chr_lines(log, chr_rom):
+    """Listing lines for CHR ROM the trace saw read as data or run as code."""
+    data = getattr(log, 'chr_data', None) if log is not None else None
+    code = getattr(log, 'chr_code', None) if log is not None else None
+    if not chr_rom or (not data and not code):
+        return []
+    L = ['', '<span id="chr"></span>; ' + '=' * 70,
+         '; CHR ROM used as data. Offsets count from the start of CHR ROM;',
+         '; dimmed bytes sit in the same rows but were not seen read.',
+         '; ' + '=' * 70]
+    blocks = []
+    for off, (ram, n) in sorted((code or {}).items()):
+        if blocks:
+            o0, r0, n0 = blocks[-1]
+            if off - o0 == ram - r0 and off <= o0 + n0 + 64:
+                blocks[-1] = (o0, r0, max(n0, off + n - o0))   # one copy, run in parts
+                continue
+        blocks.append((off, ram, n))
+    for off, ram, n in blocks:
+        L.append('')
+        L.append(f'; ---- CHR ${off:05x}-${off + n - 1:05x} (8 KB bank {off >> 13}), '
+                 f'copied to RAM ${ram:04x}-${ram + n - 1:04x} and run there ----')
+        i = 0
+        while i < n:
+            op = chr_rom[off + i]
+            ent = OPCODES.get(op)
+            ln = MODE_LEN[ent[1]] if ent else 1
+            if ent is None or i + ln > n:
+                L.append(f'{ram + i:04x}: {op:02x}'.ljust(35) + f'.byte   ${op:02x}')
+                i += 1
+                continue
+            b = chr_rom[off + i:off + i + ln]
+            mnem, mode = ent
+            if mode == 'rel':
+                arg = ram + i + 2 + (b[1] - 256 if b[1] & 0x80 else b[1])
+            elif ln == 3:
+                arg = b[1] | (b[2] << 8)
+            elif ln == 2:
+                arg = b[1]
+            else:
+                arg = 0
+            text = f'{mnem:<8}{_OPERAND[mode].format(arg)}'.rstrip()
+            L.append(f'{ram + i:04x}: {" ".join(f"{x:02x}" for x in b)}'.ljust(35) + text)
+            i += ln
+    if data:
+        rows = sorted({o >> 4 for o in data})
+        shown = rows[:CHR_ROWS_MAX]
+        prev = None
+        for r in shown:
+            if prev is None or r != prev + 1:
+                lo = r << 4
+                L.append('')
+                L.append(f'; ---- CHR ${lo:05x} (8 KB bank {lo >> 13}) ----')
+            prev = r
+            cells = []
+            for o in range(r << 4, (r << 4) + 16):
+                if o >= len(chr_rom):
+                    break
+                t = f'${chr_rom[o]:02x}'
+                cells.append(t if o in data else f'<span class="g">{t}</span>')
+            L.append(f'chr {r << 4:05x}:  .byte   ' + ', '.join(cells))
+        if len(rows) > len(shown):
+            L.append(f'; ... {len(rows) - len(shown)} more rows not shown')
+    return L
 
 HTML_FOOTER = """</pre>
 </body>

@@ -552,6 +552,9 @@ class Book:
                 'Some code is copied into RAM and runs there, so its jumps and '
                 'calls name RAM addresses and not the ROM addresses shown in '
                 f'the listing: {rows}.')
+        note = disasm.chr_note(an.log) if self.rom.get('chr') else None
+        if note:
+            extra.append(note)
         return disasm.preamble_html(
             self.title, an.stats(), len(an.prg),
             an.log.runs if an.log is not None else None,
@@ -561,7 +564,7 @@ class Book:
         with open(out_path, 'w') as f:
             f.write(disasm.HTML_HEADER.replace('@@TITLE@@', html.escape(self.title)))
             f.write(self.preamble())
-            f.write('\n'.join(self.lines()))
+            f.write('\n'.join(self.lines() + disasm.chr_lines(self.an.log, self.rom.get('chr'))))
             f.write('\n' + disasm.HTML_FOOTER)
 
     def write_json(self, out_path):

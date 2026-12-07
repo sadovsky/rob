@@ -1559,7 +1559,7 @@ class CDL:
         for lo, end in runs:
             blob = bytes(t.mem[lo:end])
             at = prg.find(blob) if len(blob) >= 6 else -1
-            if at < 0 and len(blob) >= 6 and t.chr:
+            if at < 0 and len(blob) >= 16 and t.chr:   # short runs match by chance
                 # Some games keep code in CHR ROM and copy it out
                 # through $2007: remember where, though no PRG byte is it.
                 c = t.chr.find(blob)
