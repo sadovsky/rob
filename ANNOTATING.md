@@ -55,6 +55,11 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   it automatically): some games read RAM they never initialised.
   An .fm2's second controller is replayed too; scripted button steps drive
   controller 1 only. `--genie` takes one code per flag (repeat the flag).
+  Timing is close to the hardware's but not exact. A game whose NMI waits
+  for the sprite-0 hit can lock up for good (black screen, the NMI
+  interrupting its own wait each frame) after a frame whose NMI overran
+  vblank. Once you have found its sprite-0 Y byte in RAM, hold it at $f0
+  (off screen) through the scene change and then restore it.
   Code a game copies into RAM and runs below $8000 (some games do) is logged
   against the ROM bytes it was copied from, and the listing header says
   where each copy runs. who/calls still report the RAM addresses.
