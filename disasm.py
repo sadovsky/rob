@@ -219,12 +219,14 @@ class Table:
             routine address - 1, for the push/push/RTS dispatch trick) or
             'data' (entries point at data).
     layout: 'words' (lo,hi pairs at `lo`) or 'split' (parallel lo/hi
-            byte tables at `lo` and `hi`).
+            byte tables at `lo` and `hi`; with stride 2 and hi = lo - 1,
+            high-byte-first pairs).
     """
 
-    def __init__(self, lo, hi, layout, kind, src, origin):
+    def __init__(self, lo, hi, layout, kind, src, origin, stride=1):
         self.lo = lo
         self.hi = hi
+        self.stride = stride
         self.layout = layout
         self.kind = kind
         self.src = src            # pc of the instruction that indexes it
@@ -242,7 +244,7 @@ class Table:
     def entry_addrs(self, i):
         if self.layout == 'words':
             return (self.lo + 2 * i, self.lo + 2 * i + 1)
-        return (self.lo + i, self.hi + i)
+        return (self.lo + self.stride * i, self.hi + self.stride * i)
 
 
 class Disassembler:
@@ -287,8 +289,8 @@ class Disassembler:
         # We list the byte as data and decode the hidden instruction.
         self.skip_bytes = {}                    # addr -> hidden insn length
         self.nofall = set()                     # branches treated as always taken
-        self._dispatchers = {}                  # call target -> is jump engine
-        self.inline_sites = set()               # pcs of `jsr <jump engine>`
+        self._dispatchers = {}                  # call target -> engine shape or False
+        self.inline_sites = {}                  # pc of `jsr <jump engine>` -> shape
         self.is_code = bytearray(0x8000)        # 1 = start of an instruction
         self.is_op_byte = bytearray(0x8000)     # 1 = part of an instruction
         self.origin = bytearray(0x8000)         # ORIGIN_* per instruction byte
@@ -469,8 +471,9 @@ class Disassembler:
             return ([self.read_word(pc + 1)] if mode == 'abs' else []), False, False
         if mnemonic == 'jsr':
             target = self.read_word(pc + 1)
-            if self._inline_dispatcher(target):
-                self.inline_sites.add(pc)
+            shape = self._inline_dispatcher(target)
+            if shape:
+                self.inline_sites[pc] = shape
                 return [target], False, True
             return [target], target not in self.noreturn, True
         if mnemonic in ('rts', 'rti', 'brk'):
@@ -586,17 +589,21 @@ class Disassembler:
     def _inline_dispatcher(self, target):
         """Is `target` a jump engine — a routine that pulls its own return
         address off the stack and uses it to index a pointer table that
-        sits right after the JSR, then jumps through the entry?
+        sits right after the JSR? Returns the table's shape or False:
 
             asl / tay / pla / sta lo / pla / sta hi / ... / jmp (ptr)
+                -> ('words', 'code')
+            ... / pla / pla / lda (ptr),y / pha / iny / lda (ptr),y / pha / rts
+                -> ('be', 'rts'): entries are address - 1, high byte first
+            the same with dey between the loads -> ('words', 'rts')
         """
         hit = self._dispatchers.get(target)
         if hit is not None:
             return hit
         hit = False
         if self.in_prg(target):
-            pc, pulls = target, 0
-            for _ in range(20):
+            pc, pulls, pushes, step = target, 0, 0, None
+            for _ in range(24):
                 info = self.insn(pc) if self.in_prg(pc) else None
                 if info is None:
                     break
@@ -604,9 +611,17 @@ class Disassembler:
                 if mnemonic == 'pla':
                     pulls += 1
                 elif mnemonic == 'jmp' and mode == 'ind':
-                    hit = pulls >= 2
+                    hit = ('words', 'code') if pulls >= 2 and not pushes else False
                     break
-                elif mnemonic in ('pha', 'php', 'plp', 'jsr', 'jmp', 'rts',
+                elif mnemonic == 'pha' and pulls >= 2:
+                    pushes += 1
+                elif mnemonic in ('iny', 'dey') and pushes == 1:
+                    step = mnemonic
+                elif mnemonic == 'rts':
+                    if pulls >= 2 and pushes == 2 and step:
+                        hit = ('be', 'rts') if step == 'iny' else ('words', 'rts')
+                    break
+                elif mnemonic in ('pha', 'php', 'plp', 'jsr', 'jmp',
                                   'rti', 'brk') or mode == 'rel':
                     break
                 pc += length
@@ -905,7 +920,7 @@ class Disassembler:
             return True
         return self._try(target, 1, commit=False) > 0
 
-    def _resolve_table(self, lo, hi, layout, kind, inline=False):
+    def _resolve_table(self, lo, hi, layout, kind, inline=False, stride=1):
         """Walk entries from index 0 until one stops making sense. Returns
         the list of targets (None for a null entry)."""
         delta = 1 if kind == 'rts' else 0
@@ -914,12 +929,12 @@ class Disassembler:
         limit = 0xfffa             # a data table ends where its data begins
         for i in range(256):
             a_lo, a_hi = ((lo + 2 * i, lo + 2 * i + 1) if layout == 'words'
-                          else (lo + i, hi + i))
+                          else (lo + stride * i, hi + stride * i))
             if max(a_lo, a_hi) >= limit:
                 break
             if self.is_op_byte[a_lo - 0x8000] or self.is_op_byte[a_hi - 0x8000]:
                 break
-            if layout == 'split' and i > 0 and (a_lo == hi or a_hi == lo):
+            if layout == 'split' and stride == 1 and i > 0 and (a_lo == hi or a_hi == lo):
                 break                      # ran into the sibling table
             if i > 0:
                 # Another table or an independently referenced datum
@@ -964,8 +979,9 @@ class Disassembler:
         own = self.data_xref.get(lo, set()) | self.data_xref.get(hi, set())
         return not (refs <= own)
 
-    def _install_table(self, lo, hi, layout, kind, src, origin, targets):
-        t = Table(lo, hi, layout, kind, src, origin)
+    def _install_table(self, lo, hi, layout, kind, src, origin, targets,
+                       stride=1):
+        t = Table(lo, hi, layout, kind, src, origin, stride)
         t.targets = targets
         for i in range(len(targets)):          # evict overlapped guesses
             for a in t.entry_addrs(i):
@@ -1012,15 +1028,19 @@ class Disassembler:
 
     def _find_tables(self):
         changed = False
-        for pc in sorted(self.inline_sites):
-            lo = pc + 3
+        for pc, (shape, kind) in sorted(self.inline_sites.items()):
+            first = pc + 3
+            if shape == 'be':       # high byte first: lo bytes at +1, stride 2
+                lo, hi, layout, stride = first + 1, first, 'split', 2
+            else:
+                lo, hi, layout, stride = first, first + 1, 'words', 1
             if lo in self.tables and self.tables[lo].origin != ORIGIN_GUESS:
                 continue
-            targets = self._resolve_table(lo, lo + 1, 'words', 'code',
-                                          inline=True)
+            targets = self._resolve_table(lo, hi, layout, kind, inline=True,
+                                          stride=stride)
             if targets:
-                self._install_table(lo, lo + 1, 'words', 'code', pc,
-                                    ORIGIN_TABLE, targets)
+                self._install_table(lo, hi, layout, kind, pc,
+                                    ORIGIN_TABLE, targets, stride=stride)
                 changed = True
         for lo, hi, layout, kind, src in list(self._table_idioms()):
             if lo in self.tables and self.tables[lo].origin != ORIGIN_GUESS:
@@ -1492,6 +1512,7 @@ class Listing:
                      'rts': 'code pointers, stored as address-1 for an '
                             'RTS dispatch'}
             shape = ('lo/hi words' if t.layout == 'words' else
+                     'hi/lo pairs (high byte first)' if t.stride == 2 else
                      f'split: low bytes here, high bytes at '
                      f'{self.name_of(t.hi)[0]}')
             note = '' if t.origin != ORIGIN_GUESS else ' (heuristic)'
