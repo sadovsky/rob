@@ -481,6 +481,16 @@ def render(t, scroll=True):
                 return base
         return 0x2000
     bases = {k: table(k) for k in range(4)}
+    if mmc2:
+        # The board's register says how the tables mirror, so a mirrored
+        # pair is one table: prefer the one the game is using (the lower
+        # of the pair) over leftovers in its twin from an earlier screen.
+        # It matters for the latches: the 33rd tile a line fetches comes
+        # from the next table along.
+        for k in range(4):
+            canon = 0x2000 + 0x400 * (k & (1 if vert else 2))
+            if any(v[canon:canon + 0x3c0]):
+                bases[k] = canon
     # The scroll at each scanline: from the top of the frame, then each
     # change the game made while the picture was drawn (raster splits).
     if scroll:
