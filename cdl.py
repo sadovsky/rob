@@ -148,7 +148,15 @@ for _n, _cy, _tab in (
         ('anc', {'imm': 2}, {'imm': (0x0b, 0x2b)}),
         ('alr', {'imm': 2}, {'imm': (0x4b,)}),
         ('arr', {'imm': 2}, {'imm': (0x6b,)}),
-        ('sbx', {'imm': 2}, {'imm': (0xcb,)})):
+        ('sbx', {'imm': 2}, {'imm': (0xcb,)}),
+        # The unstable ones, as FCEUX/FCEUmm do them.
+        ('ane', {'imm': 2}, {'imm': (0x8b,)}),
+        ('lxa', {'imm': 2}, {'imm': (0xab,)}),
+        ('shx', {'aby': 5}, {'aby': (0x9e,)}),
+        ('shy', {'abx': 5}, {'abx': (0x9c,)}),
+        ('sha', {'aby': 5, 'iny': 6}, {'aby': (0x9f,), 'iny': (0x93,)}),
+        ('tas', {'aby': 5}, {'aby': (0x9b,)}),
+        ('las', {'aby': 4}, {'aby': (0xbb,)})):
     for _m, _codes in _tab.items():
         for _c in _codes:
             UNDOC[_c] = (_n, _m, _cy[_m])
@@ -761,7 +769,7 @@ class Tracer:
                         ea = mem[zp] | (mem[(zp + 1) & 0xff] << 8)
                     else:
                         ea = ((mem[b1] | (mem[(b1 + 1) & 0xff] << 8)) + y) & 0xffff
-                    if name != 'sax':
+                    if name not in ('sax', 'shx', 'shy', 'sha', 'tas'):
                         if ea >= 0x8000:
                             val = mem[ea]
                             data[ea - 0x8000] = 1
@@ -778,6 +786,21 @@ class Tracer:
                     a = x = rz = rn = val
                 elif name == 'sax':
                     out = a & x
+                elif name in ('shx', 'shy', 'sha', 'tas'):
+                    # Stores AND the high byte of the base address + 1.
+                    hb = ((mem[(b1 + 1) & 0xff] if um == 'iny' else b2) + 1) & 0xff
+                    if name == 'tas':
+                        sp = a & x
+                        out = sp & hb
+                    else:
+                        out = (x if name == 'shx' else y if name == 'shy'
+                               else a & x) & hb
+                elif name == 'ane':
+                    a = rz = rn = (a | 0xee) & x & val
+                elif name == 'lxa':
+                    a = x = rz = rn = (a | 0xee) & val
+                elif name == 'las':
+                    a = x = sp = rz = rn = val & sp
                 elif name == 'sbc':
                     t = a - val - (1 - c)
                     v = 1 if ((a ^ val) & (a ^ t) & 0x80) else 0
