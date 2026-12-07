@@ -47,6 +47,10 @@ graphics, audio or other game assets are extracted or reconstructed by it.
   and which instruction dispatched to it at run time. Data gets
   "read by" notes, including tables only ever reached through a pointer.
 - Dims guessed code so it is never mistaken for proven code.
+- Shows CHR (graphics) ROM that the program reads as data through
+  `PPUDATA`, after the PRG listing, and disassembles at its RAM address
+  any code that was copied out of CHR ROM and run there. Both come from
+  the execution log.
 
 ## Execution log (`cdl.py`)
 
