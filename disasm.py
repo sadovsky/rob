@@ -1912,9 +1912,13 @@ class Listing:
                 n = 2 if t.layout == 'words' else 1
                 item.update(kind='pointer', bytes=dis.prg[off:off + n].hex(),
                             table=f'{t.lo:04x}', index=i)
+                if n == 1:
+                    item['part'] = part             # one byte of a split entry
                 if t.targets[i] is not None:
                     item['target'] = f'{t.targets[i]:04x}'
                     item['arg'] = self.name_of(t.targets[i])[0]
+                    if t.kind == 'rts':
+                        item['arg'] += '-1'
                 pc += n
             else:
                 end = pc + 1

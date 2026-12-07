@@ -270,7 +270,17 @@ class ListingIndex:
                     + ''.join(f'   ; operand byte ${o["addr"]} = {o["name"]}'
                               for o in it.get('operand_labels', ())))
         if it['kind'] == 'pointer':
-            return f'{tag}{it["addr"]}  {lab:<17s} .word {it.get("arg") or it.get("target", "?")}'
+            arg = it.get('arg') or it.get('target') or f'${it["bytes"]} (null entry)'
+            if len(it['bytes']) == 2:               # one byte of a split table
+                part = it.get('part')
+                if not part and it.get('target'):       # listings made before 'part'
+                    b, tg = int(it['bytes'], 16), int(it['target'], 16)
+                    part = ('lo' if b in (tg & 0xff, (tg - 1) & 0xff) else
+                            'hi' if b in (tg >> 8, ((tg - 1) >> 8) & 0xff) else '?')
+                return (f'{tag}{it["addr"]}  {lab:<17s} .byte '
+                        f'{"<" if part == "lo" else ">" if part == "hi" else ""}{arg}'
+                        f'   ; ${it["bytes"]}, entry {it.get("index")}')
+            return f'{tag}{it["addr"]}  {lab:<17s} .word {arg}'
         raw = it['bytes']
         return (f'{tag}{it["addr"]}  {lab:<17s} .byte '
                 + ' '.join(raw[i:i + 2] for i in range(0, min(len(raw), 48), 2))
