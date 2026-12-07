@@ -312,6 +312,18 @@ class ListingIndex:
                     out.append((cur, self.fmt(it, bank)))
         return out
 
+    def check_bank(self, bank, addr, cmd):
+        """Exit with a message when `bank` does not hold `addr`, naming
+        the banks that do, instead of printing nothing."""
+        if bank is None:
+            return
+        have = [b for b, _, cpu, size, _ in self.sections
+                if b is not None and cpu <= addr < cpu + size]
+        if bank not in have:
+            where = ', '.join(f'{b:02x}' for b in have) or 'none'
+            sys.exit(f'{cmd}: bank {bank:02x} does not hold ${addr:04x} '
+                     f'(banks that do: {where})')
+
     def show(self, bank, addr, n, end=None):
         """Listing lines from addr: n of them, or all up to address `end`."""
         for b, rom_off, cpu, size, items in self.sections:
@@ -1068,6 +1080,7 @@ def cmd_xref(args, ix):
         bank, addr = ('' if hit[0][0] is None else f'{hit[0][0]:x}'), hit[0][1]
     addr = int(addr.lstrip('$'), 16)
     bank = int(bank, 16) if bank else None
+    ix.check_bank(bank, addr, 'xref')
     rows = ix.xref(addr, bank)
     where = f'{bank:02x}:{addr:04x}' if bank is not None else f'${addr:04x}'
     print(f'{len(rows)} references to {where}')
@@ -1088,6 +1101,7 @@ def cmd_show(args, ix):
             sys.exit(f'show: no label named {spec} (give a name or [bank:]hexaddr)')
         bank, addr = ('' if hit[0][0] is None else f'{hit[0][0]:x}'), hit[0][1]
     addr = addr.lstrip('$')
+    ix.check_bank(int(bank, 16) if bank else None, int(addr, 16), 'show')
     for line in ix.show(int(bank, 16) if bank else None, int(addr, 16), args.n, end):
         print(line)
 
