@@ -1740,18 +1740,32 @@ class CDL:
                     lo = cut + 1
                 out.append(f'{hx(lo)}-{hx(hi)}')
             return out
+        # Opcode starts that decoding each range from its first byte does
+        # not reach (an instruction hidden in another's operand, as in the
+        # BIT/CMP skip trick, when both were run): listed one by one.
+        code_spans = spans(covered)
+        seen = bytearray(n)
+        for sp in code_spans:
+            lo, _, hi = sp.partition('-')
+            a, hi = int(lo, 16) - base, int(hi or lo, 16) - base
+            while a <= hi:
+                seen[a] = 1
+                a += _op_len(self.prg[a])
+        extra = [hx(o + base) for o in range(n) if self.code[o] and not seen[o]]
         doc = {
             'format': 'rob-cdl-2' if self.banked else 'rob-cdl-1',
             'rom_md5': self.rom_md5,
             'runs': self.runs,
             'ram': self.ram,
-            'code': spans(covered),
+            'code': code_spans,
             'data': spans(self.data),
             'indirect': {
                 hx(t): sorted(f'{k}:{hx(s) if s >= 0 else "ram"}' for k, s in srcs)
                 for t, srcs in sorted(self.indirect.items())},
             'readers': readers,
         }
+        if extra:
+            doc['starts'] = extra
         if self.calls:
             doc['calls'] = {hx(s): sorted(hx(t) for t in ts)
                             for s, ts in sorted(self.calls.items())}
@@ -1821,6 +1835,8 @@ class CDL:
             while a <= hi:
                 self.code[a - base] = 1
                 a += _op_len(prg[a - base])
+        for s in doc.get('starts', []):
+            self.code[int(s, 16) - base] = 1
         for s in doc.get('data', []):
             lo, hi = span(s)
             for a in range(lo, hi + 1):
