@@ -701,6 +701,7 @@ class Tracer:
                         | (v << 6) | (rn & 0x80))
                     sp = (sp - 3) & 0xff
                     self.i = 1
+                    jsr_returns.add(pc)     # an RTS back here is no dispatch
                     pc = mem[0xfffe] | (mem[0xffff] << 8)
                     cyc += 7
             if self.nmi:
@@ -713,6 +714,9 @@ class Tracer:
                 mem[0x100 + ((sp - 2) & 0xff)] = p
                 sp = (sp - 3) & 0xff
                 self.i = 1
+                # Some handlers return to the interrupted code by pushing
+                # its address and using RTS: that is not a dispatch.
+                jsr_returns.add(pc)
                 pc = mem[0xfffa] | (mem[0xfffb] << 8)
                 cyc += 7
 
