@@ -302,15 +302,29 @@ class ListingIndex:
         name = self.label_at(bank, addr) if bank is not None else None
         out = []
         for bank, rom_off, cpu, size, items in self.sections:
-            cur = ''
+            cur, at = '', 0
             for it in items:
-                if it.get('label') and it['kind'] == 'code' and \
-                        not AUTO_NAME.match(it['label']):
-                    cur = it['label']
+                if self.routine_name(it):
+                    cur, at = it['label'], int(it['addr'], 16)
                 if it.get('ref') == want and (
                         name is None or name in it.get('arg', '')):
-                    out.append((cur, self.fmt(it, bank)))
+                    out.append((self.within(cur, at, it), self.fmt(it, bank)))
         return out
+
+    @staticmethod
+    def routine_name(it):
+        """A label that names a routine: not an automatic L_ name and not
+        a Game Genie patch site (those sit inside routines)."""
+        lb = it.get('label')
+        return bool(lb) and it['kind'] == 'code' and \
+            not AUTO_NAME.match(lb) and not lb.startswith('GG_')
+
+    @staticmethod
+    def within(cur, at, it):
+        """'Routine+$off': how far into the routine the line is, so a
+        far-off nearest name is visible as such."""
+        off = int(it['addr'], 16) - at
+        return f'{cur}+${off:x}' if cur and off else cur
 
     def check_bank(self, bank, addr, cmd):
         """Exit with a message when `bank` does not hold `addr`, naming
@@ -338,11 +352,10 @@ class ListingIndex:
     def call_args(self, name):
         out = []
         for bank, rom_off, cpu, size, items in self.sections:
-            cur = ''
+            cur, at = '', 0
             for i, it in enumerate(items):
-                if it.get('label') and it['kind'] == 'code' and \
-                        not AUTO_NAME.match(it['label']):
-                    cur = it['label']
+                if self.routine_name(it):
+                    cur, at = it['label'], int(it['addr'], 16)
                 if it['kind'] == 'code' and it['op'] in ('jsr', 'jmp') \
                         and it.get('arg') == name:
                     loads = {}
