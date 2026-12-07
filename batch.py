@@ -427,7 +427,12 @@ def process(job):
                 if log.rom_md5 == md5:
                     break
                 log = None
-        if (log is None or not log.ram) and not opts['no_trace']:
+        fresh = opts.get('retrace') and log is not None
+        if (log is None or not log.ram or fresh) and not opts['no_trace']:
+            if fresh:
+                for r in log.runs:
+                    if r.get('name', '').startswith('explore') and 'from' not in r.get('name', ''):
+                        r.pop('faults', None)
             if log is None:
                 log = cdl.CDL(prg32, banked=is_banked)
                 log.rom_md5 = md5
@@ -656,6 +661,9 @@ def main():
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument('--no-trace', action='store_true',
                     help='do not record new execution logs (reuse existing)')
+    ap.add_argument('--retrace', action='store_true',
+                    help='run a new exploration even when a log exists and merge it '
+                         'in (faults reported by earlier explorations are dropped)')
     ap.add_argument('--out', default=OUT_DIR,
                     help='output root; files go in <out>/NES/{html,json,labels,traces}')
     ap.add_argument('--frames', type=int, default=EXPLORE_FRAMES,
@@ -705,7 +713,7 @@ def main():
     if os.path.exists(rpath):
         with open(rpath) as f:
             research = json.load(f)
-    opts = {'no_trace': args.no_trace, 'research': research,
+    opts = {'no_trace': args.no_trace, 'retrace': args.retrace, 'research': research,
             'frames': args.frames,
             'cheat_index': index_cheats(args.cheats) if args.cheats else {}}
     for sub in ('html', 'json', 'labels', 'traces'):
