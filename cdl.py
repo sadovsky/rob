@@ -213,6 +213,8 @@ class Tracer:
         self.cnrom_bank = 0                 # CHR offset of the CNROM-style bank in vram
         self.chr_data = bytearray(len(chr_rom))   # 1 = CHR ROM byte the CPU read via $2007
         self.vbuf_off = -1                  # CHR offset of the byte in the read buffer
+        self.cur_line = -1                  # scanline being run (MMC3 boards), else -1
+        self.bank_log = []                  # [(scanline, mapper registers)] this frame
         self.oam = bytearray(256)
         # Trace logs (indexed by PRG offset, i.e. addr - $8000).
         self.code = bytearray(0x8000)       # 1 = opcode byte executed here
@@ -283,6 +285,8 @@ class Tracer:
     def _remap(self):
         """Recompute which ROM offset sits in each 8 KB slot from the
         mapper registers and apply any change."""
+        if self.cur_line >= 0:              # banks changed mid-frame (raster split)
+            self.bank_log.append((self.cur_line, tuple(self.mreg)))
         r = self.mreg
         m = self.mapper
         n8 = self.nunits
@@ -496,6 +500,9 @@ class Tracer:
         self.vbl = 0
         self.s0 = 0
         y0 = self.oam[0]
+        # Mapper registers at the top of the picture, then each change
+        # and the scanline it happened on (for lab.py's renderer).
+        self.bank_log = [(0, tuple(self.mreg))]
         if self.mapper in MMC3_LIKE:
             # Scanline by scanline, so the MMC3 counter can raise its IRQ
             # at the right point in the frame.
@@ -505,6 +512,7 @@ class Tracer:
                 acc += SCANLINE
                 n = int(acc)
                 acc -= n
+                self.cur_line = line
                 over = self._exec(n + over)
                 if line == hit and self.mask & 0x18:
                     self.s0 = 1
@@ -516,6 +524,7 @@ class Tracer:
                         self.irq_cnt -= 1
                     if self.irq_cnt == 0 and self.irq_en:
                         self.irq_line = True
+            self.cur_line = -1
             self._exec(int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE) + over)
             self.frames += 1
             return

@@ -379,15 +379,30 @@ def render(t, scroll=True):
     rd = _chr_reader(t)
     v = t.vram
     cache = {}
+    # Banks change mid-frame on boards with raster splits: draw each tile
+    # row and each sprite with the banks in effect at its scanline.
+    log = getattr(t, 'bank_log', None) or [(0, tuple(t.mreg))]
+    end_regs = list(t.mreg)
 
-    def tile(base, n):
-        k = (base, n)
+    def regs_at(line):
+        regs = log[0][1]
+        for ln, r in log:
+            if ln > line:
+                break
+            regs = r
+        return regs
+
+    def tile(base, n, line=0):
+        regs = regs_at(line)
+        k = (base, n, regs)
         if k not in cache:
+            t.mreg[:] = regs
             rows = []
             for y in range(8):
                 lo, hi = rd(base + n * 16 + y), rd(base + n * 16 + y + 8)
                 rows.append([((lo >> (7 - x)) & 1) | (((hi >> (7 - x)) & 1) << 1)
                              for x in range(8)])
+            t.mreg[:] = end_regs
             cache[k] = rows
         return cache[k]
     img = Image.new('RGB', (256, 240))
@@ -421,7 +436,7 @@ def render(t, scroll=True):
             n = v[nt + ty * 32 + tx]
             at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
             pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
-            px = tile(bg, n)
+            px = tile(bg, n, max(sy, 0))
             for y in range(8):
                 if not 0 <= sy + y < 240:
                     continue
@@ -441,9 +456,9 @@ def render(t, scroll=True):
         for yy in range(rows):
             sy = rows - 1 - yy if attr & 0x80 else yy
             if tall:
-                px = tile(0x1000 if n & 1 else 0, (n & 0xfe) + (sy >> 3))
+                px = tile(0x1000 if n & 1 else 0, (n & 0xfe) + (sy >> 3), y + 1 + yy)
             else:
-                px = tile(sp, n)
+                px = tile(sp, n, y + 1 + yy)
             for xx in range(8):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
                 if c and x + xx < 256 and y + 1 + yy < 240:
