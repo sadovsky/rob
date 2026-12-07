@@ -91,6 +91,12 @@ for _op, (_mn, _md) in disasm.OPCODES.items():
 # NTSC frame, in CPU cycles, measured from the start of VBlank.
 FRAME_CYCLES = 29781
 VBLANK_END = 2273          # 20 scanlines of VBlank
+# The CPU takes the NMI only at an instruction boundary a few cycles after
+# the PPU raises the VBlank flag; a $2002 read in between sees the flag.
+# That window (4 cycles, as in FCEUmm) is how a loop polling $2002 with
+# NMI on ever sees VBlank when the NMI handler outlasts VBlank or reads
+# $2002 itself: it wins in some frames and not others.
+NMI_DELAY = 4
 SCANLINE = 113.667
 # CPU cycles between two sample-byte fetches of the DMC channel, by the
 # rate in $4010 (NTSC); each fetch halts the CPU for DMC_STEAL cycles.
@@ -232,7 +238,6 @@ class Tracer:
         self.pc = m[0xfffc] | (m[0xfffd] << 8)
         self.ctrl = self.mask = 0
         self.vbl = self.s0 = 0
-        self.poll = 0
         self.nmi = False
         self.latch = 0
         self.vaddr = 0
@@ -440,7 +445,7 @@ class Tracer:
     # ---- save states --------------------------------------------------
     _STATE = ('a', 'x', 'y', 'sp', 'pc', 'c', 'v', 'd', 'i', 'rz', 'rn',
               'ctrl', 'mask', 'vbl', 's0', 'nmi', 'latch', 'vaddr', 'vbuf',
-              'oamaddr', 'strobe', 'frames', 'poll', 'irq_line', 'irq_latch',
+              'oamaddr', 'strobe', 'frames', 'irq_line', 'irq_latch',
               'irq_cnt', 'irq_reload', 'irq_en', 'scx', 'scy', 'sc_nt',
               'dmc_left', 'dmc_next', 'dmc_len', 'dmc_period', 'dmc_loop')
 
@@ -453,6 +458,8 @@ class Tracer:
 
     def restore(self, snap):
         regs, ram, wram, vram, oam, shift, mreg = snap
+        if len(regs) == len(self._STATE) + 1:     # saved before 'poll' went
+            regs = regs[:22] + regs[23:]
         self.mreg = list(mreg)
         if self.banked:
             self._remap()
@@ -473,9 +480,10 @@ class Tracer:
         if action & MOVIE_RESET:
             self.soft_reset()
         self.vbl = 1
+        over = self._exec(NMI_DELAY)
         if self.ctrl & 0x80:
             self.nmi = True
-        over = self._exec(VBLANK_END)
+        over = self._exec(VBLANK_END - NMI_DELAY + over)
         self.vbl = 0
         self.s0 = 0
         y0 = self.oam[0]
@@ -520,17 +528,6 @@ class Tracer:
             r = addr & 7
             if r == 2:
                 val = (self.vbl << 7) | (self.s0 << 6)
-                # Some games poll for vblank with NMI enabled although
-                # their NMI handler reads (and clears) the flag first. On
-                # hardware the poll wins the race every few frames; here
-                # it never would, so let a long losing streak win once.
-                if self.vbl:
-                    self.poll = 0
-                else:
-                    self.poll += 1
-                    if self.poll > 3000:
-                        self.poll = 0
-                        val |= 0x80
                 self.vbl = 0
                 self.latch = 0
                 return val
