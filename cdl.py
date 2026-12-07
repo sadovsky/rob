@@ -742,7 +742,27 @@ class Tracer:
             over = self._exec(hit - VBLANK_END + over)
             if self.mask & 0x18:
                 self.s0 = 1
-            over = self._exec(FRAME_CYCLES - hit + over)
+            # A sprite-0 split: run the rest of the picture a line at a
+            # time so scroll and pattern-table changes after the hit are
+            # logged at their scanline (for lab.py's renderer).
+            self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+                                self.sc_nt, self.ctrl)]
+            left = FRAME_CYCLES - hit         # the same total as one slice
+            n = int(SCANLINE)
+            # The hit is timed at line y0 + 3 whatever the sprite looks
+            # like (changing that would change what games do); the lines
+            # logged for drawing are moved to its first opaque row.
+            shift = self._s0_row() - 2
+            for line in range(y0 + 3, 241):
+                if left <= n:
+                    break
+                self.cur_line = min(239, line + shift)
+                over = self._exec(n + over)
+                left -= n
+            self.cur_line = -1
+            if len(self.scroll_log) == 1:
+                self.scroll_log = []
+            over = self._exec(left + over)
         else:
             over = self._exec(FRAME_CYCLES - VBLANK_END + over)
         self.frames += 1
@@ -791,6 +811,21 @@ class Tracer:
         # on it, the high byte of the operand address. One game reads
         # level data through a $7Fxx pointer and gets $7F.
         return self.bus if addr >= 0x4018 else 0
+
+    def _s0_row(self):
+        """First row of sprite 0's tile with an opaque pixel (2 if none):
+        where on the sprite the hardware's hit would first happen."""
+        n, attr = self.oam[1], self.oam[2]
+        if self.ctrl & 0x20:
+            base, rows = (0x1000 if n & 1 else 0) + (n & 0xfe) * 16, 16
+        else:
+            base, rows = (0x1000 if self.ctrl & 8 else 0) + n * 16, 8
+        order = range(rows - 1, -1, -1) if attr & 0x80 else range(rows)
+        for i, r in enumerate(order):
+            a = base + (r & 7) + (16 if r >= 8 else 0)
+            if self.chr_read(a) | self.chr_read(a + 8):
+                return i
+        return 2
 
     def chr_read(self, a):
         """Pattern-table byte at PPU address a ($0000-$1fff) through the
