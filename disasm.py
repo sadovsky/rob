@@ -1350,12 +1350,16 @@ class Listing:
                 i = bisect.bisect_right(self.routine_starts, pc) - 1
                 if i >= 0:
                     self.hardware[self.routine_starts[i]].add(reg)
-        # The routine that strobes the controller port is the pad reader.
+        # The routine whose own code reads a controller port is the pad
+        # reader. (The register map above credits an access to the nearest
+        # routine start before it, which can be a neighbour that falls
+        # into, or merely precedes, the real reader.)
         taken = self.taken
         n = 0
         for start in self.routine_starts:
-            if 0x4016 in self.hardware[start] and start not in self.labels \
-                    and self.owns(start):
+            if (0x4016 in self.hardware[start] or 0x4017 in self.hardware[start]) \
+                    and start not in self.labels and self.owns(start) \
+                    and self._reads_pad(start):
                 name = 'ReadJoypads'
                 while name in taken:
                     n += 1
@@ -1363,6 +1367,43 @@ class Listing:
                 taken.add(name)
                 self.labels[start] = (name, 'reads the controller port '
                                             '(named automatically)')
+
+    def _reads_pad(self, start, limit=0x180, depth=1):
+        """Does code reachable from `start` (branches and nearby jumps)
+        load from $4016/$4017 before returning? A routine that strobes the
+        port and calls a routine that reads it counts too."""
+        dis = self.dis
+        todo, seen, strobe, calls = [start], set(), False, []
+        while todo:
+            pc = todo.pop()
+            while dis.in_prg(pc) and pc not in seen and start <= pc < start + limit:
+                seen.add(pc)
+                if not dis.is_code[pc - 0x8000]:
+                    break
+                info = dis.insn(pc)
+                if info is None:
+                    break
+                mnemonic, mode, length = info
+                if mode in ('abs', 'abx', 'aby') and mnemonic[:2] in (
+                        'ld', 'an', 'or', 'eo', 'cm', 'cp', 'bi', 'ad', 'sb', 'ls', 'ro'):
+                    if dis.read(pc + 1) | (dis.read(pc + 2) << 8) in (0x4016, 0x4017):
+                        return True
+                if mode == 'abs' and mnemonic[:2] == 'st' and \
+                        dis.read(pc + 1) | (dis.read(pc + 2) << 8) == 0x4016:
+                    strobe = True
+                if mnemonic == 'jsr':
+                    calls.append(dis.read_word(pc + 1))
+                if mode == 'rel':
+                    todo.append(dis.operand(pc, mode))
+                if mnemonic == 'jmp':
+                    if mode == 'abs':
+                        todo.append(dis.read_word(pc + 1))
+                    break
+                if mnemonic in ('rts', 'rti', 'brk'):
+                    break
+                pc += length
+        return strobe and depth > 0 and any(
+            dis.in_prg(c) and self._reads_pad(c, limit, 0) for c in calls)
 
     # -- naming --------------------------------------------------------
     def name_of(self, addr):
