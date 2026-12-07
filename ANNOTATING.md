@@ -37,7 +37,7 @@ LLM (or a person) driving the tools; nothing here is game-specific.
     `freeze ADDR=VAL... SCRIPT`, `genie CODE... SCRIPT`:
     discriminating experiments. Did the thing you expect stop happening?
   - `sprites SCRIPT`: RAM that follows sprite coordinates.
-  - `watch`, `find`, `calls`, `seek` (play towards raising a RAM value,
+  - `watch` and `who` (addresses or ranges such as `587-5be`), `find`, `calls`, `seek` (play towards raising a RAM value,
     e.g. a scroll position, without losing health), `xref ADDR|BANK:ADDR|NAME`
     (with a bank, only references that resolve to that bank's label), `show`,
     `args ROUTINE` (immediate values at each call site).

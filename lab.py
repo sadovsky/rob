@@ -663,8 +663,19 @@ def cmd_changes(args, ix):
           + (f'; {len(noise)} noisy bytes left out' if noise else '') + ')')
 
 
+def parse_addrs(specs):
+    """Hex addresses, each a single one or a range A-B (inclusive)."""
+    out = []
+    for spec in specs:
+        lo, _, hi = spec.partition('-')
+        lo = int(lo.lstrip('$'), 16)
+        hi = int(hi.lstrip('$'), 16) if hi else lo
+        out.extend(range(lo, hi + 1))
+    return out
+
+
 def cmd_watch(args, ix):
-    addrs = [int(a, 16) for a in args.addrs]
+    addrs = parse_addrs(args.addrs)
     b = Bench(args.rom, args.state)
     print('frame  step            ' + ' '.join(f'{a:04x}' for a in addrs))
     last = [None]
@@ -689,7 +700,7 @@ _RMW = {'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 
 
 def cmd_who(args, ix):
-    watch = {int(a, 16) for a in args.addrs}
+    watch = set(parse_addrs(args.addrs))
     b = Bench(args.rom, args.state)
     t = b.t
     mem = t.mem
