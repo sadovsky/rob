@@ -179,7 +179,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Sixty-three of those were then annotated in depth by experiment with
+Sixty-four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -192,12 +192,12 @@ Double Dragon II: The Revenge, Dragon Warrior, Dragon Warrior II,
 DuckTales, Faxanadu, Final Fantasy, Ghosts 'n Goblins, Gradius, Ice
 Climber, Jackal, Kirby's Adventure, Kung Fu, The Legend of Zelda, Little
 Samson, Maniac Mansion, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega
-Man 5, Mega Man 6, Metal Gear, Metroid, Ninja Gaiden, Ninja Gaiden II,
-Ninja Gaiden III, Pac- Man, Paperboy, Rad Racer, River City Ransom, Rygar,
-Snake Rattle 'n' Roll, StarTropics, Super C, Super Mario Bros., Super
-Mario Bros. 2, Super Mario Bros. 3, Tecmo Bowl, Tecmo Super Bowl, Teenage
-Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game,
-Tetris, Top Gun, Zelda II: The Adventure of Link.
+Man 5, Mega Man 6, Metal Gear, Metal Storm, Metroid, Ninja Gaiden, Ninja
+Gaiden II, Ninja Gaiden III, Pac- Man, Paperboy, Rad Racer, River City
+Ransom, Rygar, Snake Rattle 'n' Roll, StarTropics, Super C, Super Mario
+Bros., Super Mario Bros. 2, Super Mario Bros. 3, Tecmo Bowl, Tecmo Super
+Bowl, Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The
+Arcade Game, Tetris, Top Gun, Zelda II: The Adventure of Link.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
