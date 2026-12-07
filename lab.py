@@ -1095,6 +1095,7 @@ def cmd_xref(args, ix):
     if not re.fullmatch(r'\$?[0-9a-fA-F]{1,4}', addr):     # a label name
         hit = [(bk, it['addr']) for bk, _, _, _, items in ix.sections
                for it in items if it.get('label') == args.addr]
+        hit += [(None, f'{a:04x}') for a, n in ix.ram_names.items() if n == args.addr]
         if not hit:
             sys.exit(f'xref: no label named {args.addr} (give a name or [bank:]hexaddr)')
         bank, addr = ('' if hit[0][0] is None else f'{hit[0][0]:x}'), hit[0][1]
