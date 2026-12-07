@@ -832,15 +832,20 @@ def cmd_cover(args, ix):
     path = args.cdl or cdl.cdl_path_for(args.rom)
     log = cdl.CDL.load(path, prg) if os.path.exists(path) else cdl.CDL(prg, banked=big)
     log.rom_md5 = hashlib.md5(rom['prg']).hexdigest()
-    before = sum(log.code)
+    before = (sum(log.code), sum(log.data), len(log.indirect))
     n = b.play(parse_script(args.script))
     b.t.frames = n            # only this run's frames count towards the log
     log.absorb(b.t)
     log.runs.append({'name': 'script: ' + (b.history + ' ' + args.script).strip()[:300],
-                     'frames': n, 'genie': []})
+                     'frames': n, 'genie': list(Bench.always_genie)})
     log.save(path)
-    print(f'{path}: +{sum(log.code) - before} opcodes ({sum(log.code)} total) '
-          f'from {n} scripted frames')
+    after = (sum(log.code), sum(log.data), len(log.indirect))
+    # New dispatch targets and data reads can prove far more code than the
+    # new opcode count suggests once the listing is regenerated.
+    print(f'{path}: +{after[0] - before[0]} opcodes ({after[0]} total), '
+          f'+{after[1] - before[1]} data bytes, +{after[2] - before[2]} '
+          f'dispatch targets, from {n} scripted frames'
+          + (f' with {" ".join(Bench.always_genie)}' if Bench.always_genie else ''))
     if args.save:
         b.save(args.save, args.script)
         print(f'saved {args.save}')

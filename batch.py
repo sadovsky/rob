@@ -613,7 +613,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('rom_dir')
     ap.add_argument('--cheats', help='path to a libretro-database checkout')
-    ap.add_argument('--only', help='only games whose title contains this text')
+    ap.add_argument('--only', help='only games whose title contains this text; '
+                    '@FILE: only the titles listed in FILE, one per line')
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument('--no-trace', action='store_true',
                     help='do not record new execution logs (reuse existing)')
@@ -633,14 +634,23 @@ def main():
              if not g['title'].lower().startswith('pro action replay')]
     todo = [g for g in games if board_ok(g['mapper'], g['prg'])]
     skipped = [g for g in games if g not in todo]
-    if args.only:
+    listed = None
+    if args.only and args.only.startswith('@'):
+        with open(args.only[1:]) as f:
+            listed = {line.strip() for line in f if line.strip()}
+        missing = listed - {g['title'] for g in todo}
+        if missing:
+            print(f'not found or unsupported: {sorted(missing)}', file=sys.stderr)
+        todo = [g for g in todo if g['title'] in listed]
+    elif args.only:
         todo = [g for g in todo if args.only.lower() in g['title'].lower()]
     for spec in args.extra:
         parts = spec.split(',')
         rom = disasm.load_ines(parts[0])
         meta = disasm.load_meta(parts[1]) if len(parts) > 1 else {}
         title = meta.get('title') or os.path.splitext(os.path.basename(parts[0]))[0]
-        if args.only and args.only.lower() not in title.lower():
+        if args.only and (title not in listed if listed is not None
+                          else args.only.lower() not in title.lower()):
             continue
         todo.append({'file': os.path.basename(parts[0]), 'path': parts[0],
                      'mapper': rom['mapper'], 'prg': len(rom['prg']) // 1024,
@@ -679,12 +689,20 @@ def main():
         if 'error' in r:
             print(f'FAILED {r["title"]}: {r["error"]}\n{r.get("trace", "")}',
                   file=sys.stderr)
-    if not args.only:
-        nes = os.path.join(OUT_DIR, 'NES')
-        with open(os.path.join(nes, 'results.json'), 'w') as f:
-            json.dump(sorted(results, key=lambda r: r['slug']), f, indent=1)
-        write_index(results, skipped, os.path.join(nes, 'index.html'))
-        print(f'wrote {nes}/index.html', file=sys.stderr)
+    nes = os.path.join(OUT_DIR, 'NES')
+    rpath = os.path.join(nes, 'results.json')
+    if args.only:
+        # A partial run: replace just these games' rows in the full results.
+        if not os.path.exists(rpath):
+            return
+        with open(rpath) as f:
+            old = json.load(f)
+        done = {r['slug']: r for r in results if 'error' not in r}
+        results = [done.pop(r['slug'], r) for r in old] + list(done.values())
+    with open(rpath, 'w') as f:
+        json.dump(sorted(results, key=lambda r: r['slug']), f, indent=1)
+    write_index(results, skipped, os.path.join(nes, 'index.html'))
+    print(f'wrote {nes}/index.html', file=sys.stderr)
 
 
 if __name__ == '__main__':
