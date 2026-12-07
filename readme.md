@@ -33,7 +33,9 @@ graphics, audio or other game assets are extracted or reconstructed by it.
   jump engines (`jsr JumpEngine` followed by an inline pointer table),
   calls with inline arguments (a routine that pulls its return address,
   adds N and pushes it back, such as a far-call trampoline followed by
-  bank and address bytes),
+  bank and address bytes; when the length varies from call to call, as
+  with a string or a list after the `jsr`, the execution log's record of
+  where each `RTS` landed gives it),
   the BIT-skip trick (a `$2c` byte hiding an instruction that other code
   jumps into), and always-taken branches (`lda #1 / bne`) followed by
   data.
