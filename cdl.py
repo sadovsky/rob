@@ -249,6 +249,7 @@ class Tracer:
         self.vbuf = 0
         self.oamaddr = 0
         self.scx = self.scy = self.sc_nt = 0    # last scroll written (for lab.py view)
+        self.scroll_log = []                # [(scanline, x, y or None, table, ctrl)] this frame
         self.pad = [0, 0]
         self.pad_shift = [0, 0]
         self.strobe = 0
@@ -503,7 +504,10 @@ class Tracer:
         # Mapper registers at the top of the picture, then each change
         # and the scanline it happened on (for lab.py's renderer).
         self.bank_log = [(0, tuple(self.mreg))]
+        self.scroll_log = []
         if self.mapper in MMC3_LIKE:
+            self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+                                self.sc_nt, self.ctrl)]
             # Scanline by scanline, so the MMC3 counter can raise its IRQ
             # at the right point in the frame.
             hit = y0 + 2 if y0 < 239 else -1
@@ -609,6 +613,20 @@ class Tracer:
             return (r[9] * 0x2000 + a) % n
         return (self.cnrom_bank + a) % n        # CNROM: the bank is copied into vram
 
+    def _mid_scroll(self, v):
+        """Note a scroll change made while the picture is being drawn (a
+        raster split), for lab.py's renderer. A horizontal change (PPUCTRL,
+        the first PPUSCROLL write) moves X from the next line on; a PPUADDR
+        write points the PPU at a new row and column at once."""
+        if self.cur_line < 0 or not self.mask & 0x18:
+            return
+        if v is None:
+            self.scroll_log.append((self.cur_line, self.scx, None, self.sc_nt, self.ctrl))
+        else:
+            x = (v & 31) * 8 + (self.scx & 7)
+            y = ((v >> 5) & 31) * 8 + ((v >> 12) & 7)
+            self.scroll_log.append((self.cur_line, x, y, (v >> 10) & 3, self.ctrl))
+
     def _io_write(self, addr, val):
         if addr < 0x4000:
             r = addr & 7
@@ -620,6 +638,7 @@ class Tracer:
                 # if the write happens to land inside our vblank window.
                 self.ctrl = val
                 self.sc_nt = val & 3
+                self._mid_scroll(None)
             elif r == 1:
                 self.mask = val
             elif r == 3:
@@ -631,6 +650,7 @@ class Tracer:
                 if self.latch == 0:
                     self.scx = val
                     self.sc_nt = self.ctrl & 3
+                    self._mid_scroll(None)
                 else:
                     self.scy = val
                 self.latch ^= 1
@@ -639,6 +659,7 @@ class Tracer:
                     self.vaddr = (self.vaddr & 0x00ff) | ((val & 0x3f) << 8)
                 else:
                     self.vaddr = (self.vaddr & 0x7f00) | val
+                    self._mid_scroll(self.vaddr)
                 self.latch ^= 1
             elif r == 7:
                 va = self.vaddr & 0x3fff

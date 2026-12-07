@@ -24,9 +24,12 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   Save states: `run SCRIPT --save x.state`, then `--from x.state`.
   - `view out.png [SCRIPT] [--every N]`: draw the screen. Look at it.
     This is how you tell title, menu, gameplay and game over apart.
-    The background is drawn at the last scroll position the game wrote in
-    the frame. A game that splits the screen (a status bar) shows whichever
-    part it set last; `--no-scroll` draws the selected nametable as is.
+    On MMC3 boards the picture is drawn line by line with the scroll and
+    banks in effect at each scanline, so IRQ splits (status bars, parallax
+    bands) come out right. On other boards the background is drawn at the
+    last scroll the game wrote in the frame, so a sprite-0 split shows
+    whichever part it set last; `--no-scroll` draws the selected nametable
+    as is.
   - `changes SCRIPT --noise "idle*60"`: what RAM each input moves.
   - `who ADDR... SCRIPT`: which instructions read/wrote an address while
     the script ran (slow; keep the script to a few dozen frames).

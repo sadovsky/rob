@@ -408,7 +408,6 @@ def render(t, scroll=True):
         return cache[k]
     img = Image.new('RGB', (256, 240))
     p = img.load()
-    bg = 0x1000 if t.ctrl & 0x10 else 0
     vert = getattr(t, 'mirror_v', None)      # header: vertical mirroring?
 
     def table(k):
@@ -420,16 +419,29 @@ def render(t, scroll=True):
             if any(v[base:base + 0x3c0]):
                 return base
         return 0x2000
-    if scroll:
-        ox, oy, k0 = t.scx, t.scy if t.scy < 240 else 0, t.sc_nt
-    else:
-        ox = oy = 0
-        k0 = t.ctrl & 3
     bases = {k: table(k) for k in range(4)}
-    for sy in range(-(oy & 7), 240, 8):
-        wy = oy + sy
+    # The scroll at each scanline: from the top of the frame, then each
+    # change the game made while the picture was drawn (raster splits).
+    if scroll:
+        slog = getattr(t, 'scroll_log', None) or \
+            [(0, t.scx, t.scy if t.scy < 240 else 0, t.sc_nt, t.ctrl)]
+    else:
+        slog = [(0, 0, 0, t.ctrl & 3, t.ctrl)]
+    _, ox, wy0, k0, ctrl = slog[0]
+    nxt = 1
+    for y in range(240):
+        while nxt < len(slog) and slog[nxt][0] < y:
+            ln, x, yy, k, ctrl = slog[nxt]
+            ox = x
+            if yy is None:                 # X only: keep the vertical table bit
+                k0 = (k0 & 2) | (k & 1)
+            else:
+                wy0, k0 = yy - (ln + 1), k
+            nxt += 1
+        bg = 0x1000 if ctrl & 0x10 else 0
+        wy = wy0 + y
         ky = (wy // 240) & 1
-        ty = (wy % 240) // 8
+        ty, fy = (wy % 240) // 8, (wy % 240) & 7
         for sx in range(-(ox & 7), 256, 8):
             wx = ox + sx
             tx = (wx % 256) // 8
@@ -437,16 +449,12 @@ def render(t, scroll=True):
             n = v[nt + ty * 32 + tx]
             at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
             pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
-            px = tile(bg, n, max(sy, 0))
-            for y in range(8):
-                if not 0 <= sy + y < 240:
-                    continue
-                row = px[y]
-                for x in range(8):
-                    if 0 <= sx + x < 256:
-                        c = row[x]
-                        p[sx + x, sy + y] = NES_PALETTE[
-                            v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
+            row = tile(bg, n, y)[fy]
+            for x in range(8):
+                if 0 <= sx + x < 256:
+                    c = row[x]
+                    p[sx + x, y] = NES_PALETTE[
+                        v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
     tall = bool(t.ctrl & 0x20)
     sp = 0x1000 if t.ctrl & 8 else 0
     for s in range(63, -1, -1):
