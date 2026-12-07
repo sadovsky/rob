@@ -478,7 +478,7 @@ class Disassembler:
         elif mode in ('inx', 'iny', 'ind'):
             self.zp_pointers.add(self.operand(pc, mode))
         if mnemonic == 'jsr':
-            for i in range(self._inline_args(self.read_word(pc + 1))):
+            for i in range(self._args_at(pc, self.read_word(pc + 1)) or 0):
                 if self.in_prg(pc + 3 + i):
                     self.known_data[off + 3 + i] = 1
 
@@ -631,7 +631,12 @@ class Disassembler:
                     fsrc, between = pc, []
                 if is_call:
                     fsrc, between = None, []
-                pc += length + (self._inline_args(targets[0]) if is_call else 0)
+                if is_call:
+                    skip = self._args_at(pc, targets[0])
+                    if skip is None:
+                        break          # arguments of unknown length follow
+                    pc += skip
+                pc += length
 
     def _speculate_cross(self):
         """Entries into our banks that only code in a borrowed bank points
@@ -692,6 +697,62 @@ class Disassembler:
                 pc += length
         self._dispatchers[target] = hit
         return hit
+
+    def _args_at(self, pc, target):
+        """Bytes of inline arguments after the jsr at pc, or None when the
+        routine takes a varying number and this call's is not known. From
+        the routine's code when it adjusts its return address by a fixed
+        amount; otherwise from the execution log, which shows where each
+        call it saw came back to."""
+        n = self._inline_args(target)
+        if n or self.cdl is None:
+            return n
+        sites, per = self._logged_args()
+        if pc in sites:
+            return sites[pc]
+        return per.get(target, 0)
+
+    def _logged_args(self):
+        """From the log: {jsr pc: argument bytes} for calls whose routine
+        returned (by RTS) past data it read, and {routine: bytes, or None when its
+        calls differ}. A routine any of whose calls came straight back is
+        an ordinary one."""
+        got = getattr(self, '_logargs', None)
+        if got is not None:
+            return got
+        c, prg = self.cdl, self.prg
+        landed = c.indirect
+        sites, by = {}, {}
+        for off in range(0x8000 - 3):
+            if not c.code[off] or prg[off] != 0x20:
+                continue
+            tgt = prg[off + 1] | (prg[off + 2] << 8)
+            ft = off + 3
+            if c.code[ft]:
+                k = 0
+            elif c.data[ft]:
+                # The call came back further on: an RTS the log saw land
+                # there, past bytes that never ran.
+                k = 1
+                while k < 64 and ft + k < 0x8000 and not c.code[ft + k]:
+                    k += 1
+                if k >= 64 or ft + k >= 0x8000 or not any(
+                        kind == 'rts' for kind, _s in landed.get(0x8000 + ft + k, ())):
+                    continue
+            else:
+                continue               # never came back that we saw
+            sites[0x8000 + off] = k
+            by.setdefault(tgt, set()).add(k)
+        per = {}
+        for tgt, ks in by.items():
+            if 0 in ks:
+                for p in [p for p, k in sites.items() if k and
+                          (prg[p - 0x8000 + 1] | (prg[p - 0x8000 + 2] << 8)) == tgt]:
+                    del sites[p]       # returns normally: not an argument taker
+                continue
+            per[tgt] = ks.pop() if len(ks) == 1 else None
+        self._logargs = (sites, per)
+        return self._logargs
 
     def _inline_args(self, target):
         """How many argument bytes a call to `target` carries inline, right
@@ -861,7 +922,12 @@ class Disassembler:
                     break
                 prev_call = targets[0] if is_call else None
                 prev = pc
-                pc += length + (self._inline_args(targets[0]) if is_call else 0)
+                if is_call:
+                    skip = self._args_at(pc, targets[0])
+                    if skip is None:
+                        break          # arguments of unknown length follow
+                    pc += skip
+                pc += length
         if len(local) < min_insns:
             return 0
         if need_end and not any(self.prg[pc - 0x8000] in TERMINATORS
