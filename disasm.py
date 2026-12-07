@@ -1960,7 +1960,7 @@ class Listing:
                 if t.targets[i] is not None:
                     item['target'] = f'{t.targets[i]:04x}'
                     item['arg'] = self.name_of(t.targets[i])[0]
-                    if t.kind == 'rts':
+                    if t.kind == 'rts' and item['arg']:
                         item['arg'] += '-1'
                 pc += n
             else:
