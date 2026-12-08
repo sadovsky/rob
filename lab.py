@@ -817,16 +817,23 @@ def cmd_watch(args, ix):
     b = Bench(args.rom, args.state)
     print('frame  step            ' + ' '.join(f'{a:04x}' for a in addrs))
     last = [None]
-    every = args.every if args.every is not None else (0 if args.on_change else 10)
+    # --every N samples every N frames (default 10); with --on-change only
+    # the samples where a watched byte differs from the previous sample print.
+    every = args.every if args.every is not None else (1 if args.on_change else 10)
+    printed = [None]
 
     def each(n, tok):
-        vals = [b.t.mem[a] for a in addrs]
-        if (every and n % every == 0) or (args.on_change and vals != last[0]):
-            print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in vals))
-        last[0] = vals
         last.append((n, tok))
+        if n % every:
+            return
+        vals = [b.t.mem[a] for a in addrs]
+        if not args.on_change or vals != last[0]:
+            print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in vals))
+            printed[0] = n
+        last[0] = vals
     b.play(parse_script(args.script), each=each)
-    if len(last) > 1 and (not every or last[-1][0] % every):
+    if len(last) > 1 and printed[0] != last[-1][0]:
+        last[0] = [b.t.mem[a] for a in addrs]
         n, tok = last[-1]
         print(f'{n:5d}  {tok:<15s} ' + ' '.join(f'  {v:02x}' for v in last[0]) + '  (end)')
 
@@ -1303,9 +1310,9 @@ def main():
     p.add_argument('addrs', nargs='+')
     p.add_argument('--from', dest='state')
     p.add_argument('--every', type=int, default=None,
-                   help='print every N frames (default 10, or none with --on-change)')
+                   help='sample every N frames (default 10; 1 with --on-change)')
     p.add_argument('--on-change', action='store_true',
-                   help='print the frames where a watched byte changed')
+                   help='print only the samples where a watched byte changed')
     p.set_defaults(fn=cmd_watch)
     add('who', cmd_who, 'addrs')
     add('calls', cmd_calls)
