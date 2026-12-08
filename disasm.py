@@ -865,8 +865,50 @@ class Disassembler:
                                                     self.operand(pc, mode) <= pc):
                     break
                 pc += length
+        if not hit:
+            hit = self._stack_bump(target, 0)
         self._argfns[target] = hit
         return hit
+
+    def _stack_bump(self, routine, depth):
+        """Argument bytes a routine skips by rewriting a return address in
+        place: tsx, then the low byte at $0101+2*depth,X stored back with N
+        added (depth 0 is the routine's own caller; depth 1 the caller of
+        a routine that calls this one first thing). A routine that starts
+        by calling such a helper skips the helper's N for its own caller.
+
+            tsx / lda $0103,X / ... / lda #N / adc p / sta $0103,X / ... / rts
+        """
+        if depth > 1 or not self.in_prg(routine):
+            return 0
+        pc, tsx, prev = routine, False, []
+        slot = 0x0101 + 2 * depth
+        for _ in range(28):
+            info = self.insn(pc) if self.in_prg(pc) else None
+            if info is None:
+                return 0
+            mnemonic, mode, length = info
+            if mnemonic == 'tsx':
+                tsx = True
+            elif (mnemonic == 'sta' and mode == 'abx' and tsx and
+                  self.operand(pc, mode) == slot):
+                n = 0
+                for (m2, md2, p2), (m1, md1, p1) in zip(prev[-2:-1], prev[-1:]):
+                    if m1 == 'adc' and md1 == 'imm':
+                        n = self.prg[p1 + 1 - 0x8000]
+                    elif m2 == 'lda' and md2 == 'imm' and m1 == 'adc':
+                        n = self.prg[p2 + 1 - 0x8000]
+                return n if 1 <= n <= 8 else 0
+            elif mnemonic == 'jsr' and not tsx:
+                n = self._stack_bump(self.operand(pc, mode), depth + 1)
+                if n:
+                    return n
+            elif mnemonic in ('jmp', 'rts', 'rti', 'brk', 'txs') or (
+                    mode == 'rel' and self.operand(pc, mode) <= pc):
+                return 0
+            prev.append((mnemonic, mode, pc))
+            pc += length
+        return 0
 
     def _skip_len(self, pc):
         """Length of the instruction a BIT opcode at pc would hide, or 0."""
