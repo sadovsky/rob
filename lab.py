@@ -888,11 +888,27 @@ def report_pair(ix, a, b, name_a, name_b, limit):
     rows = [x for x in span if ma[x] != mb[x] and not skip(x)]
     # Named bytes first and never cut off: they are the ones being asked about.
     named = [x for x in rows if ix and ix.ram_names.get(x)]
-    plain = [x for x in rows if x not in set(named)]
-    print(f'RAM that differs at the end: {len(rows)} bytes, {len(named)} of them named '
-          f'(stack and sprite buffer not shown)')
-    for x in named + plain[:limit]:
+    # A byte a little past a named one is probably in that label's block
+    # (a table or grid named at its start): list those next, as Name+$n.
+    keys = sorted(ix.ram_names) if ix else []
+
+    def owner(x):
+        i = bisect.bisect_right(keys, x) - 1
+        if i >= 0 and x != keys[i] and (x >> 8) == (keys[i] >> 8):
+            return f'{ix.ram_names[keys[i]]}+${x - keys[i]:x}'
+        return None
+    taken = set(named)
+    inside = [x for x in rows if x not in taken and owner(x)]
+    plain = [x for x in rows if x not in taken and x not in set(inside)]
+    print(f'RAM that differs at the end: {len(rows)} bytes, {len(named)} of them named, '
+          f'{len(inside)} just past a name (stack and sprite buffer not shown)')
+    for x in named:
         print(f'  {nm(ix, x):<28s} {name_a}=${ma[x]:02x}  {name_b}=${mb[x]:02x}')
+    rest = inside + plain
+    for x in rest[:limit]:
+        label = f'${x:04x} ({owner(x)})' if x in inside else f'${x:04x}'
+        print(f'  {label:<28s} {name_a}=${ma[x]:02x}  {name_b}=${mb[x]:02x}')
+    plain = rest
     if len(plain) > limit:
         print(f'  … {len(plain) - limit} more unnamed (raise --limit to see them)')
     ea, eb = a.executed(), b.executed()
