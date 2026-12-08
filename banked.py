@@ -155,8 +155,23 @@ def plan(rom, log=None):
         m5_fixed = m5 and mmc5_fixed_last(log, n8)
         m5_slots = (3 if m5_fixed else 4) if m5 else 2
 
+        # MMC3 has two PRG modes: the second-last bank fixed at $c000 (mode
+        # 0, usual) or at $8000 (mode 1). A game that runs it at $8000 is
+        # in mode 1, and then $c000 is a switchable slot.
+        mode1 = False
+        if not m5 and mapper != 1:
+            k = n8 - 2
+            at = [0, 0]
+            for units, (em, rm) in maps.items():
+                for i, s in enumerate((0, 2)):
+                    if units[s] == k and ((em | rm) >> s) & 1:
+                        at[i] += 1
+            mode1 = at[0] > at[1]
+
         def fixed_slot(u):
             """Slot a unit sits in by the board's design, or None."""
+            if mode1:
+                return {n8 - 2: 0, n8 - 1: 3}.get(u)
             if mapper == 1:
                 if u >= n8 - 2 or (big and u in (30, 31)):
                     return 2 + (u & 1)
@@ -182,6 +197,8 @@ def plan(rom, log=None):
                 return None
             if m5:
                 return n8 - 1 if m5_fixed and t == 3 and s != t else None
+            if mode1:
+                return {0: n8 - 2, 3: n8 - 1}.get(t) if s != t else None
             if t >= 2 and s != t:
                 return n8 - 2 + (t - 2)
             return None
