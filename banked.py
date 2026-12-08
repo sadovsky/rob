@@ -289,6 +289,8 @@ class Analysis:
                 for t in d.jump_targets:
                     if not d.in_prg(t) or not d.is_code[t - 0x8000]:
                         continue
+                    if self._elsewhere(v, t):
+                        continue
                     s = (t >> 13) & 3
                     u = v.units[s]
                     val = (d.origin[t - 0x8000], t in d.call_targets)
@@ -325,6 +327,22 @@ class Analysis:
                 if to is not None and any(
                         (v.off(src) or 0) >> 13 != to >> 13 for src in srcs):
                     self.xdata.add(to)
+
+    def _elsewhere(self, v, t):
+        """True when every call or jump this view saw into t comes from
+        another slot and the execution log saw each of those calls land in
+        a different bank: t is this bank's address only by coincidence."""
+        calls = getattr(self.log, 'calls', None)
+        srcs = v.dis.code_xref.get(t)
+        if not calls or not srcs:
+            return False
+        to = v.off(t)
+        for src in srcs:
+            so = v.off(src)
+            if (src >> 13) == (t >> 13) or so is None or not calls.get(so) \
+                    or to in calls[so]:
+                return False
+        return True
 
     # -- addressing ------------------------------------------------------
     def home_addr(self, off):
@@ -368,14 +386,34 @@ class Analysis:
         return [(u << 13) | (addr & 0x1fff)
                 for u, (_v, hs) in sorted(self.owner.items()) if hs == s]
 
+    def warnings(self):
+        """The disassembler's warnings as 'bank:addr: text', once each,
+        for addresses in a bank its view was responsible for. A view also
+        walks the code of banks it only borrows, with whatever happens to
+        sit in the other slots; what it finds there is not about the
+        listing."""
+        out = []
+        for v in self.views:
+            for w in v.dis.warnings:
+                m = re.match(r'\$([0-9a-f]{4})(.*)', w)
+                if m:
+                    pc = int(m.group(1), 16)
+                    if pc >= 0x8000:
+                        s = (pc >> 13) & 3
+                        if not v.home[s]:
+                            continue
+                        w = f'{self.bank_of(v.units[s]):02x}:' + m.group(1) + m.group(2)
+                if w not in out:
+                    out.append(w)
+        return out
+
     # -- numbers ---------------------------------------------------------
     def stats(self):
         by_origin = collections.defaultdict(int)
         code = insns = tables = entries = 0
-        warnings = 0
+        warnings = len(self.warnings())
         for v in self.views:
             d = v.dis
-            warnings += len(d.warnings)
             for s in range(4):
                 if not v.home[s]:
                     continue
@@ -773,21 +811,11 @@ def main():
           f'{len(an.views)} views; code {s["code_bytes"]} bytes '
           + ' '.join(f'{k}={v}' for k, v in sorted(s['by_origin'].items()))
           + f'; {s["tables"]} tables', file=sys.stderr)
-    shown = 0
-    for v in an.views:
-        for w in v.dis.warnings:
-            if shown == 10:
-                break
-            # '$pc: ...' -> 'bank:pc: ...' for the bank the view has there
-            m = re.match(r'\$([0-9a-f]{4})(.*)', w)
-            if m:
-                pc = int(m.group(1), 16)
-                u = v.units[(pc >> 13) & 3] if pc >= 0x8000 else None
-                w = (f"{an.bank_of(u):02x}:" if u is not None else "") + m.group(1) + m.group(2)
-            print('warning:', w, file=sys.stderr)
-            shown += 1
-    if s['warnings'] > shown:
-        print(f'... {s["warnings"] - shown} more warnings', file=sys.stderr)
+    ws = an.warnings()
+    for w in ws[:10]:
+        print('warning:', w, file=sys.stderr)
+    if len(ws) > 10:
+        print(f'... {len(ws) - 10} more warnings', file=sys.stderr)
     labels = load_labels(args.labels, an)
     meta = {}
     if args.labels and os.path.exists(args.labels):
