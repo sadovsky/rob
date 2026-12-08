@@ -694,6 +694,16 @@ def cmd_view(args, ix):
     sheet = Image.new('RGB', (cols * 256, rows * 240))
     for i, (_n, img) in enumerate(shots):
         sheet.paste(img, ((i % cols) * 256, (i // cols) * 240))
+    # Cells past the last frame: a grey cross on dark grey, so they are not
+    # read as black (blanked) frames.
+    if len(shots) % cols:
+        from PIL import ImageDraw
+        d = ImageDraw.Draw(sheet)
+        for i in range(len(shots), rows * cols):
+            x, y = (i % cols) * 256, (i // cols) * 240
+            d.rectangle([x, y, x + 255, y + 239], fill=(48, 48, 48))
+            d.line([x, y, x + 255, y + 239], fill=(96, 96, 96), width=3)
+            d.line([x, y + 239, x + 255, y], fill=(96, 96, 96), width=3)
     if scale > 1:
         sheet = sheet.resize((sheet.width * scale, sheet.height * scale), Image.NEAREST)
     sheet.save(args.out)
