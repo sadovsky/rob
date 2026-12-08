@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and seventy-six of those were then annotated in depth by experiment with
+One hundred and seventy-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -206,15 +206,15 @@ Fantasy, Friday the 13th, Galaga, Gargoyle's Quest II, Gauntlet, Ghosts 'n
 Goblins, Gradius, The Guardian Legend, Gun-Nac, Gun.Smoke, Ice Climber,
 Ice Hockey, Ikari Warriors, Jackal, Jackie Chan's Action Kung Fu, Journey
 to Silius, Joust, Kabuki: Quantum Fighter, Karnov, Kickle Cubicle, Kid
-Niki: Radical Ninja, Kirby's Adventure, Kung Fu, Legacy of the Wizard, The
-Legend of Zelda, Legendary Wings, Life Force, Little Nemo: The Dream
-Master, Little Samson, Lode Runner, Low G Man: The Low Gravity Man, The
-Magic of Scheherazade, Maniac Mansion, Marble Madness, Mega Man, Mega Man
-2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear, Metal
-Storm, Metroid, Might and Magic, Mighty Bomb Jack, Mighty Final Fight,
-Mike Tyson's Punch- Out!!, Milon's Secret Castle, Monster Party, NES Open
-Tournament Golf, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac-
-Man, Panic Restaurant, Paperboy, Power Blade, Pro Wrestling, R.B.I.
+Niki: Radical Ninja, Kirby's Adventure, Kung Fu, Kung-Fu Heroes, Legacy of
+the Wizard, The Legend of Zelda, Legendary Wings, Life Force, Little Nemo:
+The Dream Master, Little Samson, Lode Runner, Low G Man: The Low Gravity
+Man, The Magic of Scheherazade, Maniac Mansion, Marble Madness, Mega Man,
+Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear,
+Metal Storm, Metroid, Might and Magic, Mighty Bomb Jack, Mighty Final
+Fight, Mike Tyson's Punch- Out!!, Milon's Secret Castle, Monster Party,
+NES Open Tournament Golf, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III,
+Pac- Man, Panic Restaurant, Paperboy, Power Blade, Pro Wrestling, R.B.I.
 Baseball, R.C. Pro- Am, Rad Racer, Rad Racer II, Rampage, River City
 Ransom, RoboCop 2, The Rocketeer, Rush'n Attack, Rygar, Section Z, Shadow
 of the Ninja, Shadowgate, Shatterhand, The Simpsons: Bart vs. the Space
