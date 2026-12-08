@@ -300,6 +300,8 @@ class Tracer:
         self.oamaddr = 0
         self.scx = self.scy = self.sc_nt = 0    # last scroll written (for lab.py view)
         self.scroll_log = []                # [(scanline, x, y or None, table, ctrl)] this frame
+        self.mask_log = []                  # [(first scanline drawn with it, PPUMASK)] this frame
+        self._mask_next = 1
         self.pad = [0, 0]
         self.pad_shift = [0, 0]
         self.strobe = 0
@@ -796,7 +798,14 @@ class Tracer:
         # and the scanline it happened on (for lab.py's renderer).
         self.bank_log = [(0, tuple(self.mreg))]
         self.scroll_log = []
+        self.mask_log = [(0, self.mask)]
         mmc5 = self.mapper == MMC5 and self.banked
+        # A PPUMASK write is drawn from its own line when the line loop
+        # below runs it (an MMC3 IRQ handler starts a line, in the
+        # horizontal blank before it), from the next one otherwise (after
+        # a sprite-0 hit, late in its line).
+        self._mask_next = 0 if (self.mapper in MMC3_LIKE or mmc5
+                                or self.mapper == MMC2) else 1
         if self.mapper in MMC3_LIKE or mmc5 or self.mapper == MMC2:
             self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
                                 self.sc_nt, self.ctrl)]
@@ -901,6 +910,7 @@ class Tracer:
                 val = (self.vbl << 7) | (self.s0 << 6)
                 self.vbl = 0
                 self.latch = 0
+                self._t_pending = False     # the address latch is reset too
                 return val
             if r == 4:
                 return self.oam[self.oamaddr]
@@ -920,7 +930,9 @@ class Tracer:
                     else:
                         self.vbuf_off = -1
                         self.vbuf = self.vram[va]
-                self.vaddr = (va + (32 if self.ctrl & 4 else 1)) & 0x7fff
+                # Step from the address the game set, not where a mirrored
+                # nametable byte is kept.
+                self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
                 return val
             return 0
         if addr == 0x4016 or addr == 0x4017:
@@ -1046,6 +1058,8 @@ class Tracer:
                 self._mid_scroll(None)
             elif r == 1:
                 self.mask = val
+                if self.cur_line >= 0:      # rendering switched mid-picture
+                    self.mask_log.append((self.cur_line + self._mask_next, val))
             elif r == 3:
                 self.oamaddr = val
             elif r == 4:

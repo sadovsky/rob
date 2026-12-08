@@ -553,6 +553,23 @@ def render(t, scroll=True):
     one = getattr(t, 'one_screen', False)
     page = [t.one_screen_page(regs_at(y)) if one else None for y in range(240)]
 
+    # A game may turn the background or sprites off for some lines (to
+    # hide a mirroring or bank switch); those lines show the backdrop.
+    # Only changes made during the picture count: a frame drawn with
+    # rendering off throughout is still shown.
+    mlog = getattr(t, 'mask_log', None) or []
+    if len(mlog) > 1:
+        shown = []
+        m = mlog[0][1]
+        k = 1
+        for y in range(240):
+            while k < len(mlog) and mlog[k][0] <= y:
+                m = mlog[k][1]
+                k += 1
+            shown.append(m)
+    else:
+        shown = [0x18] * 240
+
     def background(draw):
         _, ox, wy0, k0, ctrl = slog[0]
         nxt = 1
@@ -598,9 +615,10 @@ def render(t, scroll=True):
                     at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
                     pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
                     row = tile(bg, n, y, regs, 'bg')[fy]
+                bg_on = shown[y] & 0x08
                 for x in range(8):
                     if 0 <= sx + x < 256:
-                        c = row[x]
+                        c = row[x] if bg_on else 0
                         p[sx + x, y] = NES_PALETTE[
                             v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
             if mmc2:
@@ -623,7 +641,7 @@ def render(t, scroll=True):
                 px = tile(sp, n, y + 1 + yy, regs, 'spr')
             for xx in range(8):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
-                if c and x + xx < 256 and y + 1 + yy < 240:
+                if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10:
                     p[x + xx, y + 1 + yy] = NES_PALETTE[
                         v[0x3f10 + (attr & 3) * 4 + c] & 63]
     return img
