@@ -702,6 +702,8 @@ class Tracer:
                 if self.chr[b:b + 0x2000] == bytes(vram[:0x2000]):
                     self.cnrom_bank = b
                     break
+            if not self.banked:
+                self.mreg[8] = self.cnrom_bank >> 13
         self.oam[:] = oam
         self.pad_shift = list(shift)
 
@@ -762,18 +764,30 @@ class Tracer:
             self._exec(int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE) + over)
             self.frames += 1
             return
+        # CNROM games may switch the CHR bank partway down the picture
+        # (after a timed loop, with no sprite 0): run those frames a line
+        # at a time so the change is logged at its scanline. The total is
+        # the same, so the game sees no difference.
+        cnrom = not self.banked and len(self.chr) > 0x2000
+        if cnrom:
+            self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+                                self.sc_nt, self.ctrl)]
         if y0 < 239:
             # Rendering is tested when the beam gets there, not at the top
             # of the frame: some games switch it on after their NMI work.
             hit = int(VBLANK_END + SCANLINE * (y0 + 3))
-            over = self._exec(hit - VBLANK_END + over)
+            if cnrom:
+                over = self._by_lines(0, hit - VBLANK_END, over)
+            else:
+                over = self._exec(hit - VBLANK_END + over)
             if self.mask & 0x18:
                 self.s0 = 1
             # A sprite-0 split: run the rest of the picture a line at a
             # time so scroll and pattern-table changes after the hit are
             # logged at their scanline (for lab.py's renderer).
-            self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
-                                self.sc_nt, self.ctrl)]
+            if not cnrom:
+                self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+                                    self.sc_nt, self.ctrl)]
             left = FRAME_CYCLES - hit         # the same total as one slice
             n = int(SCANLINE)
             # The hit is timed at line y0 + 3 whatever the sprite looks
@@ -790,9 +804,27 @@ class Tracer:
             if len(self.scroll_log) == 1:
                 self.scroll_log = []
             over = self._exec(left + over)
+        elif cnrom:
+            over = self._by_lines(0, FRAME_CYCLES - VBLANK_END, over)
+            if len(self.scroll_log) == 1:
+                self.scroll_log = []
         else:
             over = self._exec(FRAME_CYCLES - VBLANK_END + over)
         self.frames += 1
+
+    def _by_lines(self, first, budget, over):
+        """Run `budget` cycles from scanline `first` a line at a time with
+        cur_line set (so register writes are logged at their line), the
+        rest in one slice. Returns the overshoot, as _exec does."""
+        n = int(SCANLINE)
+        line = first
+        while budget > n and line < 240:
+            self.cur_line = line
+            over = self._exec(n + over)
+            budget -= n
+            line += 1
+        self.cur_line = -1
+        return self._exec(budget + over)
 
     # ---- I/O ---------------------------------------------------------
     def _io_read(self, addr):
@@ -889,7 +921,9 @@ class Tracer:
             return (r[1 + 2 * h + r[6 + h]] * 0x1000 + (a & 0xfff)) % n
         if m == MMC5 and self.banked:
             return self._mmc5_chr(a) % n
-        return (self.cnrom_bank + a) % n        # CNROM: the bank is copied into vram
+        if not self.banked:                     # CNROM: the bank is copied into vram
+            return (self.mreg[8] * 0x2000 + a) % n
+        return (self.cnrom_bank + a) % n
 
     def _mmc5_chr(self, a):
         """MMC5 CHR offset. There are two register sets: A ($5120-$5127)
@@ -1013,6 +1047,9 @@ class Tracer:
             self.vram[:0x2000] = self.chr[bank:bank + 0x2000]
             self.cnrom_bank = bank
             self.mreg[9] = 0
+            self.mreg[8] = bank >> 13           # for the renderer's bank log
+            if self.cur_line >= 0:              # switched mid-picture
+                self.bank_log.append((self.cur_line, tuple(self.mreg)))
 
     # ---- CPU ---------------------------------------------------------
     def _exec(self, budget):
