@@ -183,36 +183,36 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and two of those were then annotated in depth by experiment with
+One hundred and three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
 
 1942, 1943, Adventure Island, Adventure Island II, Adventures of Lolo, Bad
-Dudes, Baseball Stars, Batman, Battletoads, Battletoads & Double Dragon,
-Bionic Commando, Blades of Steel, Blaster Master, Bomberman, A Boy and His
-Blob, Bubble Bobble, Bucky O'Hare, Castlevania, Castlevania II: Simon's
-Quest, Castlevania III: Dracula's Curse, Chip 'n Dale Rescue Rangers, Chip
-'n Dale Rescue Rangers 2, Commando, Contra, Crash 'n' the Boys: Street
-Challenge, Crystalis, Darkwing Duck, Double Dragon, Double Dragon II: The
-Revenge, Double Dragon III: The Sacred Stones, Dragon Warrior, Dragon
-Warrior II, Dragon Warrior III, Dragon Warrior IV, DuckTales, DuckTales 2,
-Faxanadu, Final Fantasy, Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins,
-Gradius, The Guardian Legend, Ice Climber, Ice Hockey, Ikari Warriors,
-Jackal, Journey to Silius, Kickle Cubicle, Kirby's Adventure, Kung Fu,
-Legacy of the Wizard, The Legend of Zelda, Life Force, Little Nemo: The
-Dream Master, Little Samson, Maniac Mansion, Marble Madness, Mega Man,
-Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear,
-Metal Storm, Metroid, Mighty Final Fight, Mike Tyson's Punch-Out!!, Ninja
-Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man, Paperboy, Power
-Blade, R.C. Pro-Am, Rad Racer, River City Ransom, Rush'n Attack, Rygar,
-Shadowgate, Shatterhand, Snake Rattle 'n' Roll, Solstice, StarTropics,
-Super C, Super Dodge Ball, Super Mario Bros., Super Mario Bros. 2, Super
-Mario Bros. 3, TaleSpin, Tecmo Bowl, Tecmo Super Bowl, Teenage Mutant
-Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage
-Mutant Ninja Turtles: Tournament Fighters, Tetris, Tiny Toon Adventures,
-TMNT III: The Manhattan Project, Top Gun, Zelda II: The Adventure of Link,
-Zoda's Revenge: StarTropics II.
+Dudes, Baseball Stars, Bases Loaded, Batman, Battletoads, Battletoads &
+Double Dragon, Bionic Commando, Blades of Steel, Blaster Master,
+Bomberman, A Boy and His Blob, Bubble Bobble, Bucky O'Hare, Castlevania,
+Castlevania II: Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n
+Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Commando, Contra,
+Crash 'n' the Boys: Street Challenge, Crystalis, Darkwing Duck, Double
+Dragon, Double Dragon II: The Revenge, Double Dragon III: The Sacred
+Stones, Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon
+Warrior IV, DuckTales, DuckTales 2, Faxanadu, Final Fantasy, Gargoyle's
+Quest II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian Legend, Ice
+Climber, Ice Hockey, Ikari Warriors, Jackal, Journey to Silius, Kickle
+Cubicle, Kirby's Adventure, Kung Fu, Legacy of the Wizard, The Legend of
+Zelda, Life Force, Little Nemo: The Dream Master, Little Samson, Maniac
+Mansion, Marble Madness, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4,
+Mega Man 5, Mega Man 6, Metal Gear, Metal Storm, Metroid, Mighty Final
+Fight, Mike Tyson's Punch-Out!!, Ninja Gaiden, Ninja Gaiden II, Ninja
+Gaiden III, Pac- Man, Paperboy, Power Blade, R.C. Pro-Am, Rad Racer, River
+City Ransom, Rush'n Attack, Rygar, Shadowgate, Shatterhand, Snake Rattle
+'n' Roll, Solstice, StarTropics, Super C, Super Dodge Ball, Super Mario
+Bros., Super Mario Bros. 2, Super Mario Bros. 3, TaleSpin, Tecmo Bowl,
+Tecmo Super Bowl, Teenage Mutant Ninja Turtles, Teenage Mutant Ninja
+Turtles II: The Arcade Game, Teenage Mutant Ninja Turtles: Tournament
+Fighters, Tetris, Tiny Toon Adventures, TMNT III: The Manhattan Project,
+Top Gun, Zelda II: The Adventure of Link, Zoda's Revenge: StarTropics II.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
