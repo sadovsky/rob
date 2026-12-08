@@ -872,23 +872,32 @@ class Disassembler:
 
     def _stack_bump(self, routine, depth):
         """Argument bytes a routine skips by rewriting a return address in
-        place: tsx, then the low byte at $0101+2*depth,X stored back with N
-        added (depth 0 is the routine's own caller; depth 1 the caller of
-        a routine that calls this one first thing). A routine that starts
-        by calling such a helper skips the helper's N for its own caller.
+        place: tsx, then the low byte at $0101+2*depth,X (one further per
+        byte pushed before the tsx) stored back with N added (depth 0 is
+        the routine's own caller; depth 1 the caller of a routine that
+        calls this one first thing). A routine that starts by calling such
+        a helper skips the helper's N for its own caller. N is an
+        immediate added in, or else the highest constant Y the routine
+        reads its arguments with through a pointer made from that address.
 
             tsx / lda $0103,X / ... / lda #N / adc p / sta $0103,X / ... / rts
+            pha / tsx / lda $0102,X / sta p / ldy #1 / lda (p),Y / ... / sta $0102,X
         """
         if depth > 1 or not self.in_prg(routine):
             return 0
         pc, tsx, prev = routine, False, []
-        slot = 0x0101 + 2 * depth
-        for _ in range(28):
+        pushed, ptr, y, top = 0, None, None, 0
+        for _ in range(40):
             info = self.insn(pc) if self.in_prg(pc) else None
             if info is None:
                 return 0
             mnemonic, mode, length = info
-            if mnemonic == 'tsx':
+            slot = 0x0101 + 2 * depth + pushed
+            if mnemonic in ('pha', 'php') and not tsx:
+                pushed += 1
+            elif mnemonic in ('pla', 'plp') and not tsx:
+                return 0
+            elif mnemonic == 'tsx':
                 tsx = True
             elif (mnemonic == 'sta' and mode == 'abx' and tsx and
                   self.operand(pc, mode) == slot):
@@ -898,6 +907,9 @@ class Disassembler:
                         n = self.prg[p1 + 1 - 0x8000]
                     elif m2 == 'lda' and md2 == 'imm' and m1 == 'adc':
                         n = self.prg[p2 + 1 - 0x8000]
+                last = [m for m, _md, _p in prev if m not in ('tsx', 'clc')]
+                if not n and last and last[-1] == 'adc':
+                    n = top
                 return n if 1 <= n <= 8 else 0
             elif mnemonic == 'jsr' and not tsx:
                 n = self._stack_bump(self.operand(pc, mode), depth + 1)
@@ -906,6 +918,21 @@ class Disassembler:
             elif mnemonic in ('jmp', 'rts', 'rti', 'brk', 'txs') or (
                     mode == 'rel' and self.operand(pc, mode) <= pc):
                 return 0
+            # The pointer made from the return address, and the constant
+            # Y the arguments are read with through it.
+            if (mnemonic == 'sta' and mode == 'zp' and prev and tsx and
+                    prev[-1][0] == 'lda' and prev[-1][1] == 'abx' and
+                    self.operand(prev[-1][2], 'abx') == slot):
+                ptr = self.operand(pc, mode)
+            if mnemonic == 'ldy':
+                y = self.operand(pc, mode) if mode == 'imm' else None
+            elif mnemonic in ('iny', 'dey') and y is not None:
+                y = (y + (1 if mnemonic == 'iny' else -1)) & 0xff
+            elif mnemonic == 'tay':
+                y = None
+            if (mode == 'iny' and ptr is not None and y is not None and
+                    self.operand(pc, mode) == ptr):
+                top = max(top, y)
             prev.append((mnemonic, mode, pc))
             pc += length
         return 0
