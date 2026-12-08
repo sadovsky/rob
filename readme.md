@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and sixty of those were then annotated in depth by experiment with
+One hundred and sixty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -202,8 +202,8 @@ Revenge, Double Dragon III: The Sacred Stones, Double Dribble, Dragon
 Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
 DuckTales, DuckTales 2, Déjà Vu, Faxanadu, Felix the Cat, Final Fantasy,
 Friday the 13th, Galaga, Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins,
-Gradius, The Guardian Legend, Gun-Nac, Ice Climber, Ice Hockey, Ikari
-Warriors, Jackal, Journey to Silius, Joust, Kabuki: Quantum Fighter,
+Gradius, The Guardian Legend, Gun-Nac, Gun.Smoke, Ice Climber, Ice Hockey,
+Ikari Warriors, Jackal, Journey to Silius, Joust, Kabuki: Quantum Fighter,
 Karnov, Kickle Cubicle, Kid Niki: Radical Ninja, Kirby's Adventure, Kung
 Fu, Legacy of the Wizard, The Legend of Zelda, Legendary Wings, Life
 Force, Little Nemo: The Dream Master, Little Samson, Lode Runner, Low G
