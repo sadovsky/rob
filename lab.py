@@ -592,6 +592,16 @@ def render(t, scroll=True):
     else:
         shown = [0x18] * 240
 
+    # PPUCTRL at each line (sprite size and pattern table): a split may
+    # switch them, so sprites above it use the value in force there.
+    ctrl_y = []
+    cur, k = slog[0][4], 1
+    for y in range(240):
+        while k < len(slog) and slog[k][0] < y:
+            cur = slog[k][4]
+            k += 1
+        ctrl_y.append(cur)
+
     # The palette for each line: the one in VRAM, or, when the game changed
     # it while the picture was drawn, the one in force at that line.
     plog = getattr(t, 'pal_log', None) or []
@@ -668,10 +678,15 @@ def render(t, scroll=True):
         y, n, attr, x = t.oam[s * 4:s * 4 + 4]
         if y >= 0xef:
             continue
+        c0 = ctrl_y[min(y + 1, 239)]
+        tall = bool(c0 & 0x20)
+        sp = 0x1000 if c0 & 8 else 0
         rows = 16 if tall else 8
         for yy in range(rows):
             sy = rows - 1 - yy if attr & 0x80 else yy
             regs = spr_regs.get((s, y + 1 + yy))
+            if y + 1 + yy < 240 and not tall:
+                sp = 0x1000 if ctrl_y[y + 1 + yy] & 8 else 0
             if tall:
                 px = tile(0x1000 if n & 1 else 0, (n & 0xfe) + (sy >> 3), y + 1 + yy,
                           regs, 'spr')
