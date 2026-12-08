@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and forty-seven of those were then annotated in depth by experiment with
+One hundred and forty-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -222,8 +222,8 @@ Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game,
 Teenage Mutant Ninja Turtles: Tournament Fighters, Tetris, Tiny Toon
 Adventures, TMNT III: The Manhattan Project, Top Gun, Top Gun: The Second
 Mission, Ultima: Exodus, Uninvited, Wario's Woods, Willow, Wizards &
-Warriors, Yoshi, Zanac, Zelda II: The Adventure of Link, Zoda's Revenge:
-StarTropics II.
+Warriors, Yoshi, Yoshi's Cookie, Zanac, Zelda II: The Adventure of Link,
+Zoda's Revenge: StarTropics II.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
