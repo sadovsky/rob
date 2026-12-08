@@ -532,6 +532,11 @@ def render(t, scroll=True):
             [(0, t.scx, t.scy if t.scy < 240 else 0, t.sc_nt, t.ctrl)]
     else:
         slog = [(0, 0, 0, t.ctrl & 3, t.ctrl)]
+    # Single-screen boards (AxROM, MMC1's one-screen modes) show one
+    # physical table, and may switch it mid-frame (status bars).
+    one = getattr(t, 'one_screen', False)
+    page = [t.one_screen_page(regs_at(y)) if one else None for y in range(240)]
+
     def background(draw):
         _, ox, wy0, k0, ctrl = slog[0]
         nxt = 1
@@ -553,7 +558,8 @@ def render(t, scroll=True):
             for sx in range(-(ox & 7), 256 if not mmc2 else 264 - (ox & 7), 8):
                 wx = ox + sx
                 tx = (wx % 256) // 8
-                nt = bases[k0 ^ ((wx // 256) & 1) ^ (ky << 1)]
+                nt = bases[k0 ^ ((wx // 256) & 1) ^ (ky << 1)] if page[y] is None \
+                    else 0x2000 + 0x400 * page[y]
                 n = v[nt + ty * 32 + tx]
                 if mmc2:
                     regs = latched(y)

@@ -299,6 +299,7 @@ class Tracer:
         self.dmc_loop = False
         self.oam_page = 2
         self.mreg = [0] * 10
+        self.one_screen = self.mapper in (1, 7) and self.banked
         self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
         if self.banked:
             if self.mapper == 1:
@@ -565,6 +566,24 @@ class Tracer:
                 self._store(slot)
             self._open_ctx()
 
+    def one_screen_page(self, regs=None):
+        """The nametable a single-screen board shows (0 or 1), or None
+        when the board is not in a single-screen mode."""
+        r = self.mreg if regs is None else regs
+        if self.mapper == 7:
+            return r[9]
+        if self.mapper == 1 and self.banked and (r[2] & 3) < 2:
+            return r[2] & 1
+        return None
+
+    def _nt_fold(self, va):
+        """Nametable address -> where it is kept. The four logical tables
+        are kept apart and mirrored when drawn, except on boards switching
+        a single screen, where the switch says which physical table a
+        write reaches."""
+        p = self.one_screen_page()
+        return va if p is None else 0x2000 | (p << 10) | (va & 0x3ff)
+
     def coverage(self):
         """A number that grows whenever something new is executed or read."""
         if self.banked:
@@ -620,6 +639,7 @@ class Tracer:
                 r[0] = val & 3
         elif m == 7:
             r[0] = val & 0x0f
+            r[9] = (val >> 4) & 1           # which nametable fills the screen
         elif m == 11:
             r[0] = val & 3
             r[9] = val >> 4                 # CHR bank, for lab.py's renderer
@@ -787,6 +807,8 @@ class Tracer:
                 return self.oam[self.oamaddr]
             if r == 7:
                 va = self.vaddr & 0x3fff
+                if 0x2000 <= va < 0x3f00 and self.one_screen:
+                    va = self._nt_fold(va)
                 if va >= 0x3f00:
                     val = self.vram[va]
                 else:
@@ -943,6 +965,8 @@ class Tracer:
                 self.latch ^= 1
             elif r == 7:
                 va = self.vaddr & 0x3fff
+                if 0x2000 <= va < 0x3f00 and self.one_screen:
+                    va = self._nt_fold(va)
                 if va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
                     self.vram[va] = val
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
