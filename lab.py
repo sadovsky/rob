@@ -508,7 +508,16 @@ def render(t, scroll=True):
 
     def table(k):
         """Where logical nametable k lives: itself if the game wrote it,
-        else its mirror (the tracer keeps the four tables unfolded)."""
+        else its mirror (the tracer keeps the four tables unfolded). With
+        the mirroring known, only the mirrored twin can stand in: a table
+        neither of the pair holds anything in is blank."""
+        if vert is not None and getattr(t, 'mirror', None) in ('v', 'h'):
+            twin = k ^ 2 if vert else k ^ 1
+            for j in (k, twin):
+                base = 0x2000 + 0x400 * j
+                if any(v[base:base + 0x3c0]):
+                    return base
+            return 0x2000 + 0x400 * k
         order = [k, k ^ 2, k ^ 1] if vert else [k, k ^ 1, k ^ 2]
         for j in order + [0]:
             base = 0x2000 + 0x400 * j
