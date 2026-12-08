@@ -489,6 +489,12 @@ def render(t, scroll=True):
     img = Image.new('RGB', (256, 240))
     p = img.load()
     vert = getattr(t, 'mirror_v', None)      # header: vertical mirroring?
+    # The board's mirroring register, where it has one, overrides the
+    # header (games set it, and some headers say otherwise).
+    reg_vert = t._reg_vertical() if hasattr(t, '_reg_vertical') else None
+    if reg_vert is not None:
+        vert = reg_vert
+    mirror_known = reg_vert is not None or getattr(t, 'mirror', None) in ('v', 'h')
     ext = False
     if mmc2:
         vert = not t.mreg[5] & 1             # $f000
@@ -511,7 +517,7 @@ def render(t, scroll=True):
         else its mirror (the tracer keeps the four tables unfolded). With
         the mirroring known, only the mirrored twin can stand in: a table
         neither of the pair holds anything in is blank."""
-        if vert is not None and getattr(t, 'mirror', None) in ('v', 'h'):
+        if vert is not None and mirror_known:
             twin = k ^ 2 if vert else k ^ 1
             for j in (k, twin):
                 base = 0x2000 + 0x400 * j
