@@ -648,6 +648,20 @@ def write_index(results, skipped, path):
             f'<td><span class="bar" style="width:{ex * 0.6:.0f}px"></span> {ex:.0f}%{fault}</td>'
             f'<td>{guess:,}</td><td>{r["tables"]}</td>'
             f'<td>{r["gg_sites"]}</td><td>{r["labels"]}</td><td>{ext}</td></tr>')
+    # Other library-wide pages in overview/ (any page that is not a game's),
+    # linked by their own <title>.
+    fixed = {'meta', 'shared-routines', 'tas'}
+    slugs = {r.get('slug') for r in results}
+    odir = os.path.join(os.path.dirname(path), 'overview')
+    studies = []
+    for name in sorted(os.listdir(odir)) if os.path.isdir(odir) else []:
+        stem = name[:-5]
+        if not name.endswith('.html') or stem in slugs or stem in fixed:
+            continue
+        m = re.search(r'<title>([^<]*)', open(os.path.join(odir, name), errors='replace').read())
+        studies.append(f'<a href="overview/{name}">{m.group(1) if m else stem}</a>')
+    studies_txt = (f'<p>Studies across the library: {", ".join(studies)}.</p>'
+                   if studies else '')
     by_mapper = collections.Counter(g['mapper'] for g in skipped)
     skipped_txt = ', '.join(f'mapper {m}: {n}' for m, n in by_mapper.most_common())
     with open(path, 'w') as f:
@@ -666,6 +680,7 @@ def write_index(results, skipped, path):
                 f'<a href="overview/shared-routines.html">which games share code</a>, '
                 f'<a href="overview/tas.html">what the code offers a tool-assisted run</a>. '
                 f'Games annotated in depth have a "how it runs" page.</p>'
+                f'{studies_txt}'
                 f'<p class="dim">Not yet supported (bank-switched boards): '
                 f'{len(skipped)} games — {skipped_txt}.</p>'
                 f'<table><tr><th>Game</th><th>Mapper</th><th>PRG</th><th>Code</th>'
