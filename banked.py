@@ -289,7 +289,7 @@ class Analysis:
                 for t in d.jump_targets:
                     if not d.in_prg(t) or not d.is_code[t - 0x8000]:
                         continue
-                    if self._elsewhere(v, t):
+                    if self._elsewhere(v, t) or self._inside_run(v, t):
                         continue
                     s = (t >> 13) & 3
                     u = v.units[s]
@@ -343,6 +343,25 @@ class Analysis:
                     or to in calls[so]:
                 return False
         return True
+
+    def _inside_run(self, v, t):
+        """True when t is reached only from other slots and falls inside
+        an instruction the execution log saw run in the bank this view has
+        at t: the jump was meant for another bank (one switched in just
+        before it, on a path the log never took)."""
+        code = getattr(self.log, 'code', None)
+        srcs = v.dis.code_xref.get(t)
+        to = v.off(t)
+        if code is None or not srcs or to is None or code[to]:
+            return False
+        if any((src >> 13) == (t >> 13) for src in srcs):
+            return False
+        lo = to & ~0x1fff
+        for k in range(1, 3):
+            o = to - k
+            if o >= lo and code[o] and cdl_mod._op_len(self.prg[o]) > k:
+                return True
+        return False
 
     # -- addressing ------------------------------------------------------
     def home_addr(self, off):
