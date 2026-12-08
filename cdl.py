@@ -213,6 +213,14 @@ def header_mirror(rom):
     return '4' if f6 & 8 else 'v' if f6 & 1 else 'h'
 
 
+def _pal(va):
+    """Where a palette address is kept: $3F20-$3FFF repeat $3F00-$3F1F,
+    and $3F10/$14/$18/$1C (the sprite palettes' colour 0) are the same
+    bytes as $3F00/$04/$08/$0C."""
+    va = 0x3f00 | (va & 0x1f)
+    return va & ~0x10 if va & 0x13 == 0x10 else va
+
+
 class Tracer:
     def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None):
         self.mem = bytearray(0x10000)
@@ -939,7 +947,7 @@ class Tracer:
                 if 0x2000 <= va < 0x3f00:
                     va = self._nt_fold(va)
                 if va >= 0x3f00:
-                    val = self.vram[va]
+                    val = self.vram[_pal(va)]
                 else:
                     val = self.vbuf
                     if self.vbuf_off >= 0:
@@ -1127,6 +1135,8 @@ class Tracer:
                 va = self.vaddr & 0x3fff
                 if 0x2000 <= va < 0x3f00:
                     va = self._nt_write_fold(va)
+                if va >= 0x3f00:
+                    va = _pal(va)
                 if va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
                     self.vram[va] = val
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
