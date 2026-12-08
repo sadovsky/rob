@@ -756,6 +756,21 @@ def main():
           f'{len(an.views)} views; code {s["code_bytes"]} bytes '
           + ' '.join(f'{k}={v}' for k, v in sorted(s['by_origin'].items()))
           + f'; {s["tables"]} tables', file=sys.stderr)
+    shown = 0
+    for v in an.views:
+        for w in v.dis.warnings:
+            if shown == 10:
+                break
+            # '$pc: ...' -> 'bank:pc: ...' for the bank the view has there
+            m = re.match(r'\$([0-9a-f]{4})(.*)', w)
+            if m:
+                pc = int(m.group(1), 16)
+                u = v.units[(pc >> 13) & 3] if pc >= 0x8000 else None
+                w = (f"{an.bank_of(u):02x}:" if u is not None else "") + m.group(1) + m.group(2)
+            print('warning:', w, file=sys.stderr)
+            shown += 1
+    if s['warnings'] > shown:
+        print(f'... {s["warnings"] - shown} more warnings', file=sys.stderr)
     labels = load_labels(args.labels, an)
     meta = {}
     if args.labels and os.path.exists(args.labels):
