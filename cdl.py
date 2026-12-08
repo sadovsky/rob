@@ -673,6 +673,8 @@ class Tracer:
             elif addr < 0xc000:
                 if not addr & 1 and m in (4, 119):
                     r[9] = 2 | (val & 1)    # mirroring
+                    if self.cur_line >= 0:  # switched mid-picture
+                        self.bank_log.append((self.cur_line, tuple(r)))
                 return
             elif addr < 0xe000:
                 if addr & 1:

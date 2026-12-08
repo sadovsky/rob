@@ -528,11 +528,19 @@ def render(t, scroll=True):
                 bases[k] = canon
     # Once the game has switched mirroring the tracer keeps each physical
     # table in place ($2000/$2400): map the logical tables onto them.
-    if getattr(t, 'nt_active', False):
+    # The mirroring can change mid-frame (a cockpit or status bar), so
+    # this is worked out per line from the registers in effect.
+    def bases_at(y):
+        if not getattr(t, 'nt_active', False):
+            return bases
+        r = regs_at(y)
+        out = list(bases)
         for k in range(4):
-            pg = t.nt_page(k)
+            pg = t.nt_page(k, r)
             if pg is not None:
-                bases[k] = 0x2000 + 0x400 * pg
+                out[k] = 0x2000 + 0x400 * pg
+        return out
+    line_bases = {}
     # The scroll at each scanline: from the top of the frame, then each
     # change the game made while the picture was drawn (raster splits).
     if scroll:
@@ -558,6 +566,9 @@ def render(t, scroll=True):
                     wy0, k0 = yy - (ln + 1), k
                 nxt += 1
             bg = 0x1000 if ctrl & 0x10 else 0
+            if y not in line_bases:
+                line_bases[y] = bases_at(y)
+            lb = line_bases[y]
             wy = wy0 + y
             ky = (wy // 240) & 1
             ty, fy = (wy % 240) // 8, (wy % 240) & 7
@@ -566,7 +577,7 @@ def render(t, scroll=True):
             for sx in range(-(ox & 7), 256 if not mmc2 else 264 - (ox & 7), 8):
                 wx = ox + sx
                 tx = (wx % 256) // 8
-                nt = bases[k0 ^ ((wx // 256) & 1) ^ (ky << 1)] if page[y] is None \
+                nt = lb[k0 ^ ((wx // 256) & 1) ^ (ky << 1)] if page[y] is None \
                     else 0x2000 + 0x400 * page[y]
                 n = v[nt + ty * 32 + tx]
                 if mmc2:
