@@ -1747,7 +1747,8 @@ class Listing:
                 mnemonic, mode, length = info
                 if mode in ('abs', 'abx', 'aby') and mnemonic[:2] in (
                         'ld', 'an', 'or', 'eo', 'cm', 'cp', 'bi', 'ad', 'sb', 'ls', 'ro'):
-                    if dis.read(pc + 1) | (dis.read(pc + 2) << 8) in (0x4016, 0x4017):
+                    port = dis.read(pc + 1) | (dis.read(pc + 2) << 8)
+                    if port in (0x4016, 0x4017) and not self._zapper_test(pc, port):
                         return True
                 if mode == 'abs' and mnemonic[:2] == 'st' and \
                         dis.read(pc + 1) | (dis.read(pc + 2) << 8) == 0x4016:
@@ -1765,6 +1766,17 @@ class Listing:
                 pc += length
         return strobe and depth > 0 and any(
             dis.in_prg(c) and self._reads_pad(c, limit, 0) for c in calls)
+
+    def _zapper_test(self, pc, port):
+        """Is the port read at pc a light-gun test rather than a pad read:
+        `lda $4017` followed by `and #` keeping only bit 3 (light) and/or
+        bit 4 (trigger)? A pad read keeps bit 0 (or bits 0-1)."""
+        dis = self.dis
+        if port != 0x4017 or dis.insn(pc)[0] != 'lda':
+            return False
+        nxt = dis.insn(pc + 3)
+        return bool(nxt and nxt[0] == 'and' and nxt[1] == 'imm'
+                    and dis.read(pc + 4) in (0x08, 0x10, 0x18))
 
     # -- naming --------------------------------------------------------
     def name_of(self, addr):
