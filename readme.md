@@ -183,50 +183,51 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and sixty-six of those were then annotated in depth by experiment with
+One hundred and sixty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
 
 1942, 1943, Abadox, Adventure Island, Adventure Island 3, Adventure Island
 II, Adventures of Lolo, Adventures of Lolo 2, Adventures of Lolo 3,
-Arkanoid, Bad Dudes, Baseball Stars, Bases Loaded, Batman, Battletoads,
-Battletoads & Double Dragon, Bionic Commando, Blades of Steel, Blaster
-Master, Bomberman, Bomberman II, A Boy and His Blob, Bubble Bobble, Bucky
-O'Hare, BurgerTime, Castlevania, Castlevania II: Simon's Quest,
-Castlevania III: Dracula's Curse, Chip 'n Dale Rescue Rangers, Chip 'n
-Dale Rescue Rangers 2, Clash at Demonhead, Cobra Triangle, Commando,
-Contra, Contra Force, Crash 'n' the Boys: Street Challenge, Crystalis,
-Darkwing Duck, Destiny of an Emperor, Dig Dug II, Double Dragon, Double
-Dragon II: The Revenge, Double Dragon III: The Sacred Stones, Double
-Dribble, Dragon Spirit: The New Legend, Dragon Warrior, Dragon Warrior II,
-Dragon Warrior III, Dragon Warrior IV, DuckTales, DuckTales 2, Déjà Vu,
-Faxanadu, Felix the Cat, Final Fantasy, Friday the 13th, Galaga,
-Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian
-Legend, Gun-Nac, Gun.Smoke, Ice Climber, Ice Hockey, Ikari Warriors,
-Jackal, Journey to Silius, Joust, Kabuki: Quantum Fighter, Karnov, Kickle
-Cubicle, Kid Niki: Radical Ninja, Kirby's Adventure, Kung Fu, Legacy of
-the Wizard, The Legend of Zelda, Legendary Wings, Life Force, Little Nemo:
-The Dream Master, Little Samson, Lode Runner, Low G Man: The Low Gravity
-Man, The Magic of Scheherazade, Maniac Mansion, Marble Madness, Mega Man,
-Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear,
-Metal Storm, Metroid, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's
-Punch- Out!!, Milon's Secret Castle, Monster Party, NES Open Tournament
-Golf, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man, Paperboy,
-Power Blade, Pro Wrestling, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
-Racer II, Rampage, River City Ransom, Rush'n Attack, Rygar, Section Z,
-Shadow of the Ninja, Shadowgate, Shatterhand, The Simpsons: Bart vs. the
-Space Mutants, Skate or Die!, Slalom, Smash T.V., Snake Rattle 'n' Roll,
-Snake's Revenge, Solomon's Key, Solstice, Spelunker, Spy Hunter, Star
-Soldier, StarTropics, Street Fighter 2010, Strider, Super C, Super Dodge
-Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario Bros. 3,
-TaleSpin, Tecmo Bowl, Tecmo Super Bowl, Teenage Mutant Ninja Turtles,
-Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage Mutant Ninja
-Turtles: Tournament Fighters, Tetris, Tiny Toon Adventures, TMNT III: The
-Manhattan Project, Top Gun, Top Gun: The Second Mission, Track & Field,
-Track & Field II, Trojan, Ultima: Exodus, Uninvited, Volleyball, Wario's
-Woods, Willow, Wizards & Warriors, Xevious, Yoshi, Yoshi's Cookie, Zanac,
-Zelda II: The Adventure of Link, Zoda's Revenge: StarTropics II.
+Arkanoid, Bad Dudes, Baseball Stars, Bases Loaded, Batman, The Battle of
+Olympus, Battletoads, Battletoads & Double Dragon, Bionic Commando, Blades
+of Steel, Blaster Master, Bomberman, Bomberman II, A Boy and His Blob,
+Bubble Bobble, Bucky O'Hare, BurgerTime, Castlevania, Castlevania II:
+Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n Dale Rescue
+Rangers, Chip 'n Dale Rescue Rangers 2, Clash at Demonhead, Cobra
+Triangle, Commando, Contra, Contra Force, Crash 'n' the Boys: Street
+Challenge, Crystalis, Darkwing Duck, Destiny of an Emperor, Dig Dug II,
+Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
+Sacred Stones, Double Dribble, Dragon Spirit: The New Legend, Dragon
+Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
+DuckTales, DuckTales 2, Déjà Vu, Faxanadu, Felix the Cat, Final Fantasy,
+Friday the 13th, Galaga, Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins,
+Gradius, The Guardian Legend, Gun-Nac, Gun.Smoke, Ice Climber, Ice Hockey,
+Ikari Warriors, Jackal, Journey to Silius, Joust, Kabuki: Quantum Fighter,
+Karnov, Kickle Cubicle, Kid Niki: Radical Ninja, Kirby's Adventure, Kung
+Fu, Legacy of the Wizard, The Legend of Zelda, Legendary Wings, Life
+Force, Little Nemo: The Dream Master, Little Samson, Lode Runner, Low G
+Man: The Low Gravity Man, The Magic of Scheherazade, Maniac Mansion,
+Marble Madness, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5,
+Mega Man 6, Metal Gear, Metal Storm, Metroid, Mighty Bomb Jack, Mighty
+Final Fight, Mike Tyson's Punch- Out!!, Milon's Secret Castle, Monster
+Party, NES Open Tournament Golf, Ninja Gaiden, Ninja Gaiden II, Ninja
+Gaiden III, Pac- Man, Paperboy, Power Blade, Pro Wrestling, R.B.I.
+Baseball, R.C. Pro- Am, Rad Racer, Rad Racer II, Rampage, River City
+Ransom, Rush'n Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate,
+Shatterhand, The Simpsons: Bart vs. the Space Mutants, Skate or Die!,
+Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge, Solomon's Key,
+Solstice, Spelunker, Spy Hunter, Star Soldier, StarTropics, Street Fighter
+2010, Strider, Super C, Super Dodge Ball, Super Mario Bros., Super Mario
+Bros. 2, Super Mario Bros. 3, TaleSpin, Tecmo Bowl, Tecmo Super Bowl,
+Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade
+Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Tetris, Tiny Toon
+Adventures, TMNT III: The Manhattan Project, Top Gun, Top Gun: The Second
+Mission, Track & Field, Track & Field II, Trojan, Ultima: Exodus,
+Uninvited, Volleyball, Wario's Woods, Willow, Wizards & Warriors, Xevious,
+Yoshi, Yoshi's Cookie, Zanac, Zelda II: The Adventure of Link, Zoda's
+Revenge: StarTropics II.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
