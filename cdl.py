@@ -313,6 +313,17 @@ class Tracer:
         self.dmc_len = 1
         self.dmc_period = DMC_PERIOD[0]
         self.dmc_loop = False
+        # DMC IRQ: raised when a sample that does not loop finishes with the
+        # IRQ enabled ($4010 bit 7); cleared by a $4015 write or by $4010
+        # with bit 7 clear. Some games run their frame work off it.
+        self.dmc_irq = False
+        self.dmc_irq_en = False
+        self.dmc_start = False      # a $4015 write just started a sample
+        # CPU cycles run before the current slice. The DMC output unit's
+        # timer runs all the time, so a new sample's second byte is
+        # fetched at its next tick (a multiple of the period from power-on
+        # here), not a full period after the first.
+        self.cyc_total = 0
         self.oam_page = 2
         self.mreg = [0] * 10
         self.one_screen = self.mapper in (1, 7) and self.banked
@@ -741,8 +752,14 @@ class Tracer:
         if self.mapper == MMC5 and self.banked:     # all work RAM, and ExRAM
             self._mmc5_wram(self.wram_bank)
             snap += ((bytes(self.wram_banks), bytes(self.mem[0x5c00:0x6000])),)
+        extra = {}
         if self.nt_active or self._nt_mode is not None:
-            snap += ({'nt_active': self.nt_active, 'nt_mode': self._nt_mode},)
+            extra.update(nt_active=self.nt_active, nt_mode=self._nt_mode)
+        if self.dmc_irq or self.dmc_irq_en:
+            extra.update(dmc_irq=self.dmc_irq, dmc_irq_en=self.dmc_irq_en)
+        extra['cyc_total'] = self.cyc_total
+        if extra:
+            snap += (extra,)
         return snap
 
     def restore(self, snap):
@@ -758,6 +775,9 @@ class Tracer:
         extra = snap[-1] if len(snap) > 7 and isinstance(snap[-1], dict) else {}
         self.nt_active = extra.get('nt_active', False)
         self._nt_mode = extra.get('nt_mode')
+        self.dmc_irq = extra.get('dmc_irq', False)
+        self.dmc_irq_en = extra.get('dmc_irq_en', False)
+        self.cyc_total = extra.get('cyc_total', 0)
         if len(snap) > 7 and not isinstance(snap[7], dict):
             banks, exram = snap[7]
             self.wram_banks[:] = banks
@@ -935,6 +955,8 @@ class Tracer:
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
                 return val
             return 0
+        if addr == 0x4015:
+            return (0x80 if self.dmc_irq else 0) | (0x10 if self.dmc_left else 0)
         if addr == 0x4016 or addr == 0x4017:
             n = addr - 0x4016
             if self.strobe:
@@ -1088,6 +1110,17 @@ class Tracer:
                 else:
                     self.vaddr = (self.vaddr & 0x7f00) | val
                     self._t_pending = False
+                    if self.cur_line < 0 or not self.mask & 0x18:
+                        # Outside the picture the address is also the
+                        # scroll the next frame starts from (the PPU's t
+                        # register): a game that ends its vblank work on a
+                        # PPUADDR write, with no PPUSCROLL after it, is
+                        # drawn from there ($2000 gives Y = 2: bit 13 is
+                        # the fine Y).
+                        v = self.vaddr
+                        self.scx = (v & 31) * 8 + (self.scx & 7)
+                        self.scy = ((v >> 5) & 31) * 8 + ((v >> 12) & 7)
+                        self.sc_nt = (v >> 10) & 3
                     self._mid_scroll(self.vaddr)
                 self.latch ^= 1
             elif r == 7:
@@ -1106,14 +1139,19 @@ class Tracer:
         elif addr == 0x4010:
             self.dmc_period = DMC_PERIOD[val & 15]
             self.dmc_loop = bool(val & 0x40)
+            self.dmc_irq_en = bool(val & 0x80)
+            if not val & 0x80:
+                self.dmc_irq = False
         elif addr == 0x4013:
             self.dmc_len = val * 16 + 1
         elif addr == 0x4015:
+            self.dmc_irq = False
             if not val & 0x10:
                 self.dmc_left = 0
             elif not self.dmc_left:
                 self.dmc_left = self.dmc_len
                 self.dmc_next = 0
+                self.dmc_start = True
         elif addr == 0x4016:
             if self.strobe & 1 and not val & 1:
                 self.pad_shift[0] = self.pad[0]
@@ -1145,7 +1183,34 @@ class Tracer:
                 self.bank_log.append((self.cur_line, tuple(self.mreg)))
 
     # ---- CPU ---------------------------------------------------------
+    def _dmc_first(self, cyc, budget):
+        """A sample started `cyc` cycles into a slice of `budget`: its
+        first byte is fetched now, the next at the output timer's next
+        tick, then one a period. Returns the cycles the fetch takes."""
+        self.dmc_start = False
+        self.dmc_left -= 1
+        if not self.dmc_left:
+            if self.dmc_loop:
+                self.dmc_left = self.dmc_len
+            elif self.dmc_irq_en:
+                self.dmc_irq = True
+        now = self.cyc_total + cyc
+        p = self.dmc_period
+        tick = now + (-now % p or p)
+        self.dmc_next = tick - self.cyc_total - budget
+        return DMC_STEAL
+
     def _exec(self, budget):
+        """_exec_slice, split where a DMC sample ends with its IRQ enabled
+        so the IRQ is taken at that cycle, not at the start of the slice."""
+        if self.dmc_left and self.dmc_irq_en and not self.dmc_loop:
+            end = self.dmc_next + (self.dmc_left - 1) * self.dmc_period + 1
+            if end < budget:
+                over = self._exec_slice(max(end, 1))
+                return self._exec_slice(budget - max(end, 1) + over)
+        return self._exec_slice(budget)
+
+    def _exec_slice(self, budget):
         """Run until `budget` cycles are consumed. Returns the (negative
         or zero) overshoot so the caller can carry it into the next slice."""
         mem = self.mem
@@ -1173,20 +1238,23 @@ class Tracer:
                 cyc += DMC_STEAL
                 t += self.dmc_period
                 self.dmc_left -= 1
-                if not self.dmc_left and self.dmc_loop:
-                    self.dmc_left = self.dmc_len
+                if not self.dmc_left:
+                    if self.dmc_loop:
+                        self.dmc_left = self.dmc_len
+                    elif self.dmc_irq_en:
+                        self.dmc_irq = True
             self.dmc_next = t - budget
         ea = 0
         val = 0
         last_back = -1
         last_cyc = 0
         burned = False
-        irq_now = self.irq_line
+        irq_now = self.irq_line or self.dmc_irq
 
         while cyc < budget:
             if irq_now:
                 irq_now = False
-                if self.irq_line and not self.i:
+                if (self.irq_line or self.dmc_irq) and not self.i:
                     last_back = -1
                     mem[0x100 + sp] = pc >> 8
                     mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
@@ -1471,6 +1539,8 @@ class Tracer:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
                         cyc += 513               # sprite DMA halts the CPU
+                    elif ea == 0x4015 and self.dmc_start:
+                        cyc += self._dmc_first(cyc, budget)
             elif kind == K_JSR:
                 ret = pc - 1
                 mem[0x100 + sp] = ret >> 8
@@ -1530,6 +1600,8 @@ class Tracer:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
                         cyc += 513               # sprite DMA halts the CPU
+                    elif ea == 0x4015 and self.dmc_start:
+                        cyc += self._dmc_first(cyc, budget)
             elif kind == K_STY:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = y
@@ -1539,6 +1611,8 @@ class Tracer:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
                         cyc += 513               # sprite DMA halts the CPU
+                    elif ea == 0x4015 and self.dmc_start:
+                        cyc += self._dmc_first(cyc, budget)
             elif kind == K_TAX:
                 x = rz = rn = a
             elif kind == K_TAY:
@@ -1617,7 +1691,7 @@ class Tracer:
                 c = p & 1; rz = 0 if p & 2 else 1
                 self.i = (p >> 2) & 1; self.d = (p >> 3) & 1
                 v = (p >> 6) & 1; rn = p & 0x80
-                irq_now = self.irq_line
+                irq_now = self.irq_line or self.dmc_irq
             elif kind == K_RTI:
                 p = mem[0x100 + ((sp + 1) & 0xff)]
                 lo = mem[0x100 + ((sp + 2) & 0xff)]
@@ -1629,7 +1703,7 @@ class Tracer:
                 pc = lo | (hi << 8)
                 if pc not in jsr_returns:     # not back to an interrupted spot
                     indirect.setdefault(pc, set()).add(('rti', ipc))
-                irq_now = self.irq_line
+                irq_now = self.irq_line or self.dmc_irq
             elif kind == K_TXS:
                 sp = x
             elif kind == K_TSX:
@@ -1638,7 +1712,7 @@ class Tracer:
                 self.i = 1
             elif kind == K_CLI:
                 self.i = 0
-                irq_now = self.irq_line
+                irq_now = self.irq_line or self.dmc_irq
             elif kind == K_CLD:
                 self.d = 0
             elif kind == K_SED:
@@ -1659,6 +1733,7 @@ class Tracer:
                 pc = mem[0xfffe] | (mem[0xffff] << 8)
 
         self._save(a, x, y, sp, pc, c, v, rz, rn)
+        self.cyc_total += cyc
         return budget - cyc
 
     def _save(self, a, x, y, sp, pc, c, v, rz, rn):
