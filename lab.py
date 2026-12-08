@@ -691,16 +691,20 @@ def cmd_view(args, ix):
     cols = min(len(shots), 6)
     rows = (len(shots) + cols - 1) // cols
     scale = 2 if len(shots) == 1 else 1
-    sheet = Image.new('RGB', (cols * 256, rows * 240))
+    # Cells are separated by a GAP-pixel band (so a picture that continues
+    # across a cell edge is not read as one shifted image).
+    gap = 4 if len(shots) > 1 else 0
+    sheet = Image.new('RGB', (cols * (256 + gap) - gap, rows * (240 + gap) - gap),
+                      (255, 0, 255))
     for i, (_n, img) in enumerate(shots):
-        sheet.paste(img, ((i % cols) * 256, (i // cols) * 240))
+        sheet.paste(img, ((i % cols) * (256 + gap), (i // cols) * (240 + gap)))
     # Cells past the last frame: a grey cross on dark grey, so they are not
     # read as black (blanked) frames.
     if len(shots) % cols:
         from PIL import ImageDraw
         d = ImageDraw.Draw(sheet)
         for i in range(len(shots), rows * cols):
-            x, y = (i % cols) * 256, (i // cols) * 240
+            x, y = (i % cols) * (256 + gap), (i // cols) * (240 + gap)
             d.rectangle([x, y, x + 255, y + 239], fill=(48, 48, 48))
             d.line([x, y, x + 255, y + 239], fill=(96, 96, 96), width=3)
             d.line([x, y + 239, x + 255, y], fill=(96, 96, 96), width=3)
