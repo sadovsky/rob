@@ -304,6 +304,7 @@ class Tracer:
         self.latch = 0
         self.vaddr = 0
         self._t_pending = False             # first PPUADDR write done, second not yet
+        self._blank_addr = False            # PPUADDR set mid-picture with rendering off
         self.vbuf = 0
         self.oamaddr = 0
         self.scx = self.scy = self.sc_nt = 0    # last scroll written (for lab.py view)
@@ -827,6 +828,10 @@ class Tracer:
         self.bank_log = [(0, tuple(self.mreg))]
         self.scroll_log = []
         self.mask_log = [(0, self.mask)]
+        self._blank_addr = False
+        # The palette at the top of the picture, then after each change
+        # made while it is drawn (for lab.py's renderer).
+        self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
         mmc5 = self.mapper == MMC5 and self.banked
         # A PPUMASK write is drawn from its own line when the line loop
         # below runs it (an MMC3 IRQ handler starts a line, in the
@@ -1087,9 +1092,21 @@ class Tracer:
                     self.vaddr = (self.vaddr & ~0x0c00) | ((val & 3) << 10)
                 self._mid_scroll(None)
             elif r == 1:
+                was = self.mask
                 self.mask = val
                 if self.cur_line >= 0:      # rendering switched mid-picture
                     self.mask_log.append((self.cur_line + self._mask_next, val))
+                    if self._blank_addr and val & 0x18 and not was & 0x18:
+                        # Rendering back on after a PPUADDR write made
+                        # while it was off (a status bar set up in a
+                        # blanked gap): the picture goes on from there.
+                        self._blank_addr = False
+                        v = self.vaddr
+                        self.scroll_log.append((
+                            self.cur_line + self._mask_next,
+                            (v & 31) * 8 + (self.scx & 7),
+                            ((v >> 5) & 31) * 8 + ((v >> 12) & 7),
+                            (v >> 10) & 3, self.ctrl))
             elif r == 3:
                 self.oamaddr = val
             elif r == 4:
@@ -1118,6 +1135,8 @@ class Tracer:
                 else:
                     self.vaddr = (self.vaddr & 0x7f00) | val
                     self._t_pending = False
+                    if self.cur_line >= 0 and not self.mask & 0x18:
+                        self._blank_addr = True
                     if self.cur_line < 0 or not self.mask & 0x18:
                         # Outside the picture the address is also the
                         # scroll the next frame starts from (the PPU's t
@@ -1139,6 +1158,13 @@ class Tracer:
                     va = _pal(va)
                 if va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
                     self.vram[va] = val
+                    if va >= 0x3f00 and self.cur_line >= 0 and hasattr(self, 'pal_log'):
+                        ln = self.cur_line + self._mask_next
+                        pal = bytes(self.vram[0x3f00:0x3f20])
+                        if self.pal_log[-1][0] == ln:
+                            self.pal_log[-1] = (ln, pal)
+                        else:
+                            self.pal_log.append((ln, pal))
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
         elif addr == 0x4014:
             self.oam_page = val

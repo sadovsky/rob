@@ -592,6 +592,22 @@ def render(t, scroll=True):
     else:
         shown = [0x18] * 240
 
+    # The palette for each line: the one in VRAM, or, when the game changed
+    # it while the picture was drawn, the one in force at that line.
+    plog = getattr(t, 'pal_log', None) or []
+    if len(plog) > 1:
+        pal_y = []
+        cur = plog[0][1]
+        k = 1
+        for y in range(240):
+            while k < len(plog) and plog[k][0] <= y:
+                cur = plog[k][1]
+                k += 1
+            pal_y.append(cur)
+    else:
+        whole = bytes(v[0x3f00:0x3f20])
+        pal_y = [whole] * 240
+
     def background(draw):
         _, ox, wy0, k0, ctrl = slog[0]
         nxt = 1
@@ -642,7 +658,7 @@ def render(t, scroll=True):
                     if 0 <= sx + x < 256:
                         c = row[x] if bg_on else 0
                         p[sx + x, y] = NES_PALETTE[
-                            v[0x3f00 + (pal * 4 + c if c else 0)] & 63]
+                            pal_y[y][pal * 4 + c if c else 0] & 63]
             if mmc2:
                 sprite_fetches(y)
     if mmc2:
@@ -665,7 +681,7 @@ def render(t, scroll=True):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
                 if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10:
                     p[x + xx, y + 1 + yy] = NES_PALETTE[
-                        v[0x3f10 + (attr & 3) * 4 + c] & 63]
+                        pal_y[y + 1 + yy][0x10 + (attr & 3) * 4 + c] & 63]
     return img
 
 
