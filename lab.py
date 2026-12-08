@@ -267,7 +267,7 @@ class ListingIndex:
         tag = f'{bank:02x}:' if bank is not None else ''
         lab = it.get('label', '')
         if it['kind'] == 'code':
-            return (f'{tag}{it["addr"]}  {lab:<17s} {it["op"]} {it.get("arg", "")}'
+            return (f'{tag}{it["addr"]}  {lab:<17s} {it["op"]} {it.get("arg") or ""}'
                     f'{"   ; guess" if it.get("origin") == "guess" else ""}'
                     + ''.join(f'   ; operand byte ${o["addr"]} = {o["name"]}'
                               for o in it.get('operand_labels', ())))
@@ -307,7 +307,7 @@ class ListingIndex:
             for it in items:
                 if self.routine_name(it):
                     cur, at = it['label'], int(it['addr'], 16)
-                arg = it.get('arg', '')
+                arg = it.get('arg') or ''
                 bare = re.search(r'\$[0-9a-fA-F]{4}\b', arg) is not None
                 if it.get('ref') == want and (
                         name is None or name in arg or bare):
