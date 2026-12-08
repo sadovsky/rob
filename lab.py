@@ -118,12 +118,13 @@ class Bench:
         genie = tuple(Bench.always_genie) + tuple(genie)
         fceux_ram = Bench.fceux_ram
         self.rom = disasm.load_ines(rom_path)
-        prg = cdl.genie_patch(self.rom['prg'], genie, lambda code, addr, value, hits: print(
-            f'; genie {code}: ${addr:04x} <- ${value:02x} '
-            f'({hits} ROM byte{"s" if hits != 1 else ""} patched)'),
-            mapper=self.rom['mapper'])
+        prg, live = cdl.genie_split(self.rom['prg'], genie, self.rom['mapper'],
+            lambda code, addr, value, hits: print(
+                f'; genie {code}: ${addr:04x} <- ${value:02x} ' + (
+                    '(applied to whichever bank is mapped there)' if hits == 'live'
+                    else f'({hits} ROM byte{"s" if hits != 1 else ""} patched)')))
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
-        self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'])
+        self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'], genie=live)
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
         # A banked board with a single fixed 32 KB PRG (some MMC1 games) is

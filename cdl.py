@@ -208,9 +208,12 @@ _M5_SIZE = 34
 
 
 class Tracer:
-    def __init__(self, prg, chr_rom=b'', mapper=None):
+    def __init__(self, prg, chr_rom=b'', mapper=None, genie=()):
         self.mem = bytearray(0x10000)
         self.mapper = mapper
+        # Game Genie codes whose address can hold more than one ROM byte:
+        # applied to whichever bank is mapped there, as the device does.
+        self.genie_live = [genie_mod.decode(c) for c in genie]
         self.banked = mapper in BANKED_MAPPERS
         self.wram = mapper not in NO_WRAM
         self.bus = 0
@@ -388,6 +391,10 @@ class Tracer:
             if old >= 0:
                 self._store(slot)
             mem[0x8000 + w:0xa000 + w] = rom[off:off + 0x2000]
+            for addr, value, compare in self.genie_live:
+                if 0x8000 + w <= addr < 0xa000 + w and (
+                        compare is None or mem[addr] == compare):
+                    mem[addr] = value
             self.code[w:w + 0x2000] = self.rom_code[off:off + 0x2000]
             self.data[w:w + 0x2000] = self.rom_data[off:off + 0x2000]
             self.slots[slot] = off
@@ -1702,6 +1709,23 @@ def genie_offsets(addr, size, mapper=None):
     return list(range(addr & 0x1fff, size, 0x2000))
 
 
+def genie_split(prg, codes, mapper=None, report=None):
+    """(PRG with the codes that can only mean one ROM byte patched in,
+    codes to apply live). On a bank-switched board an address in a
+    switchable window holds whichever bank is mapped at the moment, so
+    those codes go to the Tracer, which patches each bank as it is mapped."""
+    static, live = [], []
+    for code in codes:
+        addr, _v, _c = genie_mod.decode(code)
+        many = mapper in BANKED_MAPPERS and len(genie_offsets(addr, len(prg), mapper)) > 1
+        (live if many else static).append(code)
+    for code in live:
+        if report:
+            addr, value, _c = genie_mod.decode(code)
+            report(code, addr, value, 'live')
+    return genie_patch(prg, static, report, mapper), tuple(live)
+
+
 def genie_patch(prg, codes, report=None, mapper=None):
     """PRG with Game Genie codes applied. The device only sees the CPU
     address, so on a bank-switched cart a code hits that address in every
@@ -1729,8 +1753,8 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     to a pooled state, plays a short burst of random input, and pools the
     result if it executed or read anything new. Returns (Tracer, RamObserver)."""
     rng = random.Random(seed)
-    prg = genie_patch(rom['prg'], genie_codes, mapper=rom.get('mapper'))
-    t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
+    prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live)
     t.error = None
     obs = RamObserver()
     A, B, SELECT, START = 0x01, 0x02, 0x04, 0x08
@@ -2206,8 +2230,8 @@ def cdl_path_for(rom_path):
 
 
 def trace_run(rom, steps, genie_codes=(), progress=None):
-    prg = genie_patch(rom['prg'], genie_codes, mapper=rom.get('mapper'))
-    t = Tracer(bytes(prg), rom['chr'], rom['mapper'])
+    prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live)
     t.error = None
     total = sum(n for _, n in steps)
     try:
