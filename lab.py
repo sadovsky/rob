@@ -1218,6 +1218,18 @@ def main():
         '-n', type=int, default=30, help='lines to print (default 30); or give ADDR-END')
     add('args', cmd_args, 'addr', script=False)
     args = ap.parse_args()
+    if args.cmd in ('watch', 'who'):
+        # watch takes the script first and who last; accept either order
+        # for both. A script has a space, '*' or ':', or is a bare button.
+        toks = [args.script] + args.addrs if args.cmd == 'watch' \
+            else args.addrs + [args.script]
+        def scriptish(t):
+            return any(c in t for c in ' *:') or t.lower() in BUTTONS \
+                or t.lower() == 'idle'
+        hits = [t for t in toks if scriptish(t)]
+        if len(hits) == 1:
+            args.script = hits[0]
+            args.addrs = [t for t in toks if t is not hits[0]]
     Bench.fceux_ram = args.fceux_ram
     Bench.always_genie = tuple(args.gg)
     ix = ListingIndex(args.listing) if args.listing else None
