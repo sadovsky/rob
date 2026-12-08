@@ -714,10 +714,18 @@ def cmd_changes(args, ix):
           + (f'; {len(noise)} noisy bytes left out' if noise else '') + ')')
 
 
-def parse_addrs(specs):
-    """Hex addresses, each a single one or a range A-B (inclusive)."""
+def parse_addrs(specs, ix=None):
+    """Hex addresses, each a single one or a range A-B (inclusive), or a
+    RAM label name from the listing."""
     out = []
+    by_name = {n: a for a, n in ix.ram_names.items()} if ix else {}
     for spec in specs:
+        if spec in by_name:
+            out.append(by_name[spec])
+            continue
+        if not re.fullmatch(r'\$?[0-9a-fA-F]+(-\$?[0-9a-fA-F]+)?', spec):
+            sys.exit(f'{spec!r} is not a hex address, a range or a RAM label'
+                     + ('' if ix else ' (give --listing to use label names)'))
         lo, _, hi = spec.partition('-')
         lo = int(lo.lstrip('$'), 16)
         hi = int(hi.lstrip('$'), 16) if hi else lo
@@ -726,7 +734,7 @@ def parse_addrs(specs):
 
 
 def cmd_watch(args, ix):
-    addrs = parse_addrs(args.addrs)
+    addrs = parse_addrs(args.addrs, ix)
     b = Bench(args.rom, args.state)
     print('frame  step            ' + ' '.join(f'{a:04x}' for a in addrs))
     last = [None]
@@ -751,7 +759,7 @@ _RMW = {'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 
 
 def cmd_who(args, ix):
-    watch = set(parse_addrs(args.addrs))
+    watch = set(parse_addrs(args.addrs, ix))
     b = Bench(args.rom, args.state)
     t = b.t
     mem = t.mem
