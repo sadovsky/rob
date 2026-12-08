@@ -307,9 +307,17 @@ class ListingIndex:
             for it in items:
                 if self.routine_name(it):
                     cur, at = it['label'], int(it['addr'], 16)
+                arg = it.get('arg', '')
+                bare = re.search(r'\$[0-9a-fA-F]{4}\b', arg) is not None
                 if it.get('ref') == want and (
-                        name is None or name in it.get('arg', '')):
-                    out.append((self.within(cur, at, it), self.fmt(it, bank)))
+                        name is None or name in arg or bare):
+                    line = self.fmt(it, bank)
+                    if name is not None and name not in arg:
+                        # A banked address the listing could not pin to
+                        # one bank (a call from the fixed bank): it may
+                        # mean this bank or another mapped at the address.
+                        line += '   ; bank not resolved'
+                    out.append((self.within(cur, at, it), line))
         return out
 
     @staticmethod
