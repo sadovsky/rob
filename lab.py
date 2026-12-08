@@ -1277,7 +1277,12 @@ def main():
     add('freeze', cmd_freeze, 'pairs')
     add('genie', cmd_genie, 'codes')
     add('sprites', cmd_sprites)
-    add('find', cmd_find, 'values').add_argument('--keep')
+    p = add('find', cmd_find, 'values')
+    p.description = ('RAM bytes holding any of VALUES (hex) after SCRIPT. To '
+                     'track one quantity through several moments, run it once '
+                     'per moment with the value seen then and the same --keep '
+                     'FILE: each run keeps only the candidates of the last.')
+    p.add_argument('--keep', help='file of candidates to narrow and update')
     add('dump', cmd_dump, script='opt').add_argument('--range', default='0000-07ff')
     p = add('cover', cmd_cover)
     p.add_argument('--cdl', help='default: <rom>.cdl.json')
