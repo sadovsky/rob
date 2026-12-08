@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and seventy of those were then annotated in depth by experiment with
+One hundred and seventy-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -215,15 +215,15 @@ Storm, Metroid, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's Punch-
 Out!!, Milon's Secret Castle, Monster Party, NES Open Tournament Golf,
 Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man, Panic
 Restaurant, Paperboy, Power Blade, Pro Wrestling, R.B.I. Baseball, R.C.
-Pro- Am, Rad Racer, Rad Racer II, Rampage, River City Ransom, Rush'n
-Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate, Shatterhand,
-The Simpsons: Bart vs. the Space Mutants, Skate or Die!, Slalom, Smash
-T.V., Snake Rattle 'n' Roll, Snake's Revenge, Solomon's Key, Solstice,
-Spelunker, Spy Hunter, Star Soldier, StarTropics, Street Fighter 2010,
-Strider, Super C, Super Dodge Ball, Super Mario Bros., Super Mario Bros.
-2, Super Mario Bros. 3, TaleSpin, Tecmo Bowl, Tecmo Super Bowl, Teenage
-Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game,
-Teenage Mutant Ninja Turtles: Tournament Fighters, Tetris, Tiny Toon
+Pro- Am, Rad Racer, Rad Racer II, Rampage, River City Ransom, RoboCop 2,
+Rush'n Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate,
+Shatterhand, The Simpsons: Bart vs. the Space Mutants, Skate or Die!,
+Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge, Solomon's Key,
+Solstice, Spelunker, Spy Hunter, Star Soldier, StarTropics, Street Fighter
+2010, Strider, Super C, Super Dodge Ball, Super Mario Bros., Super Mario
+Bros. 2, Super Mario Bros. 3, TaleSpin, Tecmo Bowl, Tecmo Super Bowl,
+Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade
+Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Tetris, Tiny Toon
 Adventures, TMNT III: The Manhattan Project, Top Gun, Top Gun: The Second
 Mission, Track & Field, Track & Field II, Trojan, Ultima: Exodus,
 Uninvited, Volleyball, Wario's Woods, Willow, Wizards & Warriors, Xevious,
