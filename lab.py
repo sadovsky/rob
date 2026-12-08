@@ -124,7 +124,8 @@ class Bench:
                     '(applied to whichever bank is mapped there)' if hits == 'live'
                     else f'({hits} ROM byte{"s" if hits != 1 else ""} patched)')))
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
-        self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'], genie=live)
+        self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'], genie=live,
+                            mirror=cdl.header_mirror(self.rom))
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
         # A banked board with a single fixed 32 KB PRG (some MMC1 games) is
@@ -525,6 +526,13 @@ def render(t, scroll=True):
             canon = 0x2000 + 0x400 * (k & (1 if vert else 2))
             if any(v[canon:canon + 0x3c0]):
                 bases[k] = canon
+    # Once the game has switched mirroring the tracer keeps each physical
+    # table in place ($2000/$2400): map the logical tables onto them.
+    if getattr(t, 'nt_active', False):
+        for k in range(4):
+            pg = t.nt_page(k)
+            if pg is not None:
+                bases[k] = 0x2000 + 0x400 * pg
     # The scroll at each scanline: from the top of the frame, then each
     # change the game made while the picture was drawn (raster splits).
     if scroll:

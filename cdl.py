@@ -207,10 +207,23 @@ _M5_LINE = 33           # scanline counter
 _M5_SIZE = 34
 
 
+def header_mirror(rom):
+    """Nametable mirroring from the iNES header: '4' four-screen, 'v' or 'h'."""
+    f6 = rom.get('flags6', 0)
+    return '4' if f6 & 8 else 'v' if f6 & 1 else 'h'
+
+
 class Tracer:
-    def __init__(self, prg, chr_rom=b'', mapper=None, genie=()):
+    def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None):
         self.mem = bytearray(0x10000)
         self.mapper = mapper
+        self.mirror = mirror                # header: 'v', 'h', '4' (four-screen) or None
+        # Nametables are kept as four logical tables and mirrored when drawn
+        # until the game switches mirroring (vertical <-> horizontal); from
+        # then on writes go where the mirroring sends them, so a table left
+        # over from the other mode cannot be drawn by mistake.
+        self.nt_active = False
+        self._nt_mode = None                # last vertical/horizontal mode seen
         # Game Genie codes whose address can hold more than one ROM byte:
         # applied to whichever bank is mapped there, as the device does.
         self.genie_live = [genie_mod.decode(c) for c in genie]
@@ -576,13 +589,59 @@ class Tracer:
             return r[2] & 1
         return None
 
+    def _reg_vertical(self, regs=None):
+        """Vertical (True) or horizontal (False) mirroring as the board's
+        register sets it; None for a single-screen mode or no register."""
+        r = self.mreg if regs is None else regs
+        if self.mirror == '4' or self.one_screen_page(regs) is not None:
+            return None
+        if self.mapper == 1 and self.banked:
+            return (r[2] & 3) == 2
+        if self.mapper in (4, 119) and r[9] & 2:
+            return not r[9] & 1
+        if self.mapper == MMC2 and self.banked:
+            return not r[5] & 1
+        return None
+
+    def nt_page(self, k, regs=None):
+        """The physical nametable (0 or 1) logical table k (0-3) is under
+        the mirroring in effect, or None when that is not known."""
+        p = self.one_screen_page(regs)
+        if p is not None:
+            return p
+        vert = self._reg_vertical(regs)
+        if vert is None:
+            return None
+        return k & 1 if vert else k >> 1
+
     def _nt_fold(self, va):
-        """Nametable address -> where it is kept. The four logical tables
-        are kept apart and mirrored when drawn, except on boards switching
-        a single screen, where the switch says which physical table a
-        write reaches."""
-        p = self.one_screen_page()
+        """Nametable address -> where it is kept. Single-screen modes
+        always reach their one physical table; otherwise the four logical
+        tables are kept apart (and mirrored when drawn) until the game has
+        switched mirroring, after which the mirroring decides."""
+        p = self.nt_page((va >> 10) & 3) if self.nt_active else self.one_screen_page()
         return va if p is None else 0x2000 | (p << 10) | (va & 0x3ff)
+
+    def _nt_write_fold(self, va):
+        vert = self._reg_vertical()
+        if vert is not None and not self.nt_active:
+            if self._nt_mode is not None and vert != self._nt_mode:
+                self._nt_activate(self._nt_mode)
+            self._nt_mode = vert
+        return self._nt_fold(va)
+
+    def _nt_activate(self, was_vertical):
+        """Fold the four logical tables into the two physical ones the
+        previous mirroring made them: each physical table takes the copy
+        kept in its own place, or else the other one mapped to it."""
+        v = self.vram
+        tab = [bytes(v[0x2000 + 0x400 * k:0x2400 + 0x400 * k]) for k in range(4)]
+        pairs = ((0, 2), (1, 3)) if was_vertical else ((0, 1), (2, 3))
+        for page, (a, b) in enumerate(pairs):
+            keep = tab[a] if any(tab[a]) or not any(tab[b]) else tab[b]
+            v[0x2000 + 0x400 * page:0x2400 + 0x400 * page] = keep
+        v[0x2800:0x3000] = bytes(0x800)
+        self.nt_active = True
 
     def coverage(self):
         """A number that grows whenever something new is executed or read."""
@@ -611,6 +670,8 @@ class Tracer:
                 else:
                     r[0] = val
             elif addr < 0xc000:
+                if not addr & 1 and m in (4, 119):
+                    r[9] = 2 | (val & 1)    # mirroring
                 return
             elif addr < 0xe000:
                 if addr & 1:
@@ -675,6 +736,8 @@ class Tracer:
         if self.mapper == MMC5 and self.banked:     # all work RAM, and ExRAM
             self._mmc5_wram(self.wram_bank)
             snap += ((bytes(self.wram_banks), bytes(self.mem[0x5c00:0x6000])),)
+        if self.nt_active or self._nt_mode is not None:
+            snap += ({'nt_active': self.nt_active, 'nt_mode': self._nt_mode},)
         return snap
 
     def restore(self, snap):
@@ -687,7 +750,10 @@ class Tracer:
         for k, val in zip(self._STATE, regs):
             setattr(self, k, val)
         self.mem[:0x800] = ram
-        if len(snap) > 7:
+        extra = snap[-1] if len(snap) > 7 and isinstance(snap[-1], dict) else {}
+        self.nt_active = extra.get('nt_active', False)
+        self._nt_mode = extra.get('nt_mode')
+        if len(snap) > 7 and not isinstance(snap[7], dict):
             banks, exram = snap[7]
             self.wram_banks[:] = banks
             self.wram_bank = mreg[_M5_WRAM] & 7
@@ -837,7 +903,7 @@ class Tracer:
                 return self.oam[self.oamaddr]
             if r == 7:
                 va = self.vaddr & 0x3fff
-                if 0x2000 <= va < 0x3f00 and self.one_screen:
+                if 0x2000 <= va < 0x3f00:
                     va = self._nt_fold(va)
                 if va >= 0x3f00:
                     val = self.vram[va]
@@ -997,8 +1063,8 @@ class Tracer:
                 self.latch ^= 1
             elif r == 7:
                 va = self.vaddr & 0x3fff
-                if 0x2000 <= va < 0x3f00 and self.one_screen:
-                    va = self._nt_fold(va)
+                if 0x2000 <= va < 0x3f00:
+                    va = self._nt_write_fold(va)
                 if va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
                     self.vram[va] = val
                 self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
@@ -1645,7 +1711,7 @@ def align_movie(rom, steps, probe=4000, progress=None):
     alignment that reaches the most code (a run in sync gets furthest)."""
     best = (-1, 0)
     for skip in range(5):
-        t = Tracer(rom['prg'], rom['chr'], rom['mapper'])
+        t = Tracer(rom['prg'], rom['chr'], rom['mapper'], mirror=header_mirror(rom))
         try:
             for action, _n in steps[skip:skip + probe]:
                 t.frame(action)
@@ -1813,7 +1879,7 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     result if it executed or read anything new. Returns (Tracer, RamObserver)."""
     rng = random.Random(seed)
     prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
-    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live)
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom))
     t.error = None
     obs = RamObserver()
     A, B, SELECT, START = 0x01, 0x02, 0x04, 0x08
@@ -2290,7 +2356,7 @@ def cdl_path_for(rom_path):
 
 def trace_run(rom, steps, genie_codes=(), progress=None):
     prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
-    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live)
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom))
     t.error = None
     total = sum(n for _, n in steps)
     try:
