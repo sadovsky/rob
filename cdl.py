@@ -764,30 +764,27 @@ class Tracer:
             self._exec(int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE) + over)
             self.frames += 1
             return
-        # CNROM games may switch the CHR bank partway down the picture
-        # (after a timed loop, with no sprite 0): run those frames a line
-        # at a time so the change is logged at its scanline. The total is
-        # the same, so the game sees no difference.
+        # Bank and scroll writes made while the picture is drawn are logged
+        # at their scanline for lab.py's renderer, so the picture is run a
+        # line at a time: up to the sprite-0 hit and after it, and on CNROM
+        # boards (which may switch CHR after a timed loop, with no sprite
+        # 0) the whole picture. The totals are the same, so the game sees
+        # no difference.
         cnrom = not self.banked and len(self.chr) > 0x2000
-        if cnrom:
-            self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
-                                self.sc_nt, self.ctrl)]
+        self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+                            self.sc_nt, self.ctrl)]
         if y0 < 239:
             # Rendering is tested when the beam gets there, not at the top
             # of the frame: some games switch it on after their NMI work.
             hit = int(VBLANK_END + SCANLINE * (y0 + 3))
-            if cnrom:
-                over = self._by_lines(0, hit - VBLANK_END, over)
-            else:
-                over = self._exec(hit - VBLANK_END + over)
+            # (and banks or scroll set before the hit, early in the
+            # picture, are logged at their line too)
+            over = self._by_lines(0, hit - VBLANK_END, over)
             if self.mask & 0x18:
                 self.s0 = 1
             # A sprite-0 split: run the rest of the picture a line at a
             # time so scroll and pattern-table changes after the hit are
             # logged at their scanline (for lab.py's renderer).
-            if not cnrom:
-                self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
-                                    self.sc_nt, self.ctrl)]
             left = FRAME_CYCLES - hit         # the same total as one slice
             n = int(SCANLINE)
             # The hit is timed at line y0 + 3 whatever the sprite looks
@@ -809,6 +806,7 @@ class Tracer:
             if len(self.scroll_log) == 1:
                 self.scroll_log = []
         else:
+            self.scroll_log = []
             over = self._exec(FRAME_CYCLES - VBLANK_END + over)
         self.frames += 1
 
