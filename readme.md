@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and twenty of those were then annotated in depth by experiment with
+One hundred and twenty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -193,20 +193,20 @@ Arkanoid, Bad Dudes, Baseball Stars, Bases Loaded, Batman, Battletoads,
 Battletoads & Double Dragon, Bionic Commando, Blades of Steel, Blaster
 Master, Bomberman, A Boy and His Blob, Bubble Bobble, Bucky O'Hare,
 Castlevania, Castlevania II: Simon's Quest, Castlevania III: Dracula's
-Curse, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2,
-Commando, Contra, Crash 'n' the Boys: Street Challenge, Crystalis,
-Darkwing Duck, Dig Dug II, Double Dragon, Double Dragon II: The Revenge,
-Double Dragon III: The Sacred Stones, Dragon Warrior, Dragon Warrior II,
-Dragon Warrior III, Dragon Warrior IV, DuckTales, DuckTales 2, Faxanadu,
-Felix the Cat, Final Fantasy, Friday the 13th, Galaga, Gargoyle's Quest
-II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian Legend, Ice
-Climber, Ice Hockey, Ikari Warriors, Jackal, Journey to Silius, Kickle
-Cubicle, Kid Niki: Radical Ninja, Kirby's Adventure, Kung Fu, Legacy of
-the Wizard, The Legend of Zelda, Life Force, Little Nemo: The Dream
-Master, Little Samson, Maniac Mansion, Marble Madness, Mega Man, Mega Man
-2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear, Metal
-Storm, Metroid, Mighty Final Fight, Mike Tyson's Punch- Out!!, Monster
-Party, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man,
+Curse, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Clash
+at Demonhead, Commando, Contra, Crash 'n' the Boys: Street Challenge,
+Crystalis, Darkwing Duck, Dig Dug II, Double Dragon, Double Dragon II: The
+Revenge, Double Dragon III: The Sacred Stones, Dragon Warrior, Dragon
+Warrior II, Dragon Warrior III, Dragon Warrior IV, DuckTales, DuckTales 2,
+Faxanadu, Felix the Cat, Final Fantasy, Friday the 13th, Galaga,
+Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian
+Legend, Ice Climber, Ice Hockey, Ikari Warriors, Jackal, Journey to
+Silius, Kickle Cubicle, Kid Niki: Radical Ninja, Kirby's Adventure, Kung
+Fu, Legacy of the Wizard, The Legend of Zelda, Life Force, Little Nemo:
+The Dream Master, Little Samson, Maniac Mansion, Marble Madness, Mega Man,
+Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear,
+Metal Storm, Metroid, Mighty Final Fight, Mike Tyson's Punch- Out!!,
+Monster Party, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man,
 Paperboy, Power Blade, R.C. Pro-Am, Rad Racer, Rampage, River City Ransom,
 Rush'n Attack, Rygar, Shadowgate, Shatterhand, Smash T.V., Snake Rattle
 'n' Roll, Snake's Revenge, Solomon's Key, Solstice, Spy Hunter,
