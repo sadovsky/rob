@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and thirty-four of those were then annotated in depth by experiment with
+One hundred and thirty-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -198,28 +198,28 @@ Quest, Castlevania III: Dracula's Curse, Chip 'n Dale Rescue Rangers, Chip
 Contra, Crash 'n' the Boys: Street Challenge, Crystalis, Darkwing Duck,
 Dig Dug II, Double Dragon, Double Dragon II: The Revenge, Double Dragon
 III: The Sacred Stones, Double Dribble, Dragon Warrior, Dragon Warrior II,
-Dragon Warrior III, Dragon Warrior IV, DuckTales, DuckTales 2, Faxanadu,
-Felix the Cat, Final Fantasy, Friday the 13th, Galaga, Gargoyle's Quest
-II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian Legend, Ice
-Climber, Ice Hockey, Ikari Warriors, Jackal, Journey to Silius, Joust,
-Kabuki: Quantum Fighter, Kickle Cubicle, Kid Niki: Radical Ninja, Kirby's
-Adventure, Kung Fu, Legacy of the Wizard, The Legend of Zelda, Life Force,
-Little Nemo: The Dream Master, Little Samson, Lode Runner, Maniac Mansion,
-Marble Madness, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5,
-Mega Man 6, Metal Gear, Metal Storm, Metroid, Mighty Final Fight, Mike
-Tyson's Punch- Out!!, Monster Party, Ninja Gaiden, Ninja Gaiden II, Ninja
-Gaiden III, Pac- Man, Paperboy, Power Blade, R.B.I. Baseball, R.C. Pro-Am,
-Rad Racer, Rad Racer II, Rampage, River City Ransom, Rush'n Attack, Rygar,
-Shadow of the Ninja, Shadowgate, Shatterhand, Skate or Die!, Smash T.V.,
-Snake Rattle 'n' Roll, Snake's Revenge, Solomon's Key, Solstice,
-Spelunker, Spy Hunter, StarTropics, Street Fighter 2010, Strider, Super C,
-Super Dodge Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario
-Bros. 3, TaleSpin, Tecmo Bowl, Tecmo Super Bowl, Teenage Mutant Ninja
-Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage Mutant
-Ninja Turtles: Tournament Fighters, Tetris, Tiny Toon Adventures, TMNT
-III: The Manhattan Project, Top Gun, Wario's Woods, Willow, Wizards &
-Warriors, Yoshi, Zelda II: The Adventure of Link, Zoda's Revenge:
-StarTropics II.
+Dragon Warrior III, Dragon Warrior IV, DuckTales, DuckTales 2, Déjà Vu,
+Faxanadu, Felix the Cat, Final Fantasy, Friday the 13th, Galaga,
+Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian
+Legend, Ice Climber, Ice Hockey, Ikari Warriors, Jackal, Journey to
+Silius, Joust, Kabuki: Quantum Fighter, Kickle Cubicle, Kid Niki: Radical
+Ninja, Kirby's Adventure, Kung Fu, Legacy of the Wizard, The Legend of
+Zelda, Life Force, Little Nemo: The Dream Master, Little Samson, Lode
+Runner, Maniac Mansion, Marble Madness, Mega Man, Mega Man 2, Mega Man 3,
+Mega Man 4, Mega Man 5, Mega Man 6, Metal Gear, Metal Storm, Metroid,
+Mighty Final Fight, Mike Tyson's Punch- Out!!, Monster Party, Ninja
+Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man, Paperboy, Power
+Blade, R.B.I. Baseball, R.C. Pro-Am, Rad Racer, Rad Racer II, Rampage,
+River City Ransom, Rush'n Attack, Rygar, Shadow of the Ninja, Shadowgate,
+Shatterhand, Skate or Die!, Smash T.V., Snake Rattle 'n' Roll, Snake's
+Revenge, Solomon's Key, Solstice, Spelunker, Spy Hunter, StarTropics,
+Street Fighter 2010, Strider, Super C, Super Dodge Ball, Super Mario
+Bros., Super Mario Bros. 2, Super Mario Bros. 3, TaleSpin, Tecmo Bowl,
+Tecmo Super Bowl, Teenage Mutant Ninja Turtles, Teenage Mutant Ninja
+Turtles II: The Arcade Game, Teenage Mutant Ninja Turtles: Tournament
+Fighters, Tetris, Tiny Toon Adventures, TMNT III: The Manhattan Project,
+Top Gun, Wario's Woods, Willow, Wizards & Warriors, Yoshi, Zelda II: The
+Adventure of Link, Zoda's Revenge: StarTropics II.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
