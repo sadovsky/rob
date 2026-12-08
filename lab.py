@@ -1232,10 +1232,10 @@ def main():
         # for both. A script has a space, '*' or ':', or is a bare button.
         toks = [args.script] + args.addrs if args.cmd == 'watch' \
             else args.addrs + [args.script]
-        def scriptish(t):
-            return any(c in t for c in ' *:') or t.lower() in BUTTONS \
-                or t.lower() == 'idle'
-        hits = [t for t in toks if scriptish(t)]
+        # ('2a' is both an address and player 2's A: a step with ' ', '*'
+        # or ':' wins over a bare button word.)
+        hits = [t for t in toks if any(c in t for c in ' *:')] or \
+            [t for t in toks if t.lower() in BUTTONS or t.lower() == 'idle']
         if len(hits) == 1:
             args.script = hits[0]
             args.addrs = [t for t in toks if t is not hits[0]]
