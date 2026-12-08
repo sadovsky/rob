@@ -295,6 +295,7 @@ class Tracer:
         self.nmi = False
         self.latch = 0
         self.vaddr = 0
+        self._t_pending = False             # first PPUADDR write done, second not yet
         self.vbuf = 0
         self.oamaddr = 0
         self.scx = self.scy = self.sc_nt = 0    # last scroll written (for lab.py view)
@@ -1038,6 +1039,8 @@ class Tracer:
                 # if the write happens to land inside our vblank window.
                 self.ctrl = val
                 self.sc_nt = val & 3
+                if self._t_pending:          # between the two PPUADDR writes
+                    self.vaddr = (self.vaddr & ~0x0c00) | ((val & 3) << 10)
                 self._mid_scroll(None)
             elif r == 1:
                 self.mask = val
@@ -1047,18 +1050,28 @@ class Tracer:
                 self.oam[self.oamaddr] = val
                 self.oamaddr = (self.oamaddr + 1) & 0xff
             elif r == 5:
+                # PPUSCROLL and PPUADDR share the PPU's address latch: between
+                # the two PPUADDR writes (a mid-frame scroll change), these
+                # writes set bits of the address the second one completes.
                 if self.latch == 0:
                     self.scx = val
                     self.sc_nt = self.ctrl & 3
+                    if self._t_pending:
+                        self.vaddr = (self.vaddr & ~0x001f) | (val >> 3)
                     self._mid_scroll(None)
                 else:
                     self.scy = val
+                    if self._t_pending:
+                        self.vaddr = ((self.vaddr & ~0x73e0) | ((val & 7) << 12)
+                                      | ((val & 0xf8) << 2))
                 self.latch ^= 1
             elif r == 6:
                 if self.latch == 0:
                     self.vaddr = (self.vaddr & 0x00ff) | ((val & 0x3f) << 8)
+                    self._t_pending = True
                 else:
                     self.vaddr = (self.vaddr & 0x7f00) | val
+                    self._t_pending = False
                     self._mid_scroll(self.vaddr)
                 self.latch ^= 1
             elif r == 7:
