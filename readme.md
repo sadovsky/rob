@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and one hundred and six of those were then annotated in depth by experiment with
+One hundred and one hundred and seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -193,17 +193,17 @@ II, Adventures of Lolo, Adventures of Lolo 2, Adventures of Lolo 3,
 Arkanoid, Bad Dudes, Baseball Stars, Bases Loaded, Batman, Battle Chess,
 The Battle of Olympus, Battletoads, Battletoads & Double Dragon, Bionic
 Commando, Blades of Steel, Blaster Master, Bomberman, Bomberman II, Bonk's
-Adventure, A Boy and His Blob, Bubble Bobble, Bucky O'Hare, BurgerTime,
-Captain America and the Avengers, Castlevania, Castlevania II: Simon's
-Quest, Castlevania III: Dracula's Curse, Chip 'n Dale Rescue Rangers, Chip
-'n Dale Rescue Rangers 2, Clash at Demonhead, Cobra Triangle, Commando,
-Contra, Contra Force, Crash 'n' the Boys: Street Challenge, Crystalis,
-Darkwing Duck, Defender of the Crown, Destiny of an Emperor, Dig Dug II,
-Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
-Sacred Stones, Double Dribble, Dragon Spirit: The New Legend, Dragon
-Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
-Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Fantasy Zone, Faria,
-Faxanadu, Felix the Cat, Final Fantasy, Friday the 13th, Galaga,
+Adventure, Boulder Dash, A Boy and His Blob, Bubble Bobble, Bucky O'Hare,
+BurgerTime, Captain America and the Avengers, Castlevania, Castlevania II:
+Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n Dale Rescue
+Rangers, Chip 'n Dale Rescue Rangers 2, Clash at Demonhead, Cobra
+Triangle, Commando, Contra, Contra Force, Crash 'n' the Boys: Street
+Challenge, Crystalis, Darkwing Duck, Defender of the Crown, Destiny of an
+Emperor, Dig Dug II, Double Dragon, Double Dragon II: The Revenge, Double
+Dragon III: The Sacred Stones, Double Dribble, Dragon Spirit: The New
+Legend, Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon
+Warrior IV, Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Fantasy Zone,
+Faria, Faxanadu, Felix the Cat, Final Fantasy, Friday the 13th, Galaga,
 Gargoyle's Quest II, Gauntlet, Ghosts 'n Goblins, Gradius, The Guardian
 Legend, Gun-Nac, Gun.Smoke, Home Alone, Hydlide, Ice Climber, Ice Hockey,
 Ikari Warriors, Jackal, Jackie Chan's Action Kung Fu, Journey to Silius,
