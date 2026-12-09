@@ -807,7 +807,8 @@ def cmd_run(args, ix):
     n = b.play(parse_script(args.script))
     t = b.t
     print(f'ran {n} frames; pc=${t.pc:04x} ppuctrl=${t.ctrl:02x} ppumask=${t.mask:02x}'
-          + (f' banks={[s >> 13 for s in t.slots]}' if t.banked else ''))
+          + (f' banks={[(s >> 13) // banked.native_units(t.mapper) for s in t.slots]}'
+             if t.banked else ''))
     print(f'opcodes executed: {len(b.executed())}; '
           f'non-zero RAM bytes: {sum(1 for x in b.ram() if x)}')
     if args.save:
@@ -1007,7 +1008,7 @@ def cmd_calls(args, ix):
             d, tgt, key = events[len(named)]
             nm_ = ix.routine(key, exact=False) if ix else f'${tgt:04x}'
             if nm_.startswith('+$'):          # no label near: bank:address
-                nm_ = f'{key >> 13:02x}:{tgt:04x}'
+                nm_ = f'{(key >> 13) // banked.native_units(t.mapper):02x}:{tgt:04x}'
             named.append((d, nm_))
     b.play([last], each=lambda n, tok: name_now())
     name_now()
