@@ -184,7 +184,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and forty-three of those were then annotated in depth by experiment with
+Two hundred and forty-four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -224,9 +224,9 @@ Storm, Metroid, Micro Machines, Might and Magic, Mighty Bomb Jack, Mighty
 Final Fight, Mike Tyson's Punch- Out!!, Milon's Secret Castle, Monster in
 My Pocket, Monster Party, Ms. Pac- Man, NARC, NES Open Tournament Golf,
 Nightshade, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Nintendo
-World Cup, Operation Wolf, Pac- Man, Pac-Mania, Panic Restaurant,
-Paperboy, Pipe Dream, Pirates!, Power Blade, Prince of Persia, Pro
-Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
+World Cup, North & South, Operation Wolf, Pac- Man, Pac-Mania, Panic
+Restaurant, Paperboy, Pipe Dream, Pirates!, Power Blade, Prince of Persia,
+Pro Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
 Racer II, Rampage, Rampart, Renegade, River City Ransom, RoadBlasters,
 RoboCop 2, The Rocketeer, Rolling Thunder, Rush'n Attack, Rygar, Section
 Z, Shadow of the Ninja, Shadowgate, Shatterhand, Silent Service, Silver
