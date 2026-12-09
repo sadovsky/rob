@@ -398,10 +398,14 @@ class Disassembler:
         return 0x8000 <= addr <= 0xffff and self.home[(addr >> 13) & 3]
 
     def _untrusted(self, src, target):
-        """An edge from a bank we are only borrowing into one of ours,
+        """An edge from a bank we are only borrowing into another slot,
         which the execution log does not confirm."""
-        return (self.home[(target >> 13) & 3] and not self.home[(src >> 13) & 3]
-                and not (self.cdl is not None and self.cdl.code[target - 0x8000]))
+        ts, ss = (target >> 13) & 3, (src >> 13) & 3
+        if self.home[ss] or ts == ss:
+            return False
+        # Into a home bank, or from one borrowed bank into another: which
+        # bank sits there when the source runs is not this pass's to say.
+        return not (self.cdl is not None and self.cdl.code[target - 0x8000])
 
     def insn(self, pc):
         """(mnemonic, mode, length) at pc, or None for an undefined opcode."""
