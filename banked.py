@@ -276,7 +276,9 @@ def plan(rom, log=None):
                 elif s not in cand:
                     s = max(cand, key=lambda k: ran_in[u][k])
             if sc and 0 < max(sc) < 4 and mapper != 1 and fixed_slot(u) is None \
-                    and not (usual == 'pair' and s == (u & 1)):
+                    and not (usual == 'pair' and s == (u & 1)) and not mode1:
+                # (in MMC3 mode 1 the vote's $8000/$a000 are not the
+                # switchable pair, $a000/$c000: it has no say)
                 # (with 16 KB pairs its calls into the partner half look
                 # like self-references: the log's slot stands)
                 # Only ever read there, never run: a bank whose code is
@@ -395,6 +397,14 @@ class Analysis:
                         continue            # found at an address that part does not run at
                     if getattr(v, 'part_of', None) not in (None, u):
                         continue            # a split bank's extra view speaks only for it
+                    if not v.home[s] and not (log is not None and log.code[(u << 13) | (t & 0x1fff)]):
+                        srcs = d.code_xref.get(t, ())
+                        if srcs and all(not v.home[(x >> 13) & 3] and (x >> 13) != (t >> 13)
+                                        for x in srcs):
+                            # borrowed to borrowed, never run: the bank's own
+                            # view would only speculate on it (disasm's
+                            # untrusted edge); so do not hand it over as proven
+                            continue
                     val = (d.origin[t - 0x8000], t in d.call_targets)
                     old = pool[u].get(t & 0x1fff)
                     if old is None or val[0] < old[0] or (val[1] and not old[1]):

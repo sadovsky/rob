@@ -332,6 +332,7 @@ class Tracer:
         self.rambo = [0, 0, 0]              # rmode, IRQ mode, cycle remainder
         self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
         self.dmc_len = 1
+        self.dmc_addr = 0xc000                # sample start ($4012)
         self.dmc_period = DMC_PERIOD[0]
         self.dmc_loop = False
         # DMC IRQ: raised when a sample that does not loop finishes with the
@@ -866,12 +867,27 @@ class Tracer:
             return                          # MMC5: ROM writes do nothing
         self._remap()
 
+    def _dmc_mark(self):
+        """Log the sample the DMC channel is about to play as data read
+        from ROM (it wraps from $ffff to $8000), with no reading
+        instruction: the slots it sits in count as read."""
+        a, n = self.dmc_addr - 0x8000, self.dmc_len
+        data = self.data
+        while n > 0:
+            k = min(n, 0x8000 - a)
+            data[a:a + k] = b'\x01' * k
+            for b in range(a >> 13, ((a + k - 1) >> 13) + 1):
+                self.readers.add(0x8000 + (b << 13) if b << 13 >= a else 0x8000 + a)
+            n -= k
+            a = 0
+
     # ---- save states --------------------------------------------------
     _STATE = ('a', 'x', 'y', 'sp', 'pc', 'c', 'v', 'd', 'i', 'rz', 'rn',
               'ctrl', 'mask', 'vbl', 's0', 'nmi', 'latch', 'vaddr', 'vbuf',
               'oamaddr', 'strobe', 'frames', 'irq_line', 'irq_latch',
               'irq_cnt', 'irq_reload', 'irq_en', 'scx', 'scy', 'sc_nt',
               'dmc_left', 'dmc_next', 'dmc_len', 'dmc_period', 'dmc_loop')
+    # (dmc_addr rides in the snapshot's extra dict: older states lack it)
 
     def snapshot(self):
         """Machine state (not the trace logs) as an opaque value."""
@@ -888,6 +904,8 @@ class Tracer:
         if self.dmc_irq or self.dmc_irq_en:
             extra.update(dmc_irq=self.dmc_irq, dmc_irq_en=self.dmc_irq_en)
         extra['cyc_total'] = self.cyc_total
+        if self.dmc_addr != 0xc000:
+            extra['dmc_addr'] = self.dmc_addr
         extra['fc'] = (self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next)
         if self._irq_delay:
             extra['irq_delay'] = True
@@ -916,6 +934,7 @@ class Tracer:
         self.dmc_irq = extra.get('dmc_irq', False)
         self.dmc_irq_en = extra.get('dmc_irq_en', False)
         self.cyc_total = extra.get('cyc_total', 0)
+        self.dmc_addr = extra.get('dmc_addr', 0xc000)
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
             'fc', (False, False, False, self.cyc_total + FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
@@ -1328,6 +1347,8 @@ class Tracer:
             self.dmc_irq_en = bool(val & 0x80)
             if not val & 0x80:
                 self.dmc_irq = False
+        elif addr == 0x4012:
+            self.dmc_addr = 0xc000 + val * 64
         elif addr == 0x4013:
             self.dmc_len = val * 16 + 1
         elif addr == 0x4015:
@@ -1338,6 +1359,7 @@ class Tracer:
                 self.dmc_left = self.dmc_len
                 self.dmc_next = 0
                 self.dmc_start = True
+                self._dmc_mark()
         elif addr == 0x4017:
             self.fc_mode5 = bool(val & 0x80)
             self.fc_inhibit = bool(val & 0x40)
@@ -1383,6 +1405,7 @@ class Tracer:
         if not self.dmc_left:
             if self.dmc_loop:
                 self.dmc_left = self.dmc_len
+                self._dmc_mark()
             elif self.dmc_irq_en:
                 self.dmc_irq = True
         now = self.cyc_total + cyc
@@ -1452,6 +1475,7 @@ class Tracer:
                 if not self.dmc_left:
                     if self.dmc_loop:
                         self.dmc_left = self.dmc_len
+                        self._dmc_mark()
                     elif self.dmc_irq_en:
                         self.dmc_irq = True
             self.dmc_next = t - budget
