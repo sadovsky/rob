@@ -346,6 +346,12 @@ class Tracer:
         self.fc_irq = False
         self.fc_next = FC_FIRST
         self._irq_delay = False     # a CLI/PLP's one-instruction delay pending
+        # A board with no IRQ and sprite 0 off-screen runs its picture in
+        # one slice. If the game writes PPU registers or switches banks in
+        # there (a split timed by a delay loop), later pictures are run a
+        # line at a time so the writes are logged at their scanline.
+        self.by_lines = False
+        self._pic = False
         self.oam_page = 2
         self.mreg = [0] * 10
         self.one_screen = self.mapper in (1, 7) and self.banked
@@ -389,6 +395,8 @@ class Tracer:
         mapper registers and apply any change."""
         if self.cur_line >= 0:              # banks changed mid-frame (raster split)
             self.bank_log.append((self.cur_line, tuple(self.mreg)))
+        elif self._pic:
+            self.by_lines = True
         r = self.mreg
         m = self.mapper
         n8 = self.nunits
@@ -783,6 +791,8 @@ class Tracer:
         extra['fc'] = (self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next)
         if self._irq_delay:
             extra['irq_delay'] = True
+        if self.by_lines:
+            extra['by_lines'] = True
         if extra:
             snap += (extra,)
         return snap
@@ -806,6 +816,7 @@ class Tracer:
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
             'fc', (False, False, False, self.cyc_total + FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
+        self.by_lines = extra.get('by_lines', False)
         if len(snap) > 7 and not isinstance(snap[7], dict):
             banks, exram = snap[7]
             self.wram_banks[:] = banks
@@ -931,13 +942,15 @@ class Tracer:
             if len(self.scroll_log) == 1:
                 self.scroll_log = []
             over = self._exec(left + over)
-        elif cnrom:
+        elif cnrom or self.by_lines:
             over = self._by_lines(0, FRAME_CYCLES - VBLANK_END, over)
             if len(self.scroll_log) == 1:
                 self.scroll_log = []
         else:
             self.scroll_log = []
+            self._pic = True
             over = self._exec(FRAME_CYCLES - VBLANK_END + over)
+            self._pic = False
         self.frames += 1
 
     def _by_lines(self, first, budget, over):
@@ -1102,6 +1115,8 @@ class Tracer:
     def _io_write(self, addr, val):
         if addr < 0x4000:
             r = addr & 7
+            if self._pic and r in (0, 1, 5, 6):
+                self.by_lines = True
             if r == 0:
                 # Hardware raises an NMI at once if this enables it while
                 # the vblank flag is still set. We do not: our timing is
