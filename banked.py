@@ -274,6 +274,13 @@ class Analysis:
             for s in range(4):
                 if v.home[s]:
                     self.owner[v.units[s]] = (v, s)
+        # Units part of whose code ran at another address: that part is
+        # listed at the address it ran at, from a view with the unit there.
+        self.zones = {}                     # unit -> [(lo, hi, view, slot)], offsets in unit
+        if log is not None and getattr(log, 'code_slot', None):
+            for u in sorted(log.split_units()):
+                if u in self.owner:
+                    self._split(u)
         pool = collections.defaultdict(dict)   # unit -> {offset in unit: (origin, is_call)}
         soft = self.mapper in BANK32
         for rnd in range(4):
@@ -315,8 +322,9 @@ class Analysis:
                         if old is not None:
                             val = (min(val[0], old[0]), val[1] or old[1])
                         pool[u][t & 0x1fff] = val
-                        if not v.home[s]:
-                            self.owner[u][0].dirty = True
+                        ov = self.owner_of((u << 13) | (t & 0x1fff))[0] if u in self.owner else v
+                        if ov is not v:
+                            ov.dirty = True
         # Cross-bank references, for the listing.
         self.xcallers = collections.defaultdict(set)   # ROM offset -> {ROM offsets}
         self.xdata = set()                             # ROM offsets
@@ -379,10 +387,100 @@ class Analysis:
                 return True
         return False
 
+    def _split(self, u):
+        """Give the stretches of unit u whose code ran only in another
+        slot to a view that has u in that slot."""
+        hv, hs = self.owner[u]
+        cs, code, prg = self.log.code_slot, self.log.code, self.prg
+        ops = [(o & 0x1fff, cs.get(o, 0)) for o in range(u << 13, (u + 1) << 13)
+               if code[o]]
+        runs = []                           # [lo, hi, slot]
+        for i, m in ops:
+            if not m:                       # run before slots were logged: no say
+                continue
+            t = m.bit_length() - 1 if not m & (m - 1) else None
+            end = i + cdl_mod._op_len(prg[(u << 13) + i])
+            if t is None or t == hs:
+                runs.append([i, end, None])     # (ends any run elsewhere)
+                continue
+            if runs and runs[-1][2] == t:   # no code seen run elsewhere between
+                runs[-1][1] = end
+            else:
+                runs.append([i, end, t])
+        away = [r for r in runs if r[2] is not None]
+        if not away:
+            return
+        maps = self.log.maps
+        views = {}
+        for t in sorted({r[2] for r in away}):
+            units = [None] * 4
+            units[t] = u
+            for r in range(4):
+                if r == t:
+                    continue
+                seen = {m[r] for m, (em, rm) in maps.items()
+                        if m[t] == u and (em >> t) & 1}
+                if len(seen) == 1:
+                    units[r] = seen.pop()
+                elif r >= 2 and self.n8 - 4 + r in seen:
+                    units[r] = self.n8 - 4 + r
+                if units[r] == u:
+                    units[r] = None
+            v = View(units, prg)
+            v.home[t] = True
+            v.part_of = u
+            self.views.append(v)
+            views[t] = v
+        zones, at = [], 0
+        for lo, hi, t in away:
+            lo, hi = max(lo, at), min(hi, 0x2000)
+            if lo > at:
+                zones.append((at, lo, hv, hs))
+            zones.append((lo, hi, views[t], t))
+            at = hi
+        if at < 0x2000:
+            zones.append((at, 0x2000, hv, hs))
+        self.zones[u] = zones
+
+    def zones_of(self, u):
+        """[(lo, hi, view, slot)] covering unit u, offsets in the unit."""
+        z = self.zones.get(u)
+        if z:
+            return z
+        v, s = self.owner[u]
+        return [(0, 0x2000, v, s)]
+
+    def owner_of(self, off):
+        """(view, slot) responsible for a ROM offset."""
+        z = self.zones.get(off >> 13)
+        if z:
+            i = off & 0x1fff
+            for lo, hi, v, s in z:
+                if lo <= i < hi:
+                    return v, s
+        return self.owner[off >> 13]
+
+    def owns(self, v, addr):
+        """Is view v the one responsible for CPU address addr?"""
+        o = v.off(addr)
+        return o is not None and (o >> 13) in self.owner and \
+            self.owner_of(o) == (v, (addr >> 13) & 3)
+
+    def owned(self, v):
+        """The address ranges view v is responsible for: [(lo, hi)]."""
+        out = []
+        for s, u in enumerate(v.units):
+            if u is None or u not in self.owner:
+                continue
+            for lo, hi, zv, zs in self.zones_of(u):
+                if zv is v and zs == s:
+                    out.append((0x8000 + (s << 13) + lo, 0x8000 + (s << 13) + hi))
+        return out
+
     # -- addressing ------------------------------------------------------
     def home_addr(self, off):
         """CPU address of a ROM offset in the view responsible for it."""
-        v, s = self.owner[off >> 13]
+        v, s = self.owner_of(off)
         return v, 0x8000 + (s << 13) + (off & 0x1fff)
 
     def bank_of(self, unit):
@@ -413,15 +511,19 @@ class Analysis:
         bank, _, addr = key.partition(':')
         bank, addr = int(bank, 16), int(addr.lstrip('$'), 16)
         for u in range(bank * self.native, (bank + 1) * self.native):
-            if u in self.owner and self.owner[u][1] == (addr >> 13) & 3:
-                return (u << 13) | (addr & 0x1fff)
+            if u not in self.owner:
+                continue
+            for lo, hi, _v, s in self.zones_of(u):
+                if s == (addr >> 13) & 3 and lo <= (addr & 0x1fff) < hi:
+                    return (u << 13) | (addr & 0x1fff)
         return None
 
     def candidates(self, addr):
         """ROM offsets that can appear at CPU address addr."""
         s = (addr >> 13) & 3
-        return [(u << 13) | (addr & 0x1fff)
-                for u, (_v, hs) in sorted(self.owner.items()) if hs == s]
+        i = addr & 0x1fff
+        return [(u << 13) | i for u in sorted(self.owner)
+                if any(zs == s and lo <= i < hi for lo, hi, _v, zs in self.zones_of(u))]
 
     def warnings(self):
         """The disassembler's warnings as 'bank:addr: text', once each,
@@ -437,7 +539,7 @@ class Analysis:
                     pc = int(m.group(1), 16)
                     if pc >= 0x8000:
                         s = (pc >> 13) & 3
-                        if not v.home[s]:
+                        if not self.owns(v, pc):
                             continue
                         w = f'{self.bank_of(v.units[s]):02x}:' + m.group(1) + m.group(2)
                 if w not in out:
@@ -451,17 +553,15 @@ class Analysis:
         warnings = len(self.warnings())
         for v in self.views:
             d = v.dis
-            for s in range(4):
-                if not v.home[s]:
-                    continue
-                lo = s << 13
-                code += d.is_op_byte.count(1, lo, lo + 0x2000)
-                insns += d.is_code.count(1, lo, lo + 0x2000)
-                for o in range(lo, lo + 0x2000):
+            for a, b in self.owned(v):
+                lo, hi = a - 0x8000, b - 0x8000
+                code += d.is_op_byte.count(1, lo, hi)
+                insns += d.is_code.count(1, lo, hi)
+                for o in range(lo, hi):
                     if d.is_op_byte[o]:
                         by_origin[disasm.ORIGIN_NAMES[d.origin[o]]] += 1
             for t in d.tables.values():
-                if v.home[(t.lo >> 13) & 3]:
+                if self.owns(v, t.lo):
                     tables += 1
                     entries += t.count
         executed = 0
@@ -483,10 +583,9 @@ class Analysis:
         """is_code for the whole PRG, by ROM offset."""
         out = bytearray(len(self.prg))
         for v in self.views:
-            for s in range(4):
-                if v.home[s]:
-                    o = v.units[s] << 13
-                    out[o:o + 0x2000] = v.dis.is_code[s << 13:(s + 1) << 13]
+            for a, b in self.owned(v):
+                o = v.off(a)
+                out[o:o + b - a] = v.dis.is_code[a - 0x8000:b - 0x8000]
         return out
 
 
@@ -511,7 +610,7 @@ class BankListing(disasm.Listing):
                          title=book.title, taken=book.taken)
 
     def owns(self, addr):
-        return addr >= 0x8000 and self.view.home[(addr >> 13) & 3]
+        return addr >= 0x8000 and self.book.an.owns(self.view, addr)
 
     def auto(self, prefix, addr):
         tag = self.book.an.tag(self.view.units[(addr >> 13) & 3])
@@ -530,11 +629,14 @@ class BankListing(disasm.Listing):
             u = self.view.units[s]
             if u is None:
                 return None, None
-            if not self.view.home[s]:
-                v, hs = self.book.an.owner[u]
+            an = self.book.an
+            if u in an.owner and not an.owns(self.view, addr):
+                v, hs = an.owner_of((u << 13) | (addr & 0x1fff))
                 if v.listing is None or v.listing is self:
                     return None, None
                 return v.listing.name_of(0x8000 + (hs << 13) + (addr & 0x1fff))
+            if u not in an.owner and not self.view.home[s]:
+                return None, None
         return super().name_of(addr)
 
     def foreign_callers(self, pc):
@@ -588,12 +690,13 @@ class Book:
         for bank in range(an.n8 // an.native):
             runs = []
             for u in range(bank * an.native, (bank + 1) * an.native):
-                v, s = an.owner[u]
-                lo = 0x8000 + (s << 13)
-                if runs and runs[-1][0] is v.listing and runs[-1][2] == lo:
-                    runs[-1][2] = lo + 0x2000
-                else:
-                    runs.append([v.listing, lo, lo + 0x2000, u << 13])
+                for zlo, zhi, v, s in an.zones_of(u):
+                    lo = 0x8000 + (s << 13) + zlo
+                    hi = 0x8000 + (s << 13) + zhi
+                    if runs and runs[-1][0] is v.listing and runs[-1][2] == lo:
+                        runs[-1][2] = hi
+                    else:
+                        runs.append([v.listing, lo, hi, (u << 13) + zlo])
             out.append((bank, runs))
         return out
 

@@ -252,6 +252,9 @@ class Tracer:
             self.nunits = len(prg) // 0x2000
             self.rom_code = bytearray(len(prg))
             self.rom_data = bytearray(len(prg))
+            # Per slot, the opcodes run while mapped there (a bank some code
+            # of which runs at one address and some at another).
+            self.rom_slot = [bytearray(len(prg)) for _ in range(4)]
             self.slots = [-1, -1, -1, -1]   # ROM offset mapped at each 8 KB slot
             self.ctxs = {}                  # slots -> [readers, indirect, idle, exec mask, calls]
             self.fold = 0
@@ -466,7 +469,7 @@ class Tracer:
                 if 0x8000 + w <= addr < 0xa000 + w and (
                         compare is None or mem[addr] == compare):
                     mem[addr] = value
-            self.code[w:w + 0x2000] = self.rom_code[off:off + 0x2000]
+            self.code[w:w + 0x2000] = bytes(0x2000)
             self.data[w:w + 0x2000] = self.rom_data[off:off + 0x2000]
             self.slots[slot] = off
         self._open_ctx()
@@ -598,7 +601,15 @@ class Tracer:
         """Copy one slot's log window back to the per-ROM-offset logs."""
         off = self.slots[slot]
         w = slot << 13
-        for win, store in ((self.code, self.rom_code), (self.data, self.rom_data)):
+        # The code window starts empty at each mapping (see _remap): what
+        # it holds ran in this slot, and joins the per-ROM log.
+        win = self.code[w:w + 0x2000]
+        if win.count(1):
+            ran = int.from_bytes(win, 'big')
+            for store in (self.rom_code, self.rom_slot[slot]):
+                store[off:off + 0x2000] = (
+                    int.from_bytes(store[off:off + 0x2000], 'big') | ran).to_bytes(0x2000, 'big')
+        for win, store in ((self.data, self.rom_data),):
             if self.slots.count(off) > 1:   # same bank visible twice: merge
                 store[off:off + 0x2000] = bytes(
                     p | q for p, q in zip(store[off:off + 0x2000],
@@ -2344,6 +2355,7 @@ class CDL:
         self.indirect = {}                # target -> {(kind, src)}
         self.readers = {}                 # reader pc -> set of PRG addrs
         self.calls = {}                   # caller offset -> offsets it reached (banked)
+        self.code_slot = {}               # opcode offset -> slots it ran in (banked)
         self.runs = []
         self.rom_md5 = ''
         self.ram = {}                     # 'addr' -> fact dict (RamObserver)
@@ -2404,6 +2416,11 @@ class CDL:
     def _absorb_banked(self, t):
         t.flush()
         n = len(self.prg)
+        for k, plane in enumerate(t.rom_slot):
+            i = plane.find(1)
+            while i >= 0:
+                self.code_slot[i] = self.code_slot.get(i, 0) | (1 << k)
+                i = plane.find(1, i + 1)
         for i in range(0, n, 0x2000):
             for dst, src in ((self.code, t.rom_code), (self.data, t.rom_data)):
                 if src.count(1, i, i + 0x2000):
@@ -2431,6 +2448,14 @@ class CDL:
                 m[0] |= mask
                 m[1] |= rmask
 
+    def split_units(self):
+        """Units whose code ran at more than one address (slot)."""
+        seen = {}
+        for o, m in self.code_slot.items():
+            if self.code[o]:
+                seen[o >> 13] = seen.get(o >> 13, 0) | m
+        return {u for u, m in seen.items() if m & (m - 1)}
+
     def view(self, units, image):
         """Project a banked log onto one bank arrangement. `units` gives
         the 8 KB ROM unit in each of the four slots (None = nothing we
@@ -2439,6 +2464,7 @@ class CDL:
         v = CDL(image)
         v.runs, v.ram, v.rom_md5 = self.runs, self.ram, self.rom_md5
         where = {}                        # unit -> slot (highest wins)
+        split = self.split_units()
         for slot, u in enumerate(units):
             if u is None:
                 continue
@@ -2446,6 +2472,14 @@ class CDL:
             o, w = u << 13, slot << 13
             v.code[w:w + 0x2000] = self.code[o:o + 0x2000]
             v.data[w:w + 0x2000] = self.data[o:o + 0x2000]
+            if u in split:
+                # Code the log saw run only at another address is not
+                # code at this one.
+                cs = self.code_slot
+                for i in range(0x2000):
+                    m = cs.get(o + i)
+                    if m and not (m >> slot) & 1:
+                        v.code[w + i] = 0
 
         def addr(off):
             slot = where.get(off >> 13)
@@ -2588,6 +2622,23 @@ class CDL:
         }
         if extra:
             doc['starts'] = extra
+        # Banks run in more than one slot: which slots ran each stretch.
+        slot_spans = []
+        for u in range(0, n, 0x2000):
+            ops = [(o, self.code_slot.get(o, 0)) for o in range(u, u + 0x2000)
+                   if self.code[o] and self.code_slot.get(o)]
+            if len({m for _, m in ops}) < 2 and not any(m & (m - 1) for _, m in ops):
+                continue
+            lo, last, mask = ops[0][0], ops[0][0], ops[0][1]
+            for o, m in ops[1:] + [(None, None)]:
+                if m == mask and o - last < 16:
+                    last = o
+                    continue
+                slot_spans.append(f'{hx(lo + base)}-{hx(last + base)}:{mask}')
+                if o is not None:
+                    lo, last, mask = o, o, m
+        if slot_spans:
+            doc['slots'] = slot_spans
         if self.calls:
             doc['calls'] = {hx(s): sorted(hx(t) for t in ts)
                             for s, ts in sorted(self.calls.items())}
@@ -2659,6 +2710,12 @@ class CDL:
                 a += _op_len(prg[a - base])
         for s in doc.get('starts', []):
             self.code[int(s, 16) - base] = 1
+        for s in doc.get('slots', []):
+            sp, _, m = s.partition(':')
+            lo, hi = span(sp)
+            for a in range(lo, hi + 1):
+                if self.code[a - base]:
+                    self.code_slot[a - base] = self.code_slot.get(a - base, 0) | int(m)
         for s in doc.get('data', []):
             lo, hi = span(s)
             for a in range(lo, hi + 1):
