@@ -810,12 +810,15 @@ def open_rom(rom_path, cdl_path=None, heuristics=True):
 def main():
     ap = argparse.ArgumentParser(description='Disassemble a bank-switched NES ROM.')
     ap.add_argument('rom')
-    ap.add_argument('-o', '--output')
-    ap.add_argument('--json')
-    ap.add_argument('--cdl')
-    ap.add_argument('--no-cdl', action='store_true')
-    ap.add_argument('--labels')
-    ap.add_argument('--no-heuristics', action='store_true')
+    ap.add_argument('-o', '--output', help='default: <rom>.html')
+    ap.add_argument('--json', help='also write the listing as JSON here')
+    ap.add_argument('--cdl', help='execution log from cdl.py '
+                                  '(default: <rom>.cdl.json if present)')
+    ap.add_argument('--no-cdl', action='store_true',
+                    help='ignore any execution log; static analysis only')
+    ap.add_argument('--labels', help='label overlay')
+    ap.add_argument('--no-heuristics', action='store_true',
+                    help='only decode code that is proven or table-reached')
     ap.add_argument('--score', action='store_true',
                     help='grade static-only analysis against the execution log')
     args = ap.parse_args()
