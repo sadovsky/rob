@@ -117,6 +117,17 @@ def _self_reference_slot(prg, u, strong=False, nslots=2):
     return votes.index(best)
 
 
+def _self_reference_votes(prg, u):
+    """How far the $8000 and $a000 self-reference votes of unit u
+    differ (0 or 1 on sample or graphics data: no say)."""
+    chunk = prg[u << 13:(u + 1) << 13]
+    votes = [0, 0]
+    for i in range(len(chunk) - 2):
+        if chunk[i] in (0x20, 0x4c) and 0x80 <= chunk[i + 2] < 0xc0:
+            votes[(chunk[i + 2] - 0x80) >> 5] += 1
+    return abs(votes[0] - votes[1])
+
+
 def mmc5_fixed_last(log, n8):
     """Does this MMC5 game leave its last 8 KB bank at $e000 and put
     nothing else there? The board does not force it; the log tells."""
@@ -225,9 +236,29 @@ def plan(rom, log=None):
                 if (o >> 13) in split and log.code[o] and not m & (m - 1):
                     c = ran_in.setdefault(o >> 13, [0, 0, 0, 0])
                     c[m.bit_length() - 1] += 1
+        # A bank the log never saw mapped, with no clear self-reference
+        # (sample or graphics data votes at random), goes where most of
+        # the game's switchable banks the log did see live.
+        usual = None
+        if maps and mapper in cdl_mod.MMC3_LIKE:
+            homes = collections.Counter()
+            paired = 0
+            for u, sc in score.items():
+                if u is not None and fixed_slot(u) is None and max(sc):
+                    h = sc.index(max(sc))
+                    homes[h] += 1
+                    paired += h == (u & 1)
+            if homes:
+                n = sum(homes.values())
+                # banks switched as 16 KB pairs: even at $8000, odd at $a000
+                usual = 'pair' if paired >= 0.8 * n and homes[0] and homes[1] \
+                    else homes.most_common(1)[0][0]
         for u in range(n8):
             sc = score.get(u)
             s = sc.index(max(sc)) if sc and max(sc) else static_home(u)
+            if (not sc or not max(sc)) and usual is not None and fixed_slot(u) is None \
+                    and _self_reference_votes(prg, u) <= 2:
+                s = u & 1 if usual == 'pair' else usual
             if u in ran_in and fixed_slot(u) is None:
                 # Where most of its code is linked: its own absolute calls
                 # and jumps into itself, among the slots it ran in (the
