@@ -82,12 +82,13 @@ AUTO_NAME = re.compile(r'^[LD][0-9a-f]{0,2}_[0-9a-f]{4}$')
 def parse_script(text):
     """-> [(token, kind, a, b)]: ('play', mask, frames), ('poke', addr,
     val), ('hold', addr, val) or ('release', 0, 0). A group in parentheses
-    followed by *N repeats N times: `(a*2 idle*2)*50` (groups nest)."""
+    followed by *N repeats N times: `(a*2 idle*2)*50` (groups nest; no
+    count means once)."""
     while True:
-        m = re.search(r'\(([^()]*)\)\*(\d+)', text)
+        m = re.search(r'\(([^()]*)\)(?:\*(\d+))?', text)
         if not m:
             break
-        text = (text[:m.start()] + ' ' + ' '.join([m.group(1)] * int(m.group(2)))
+        text = (text[:m.start()] + ' ' + ' '.join([m.group(1)] * int(m.group(2) or 1))
                 + ' ' + text[m.end():])
     steps = []
     for tok in text.split():
