@@ -62,6 +62,12 @@ def scan_collection(rom_dir):
         mapper = (h[6] >> 4) | (h[7] & 0xf0)
         if any(h[12:16]):
             mapper = h[6] >> 4
+        if os.environ.get('ROB_HEADER_FIXES'):     # board corrections (see load_ines)
+            with open(path, 'rb') as f:
+                body = f.read()[16 + (512 if h[6] & 4 else 0):]
+            fix = disasm.header_fix(body)
+            if fix and 'mapper' in fix:
+                mapper = fix['mapper']
         base = os.path.splitext(name)[0]
         tags = re.findall(r'\[([^\]]*)\]', base)
         title = re.sub(r'\s*\[[^\]]*\]', '', base).strip()
