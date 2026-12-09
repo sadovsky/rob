@@ -227,10 +227,16 @@ def plan(rom, log=None):
                     continue
                 seen = {m[t] for m, (em, rm) in maps.items()
                         if m[s] == u and ((em | rm) >> s) & 1}
+                mate = static_mate(u, s, t)
                 if len(seen) == 1:
                     units[t] = seen.pop()
                 elif not seen:
-                    units[t] = static_mate(u, s, t)
+                    units[t] = mate
+                elif mate in seen and fixed_slot(mate) == t:
+                    # The bank the board fixes there, plus stray ones such
+                    # as the power-on arrangement before the game first
+                    # sets the mapper: the fixed bank is the one meant.
+                    units[t] = mate
                 if units[t] == u:
                     units[t] = None
             add(units, (s,))
