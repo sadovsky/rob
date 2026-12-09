@@ -605,6 +605,12 @@ class Analysis:
             for lo, hi, _v, s in self.zones_of(u):
                 if s == (addr >> 13) & 3 and lo <= (addr & 0x1fff) < hi:
                     return (u << 13) | (addr & 0x1fff)
+        # Not where the bank is listed (its home was guessed differently
+        # when the key was written): the bank and the offset still name
+        # one byte, shown at the bank's own address.
+        u = bank * self.native + ((addr >> 13) & (self.native - 1))
+        if addr >= 0x8000 and u in self.owner:
+            return (u << 13) | (addr & 0x1fff)
         return None
 
     def candidates(self, addr):
