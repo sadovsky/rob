@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and one hundred of those were then annotated in depth by experiment with
+One hundred and one hundred and one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -215,10 +215,10 @@ Mansion, Mappy- Land, Marble Madness, Mario Is Missing!, Mega Man, Mega
 Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Mendel Palace,
 Metal Gear, Metal Storm, Metroid, Might and Magic, Mighty Bomb Jack,
 Mighty Final Fight, Mike Tyson's Punch- Out!!, Milon's Secret Castle,
-Monster Party, Ms. Pac- Man, NES Open Tournament Golf, Nightshade, Ninja
-Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man, Panic Restaurant,
-Paperboy, Pipe Dream, Pirates!, Power Blade, Prince of Persia, Pro
-Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
+Monster Party, Ms. Pac- Man, NARC, NES Open Tournament Golf, Nightshade,
+Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac- Man, Panic
+Restaurant, Paperboy, Pipe Dream, Pirates!, Power Blade, Prince of Persia,
+Pro Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
 Racer II, Rampage, River City Ransom, RoboCop 2, The Rocketeer, Rush'n
 Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate, Shatterhand,
 Silent Service, The Simpsons: Bart vs. the Space Mutants, Skate or Die!,
