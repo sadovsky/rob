@@ -1287,7 +1287,8 @@ class Tracer:
                 # writes set bits of the address the second one completes.
                 if self.latch == 0:
                     self.scx = val
-                    self.sc_nt = self.ctrl & 3
+                    # (PPUSCROLL leaves the nametable bits of the PPU's t
+                    # register alone: they come from PPUCTRL or PPUADDR.)
                     if self._t_pending:
                         self.vaddr = (self.vaddr & ~0x001f) | (val >> 3)
                     self._mid_scroll(None)

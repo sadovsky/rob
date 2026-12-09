@@ -592,8 +592,9 @@ def render(t, scroll=True):
 
     # A game may turn the background or sprites off for some lines (to
     # hide a mirroring or bank switch); those lines show the backdrop.
-    # Only changes made during the picture count: a frame drawn with
-    # rendering off throughout is still shown.
+    # A frame drawn with rendering off throughout is still shown (both
+    # layers); one that turns off only the sprites or only the background
+    # shows the other.
     mlog = getattr(t, 'mask_log', None) or []
     if len(mlog) > 1:
         shown = []
@@ -605,7 +606,8 @@ def render(t, scroll=True):
                 k += 1
             shown.append(m)
     else:
-        shown = [0x18] * 240
+        m = (mlog[0][1] if mlog else t.mask) & 0x18
+        shown = [m or 0x18] * 240
 
     # PPUCTRL at each line (sprite size and pattern table): a split may
     # switch them, so sprites above it use the value in force there.
