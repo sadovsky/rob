@@ -633,6 +633,16 @@ def render(t, scroll=True):
         whole = bytes(v[0x3f00:0x3f20])
         pal_y = [whole] * 240
 
+    # PPUMASK's greyscale bit and colour emphasis, line by line: greyscale
+    # keeps only the grey column of each colour; emphasis darkens the
+    # other two channels (to about 3/4 each, as on an NTSC set).
+    m_y = [mlog[0][1] if mlog else t.mask] * 240
+    if len(mlog) > 1:
+        m_y = shown
+    for y in range(240):
+        if m_y[y] & 1:
+            pal_y[y] = bytes(c & 0x30 for c in pal_y[y])
+
     def background(draw):
         _, ox, wy0, k0, ctrl = slog[0]
         nxt = 1
@@ -712,6 +722,16 @@ def render(t, scroll=True):
                 if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10:
                     p[x + xx, y + 1 + yy] = NES_PALETTE[
                         pal_y[y + 1 + yy][0x10 + (attr & 3) * 4 + c] & 63]
+    for y in range(240):
+        e = m_y[y] >> 5
+        if e:
+            keep = (e & 1, e & 2, e & 4)       # red, green, blue emphasised
+            dim = [1.0 if k or e == 7 else 0.75 for k in keep]
+            if e == 7:
+                dim = [0.75, 0.75, 0.75]
+            for x in range(256):
+                r, g, b = p[x, y]
+                p[x, y] = (int(r * dim[0]), int(g * dim[1]), int(b * dim[2]))
     return img
 
 
