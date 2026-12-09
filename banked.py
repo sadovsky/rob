@@ -275,7 +275,10 @@ def plan(rom, log=None):
                     s = max(cand, key=votes.get)
                 elif s not in cand:
                     s = max(cand, key=lambda k: ran_in[u][k])
-            if sc and 0 < max(sc) < 4 and mapper != 1 and fixed_slot(u) is None:
+            if sc and 0 < max(sc) < 4 and mapper != 1 and fixed_slot(u) is None \
+                    and not (usual == 'pair' and s == (u & 1)):
+                # (with 16 KB pairs its calls into the partner half look
+                # like self-references: the log's slot stands)
                 # Only ever read there, never run: a bank whose code is
                 # plainly linked for the other slot (a stage's data bank
                 # that also holds code) keeps its code address.
