@@ -184,11 +184,47 @@ def load_ines(path):
     off = 16 + (512 if has_trainer else 0)
     prg = data[off:off + prg_size]
     chr_rom = data[off + prg_size:off + prg_size + chr_size]
-    return {
+    rom = {
         'mapper': mapper, 'prg_banks': prg_banks, 'chr_banks': chr_banks,
         'flags6': flags6, 'flags7': flags7, 'header': data[:16],
         'prg': prg, 'chr': chr_rom,
     }
+    fix = header_fix(prg + chr_rom)
+    if fix:
+        # The board, and so how the tools run the game, from the
+        # corrections file; the listing still reproduces the file's header.
+        if 'mapper' in fix and fix['mapper'] != mapper:
+            print(f'header fix: mapper {fix["mapper"]} (header says {mapper})',
+                  file=sys.stderr)
+            rom['mapper'] = fix['mapper']
+        m = fix.get('mirror')
+        if m in ('h', 'v', '4'):
+            rom['flags6'] = (flags6 & ~9) | {'h': 0, 'v': 1, '4': 8}[m]
+        rom['header_fix'] = fix
+    return rom
+
+
+_FIXES = None
+
+
+def header_fix(body):
+    """Board corrections for dumps whose iNES header is wrong, from the
+    JSON file named by $ROB_HEADER_FIXES: {"<crc32 of PRG+CHR, 8 hex
+    digits>": {"mapper": N, "mirror": "h"|"v"|"4"}}. Emulators keep such
+    lists; rob reads one only when given it."""
+    global _FIXES
+    if _FIXES is None:
+        path = os.environ.get('ROB_HEADER_FIXES')
+        _FIXES = {}
+        if path:
+            import json
+            with open(path) as f:
+                _FIXES = {k.lower(): v for k, v in json.load(f).items()
+                          if not k.startswith('_')}
+    if not _FIXES:
+        return None
+    import zlib
+    return _FIXES.get('%08x' % zlib.crc32(body))
 
 
 

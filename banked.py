@@ -51,6 +51,10 @@ def native_units(mapper):
 
 def register_name(mapper, addr):
     """What a write to ROM address addr does on this board."""
+    if mapper in cdl_mod.RAMBO1:
+        return ('RAMBO1_BankSelect', 'RAMBO1_BankData', 'RAMBO1_Mirroring', None,
+                'RAMBO1_IrqLatch', 'RAMBO1_IrqMode', 'RAMBO1_IrqDisable',
+                'RAMBO1_IrqEnable')[((addr >> 12) & 6) | (addr & 1)]
     if mapper in MMC3_LIKE:
         return ('MMC3_BankSelect', 'MMC3_BankData', 'MMC3_Mirroring',
                 'MMC3_RamProtect', 'MMC3_IrqLatch', 'MMC3_IrqReload',
@@ -170,6 +174,8 @@ def plan(rom, log=None):
 
         def fixed_slot(u):
             """Slot a unit sits in by the board's design, or None."""
+            if mapper in cdl_mod.RAMBO1:        # only $e000 is fixed
+                return 3 if u == n8 - 1 else None
             if mode1:
                 return {n8 - 2: 0, n8 - 1: 3}.get(u)
             if mapper == 1:
@@ -384,6 +390,8 @@ class Analysis:
 
     def plain(self, unit):
         """Units whose names need no bank tag: the fixed bank(s)."""
+        if self.mapper in cdl_mod.RAMBO1:           # RF can move $c000
+            return unit == self.n8 - 1
         if self.mapper in MMC3_LIKE or self.mapper in (1, 2, 71):
             return unit >= self.n8 - 2
         if self.mapper == cdl_mod.MMC2:

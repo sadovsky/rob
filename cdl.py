@@ -176,7 +176,9 @@ UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2
 
 
 # Boards whose PRG is bank-switched, as emulated here.
-MMC3_LIKE = (4, 118, 119, 206)
+MMC3_LIKE = (4, 118, 119, 206, 64, 158)
+RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
+TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
@@ -234,7 +236,7 @@ class Tracer:
         # until the game switches mirroring (vertical <-> horizontal); from
         # then on writes go where the mirroring sends them, so a table left
         # over from the other mode cannot be drawn by mistake.
-        self.nt_active = False
+        self.nt_active = mapper in TXS_NT   # nametables follow the CHR registers
         self._nt_mode = None                # last vertical/horizontal mode seen
         # Game Genie codes whose address can hold more than one ROM byte:
         # applied to whichever bank is mapped there, as the device does.
@@ -322,6 +324,9 @@ class Tracer:
         self.irq_line = False
         self.irq_latch = self.irq_cnt = 0
         self.irq_reload = self.irq_en = False
+        # RAMBO-1: a reload takes effect at once while rmode is set; mode
+        # 1 counts CPU cycles (one tick per four) instead of scanlines.
+        self.rambo = [0, 0, 0]              # rmode, IRQ mode, cycle remainder
         self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
         self.dmc_len = 1
         self.dmc_period = DMC_PERIOD[0]
@@ -360,6 +365,9 @@ class Tracer:
             if self.mapper == 1:
                 self.mreg[2] = 0x0c         # MMC1 powers up with the last bank fixed
             elif self.mapper in MMC3_LIKE:
+                if self.mapper in RAMBO1:   # R8, R9 (1 KB CHR) and RF (PRG)
+                    self.mreg = [0] * 13
+                    self.mreg[12] = len(self.rom) // 0x2000 - 2
                 self.mreg[8] = 1
             elif self.mapper == MMC2:
                 # Which of each window's two CHR banks the latches start on
@@ -430,6 +438,11 @@ class Tracer:
             want = (r[0], n8 - 3, n8 - 2, n8 - 1)
         elif m == MMC5:
             want = self._mmc5_units()
+        elif m in RAMBO1:                   # RF takes $c000 (or $8000)
+            if r[0] & 0x40:
+                want = (r[12], r[7], r[8], n8 - 1)
+            else:
+                want = (r[7], r[8], r[12], n8 - 1)
         else:                               # MMC3 family
             if r[0] & 0x40:
                 want = (n8 - 2, r[8], r[7], n8 - 1)
@@ -641,7 +654,7 @@ class Tracer:
             return None
         if self.mapper == 1 and self.banked:
             return (r[2] & 3) == 2
-        if self.mapper in (4, 119) and r[9] & 2:
+        if self.mapper in (4, 119, 64) and r[9] & 2:
             return not r[9] & 1
         if self.mapper == MMC2 and self.banked:
             return not r[5] & 1
@@ -650,6 +663,18 @@ class Tracer:
     def nt_page(self, k, regs=None):
         """The physical nametable (0 or 1) logical table k (0-3) is under
         the mirroring in effect, or None when that is not known."""
+        if self.mapper in TXS_NT and self.banked:
+            # The board decodes a nametable fetch like a pattern fetch at
+            # the same address less $2000: bit 7 of the CHR register that
+            # serves it picks the table.
+            r = self.mreg if regs is None else regs
+            if r[0] & 0x80:
+                reg = r[3 + k]
+            elif self.mapper in RAMBO1 and r[0] & 0x20:
+                reg = (r[1], r[10], r[2], r[11])[k]
+            else:
+                reg = r[1 + (k >> 1)]
+            return (reg >> 7) & 1
         p = self.one_screen_page(regs)
         if p is not None:
             return p
@@ -694,6 +719,27 @@ class Tracer:
             return self.rom_code.count(1) * 4 + self.rom_data.count(1)
         return self.code.count(1) * 4 + self.data.count(1)
 
+    def _rambo_clock(self, line, cycles):
+        """RAMBO-1's counter after a scanline (line -1: the pre-render
+        line; None: a stretch of vblank): in scanline mode one tick per
+        line while rendering is on, in cycle mode one per four CPU
+        cycles. The IRQ comes when it passes below zero, as FCEUmm has
+        it (its splits land on the same lines as ours that way)."""
+        rb = self.rambo
+        if rb[1]:
+            rb[2] += cycles
+            ticks, rb[2] = divmod(rb[2], 4)
+        elif line is not None and line != 240 and self.mask & 0x18:
+            rb[0] = 0
+            ticks = 1
+        else:
+            return
+        for _ in range(ticks):
+            self.irq_cnt = (self.irq_cnt - 1) & 0xff
+            if self.irq_cnt == 0xff and self.irq_en:
+                rb[0] = 1
+                self.irq_line = True
+
     def _mapper_write(self, addr, val):
         r = self.mreg
         m = self.mapper
@@ -707,7 +753,50 @@ class Tracer:
                 if r[1] == 5:
                     r[2 + ((addr >> 13) & 3)] = r[0]
                     r[0] = r[1] = 0
+        elif m in RAMBO1:
+            a = addr & 0xe001
+            rb = self.rambo
+            if a == 0x8000:
+                r[0] = val
+            elif a == 0x8001:
+                i = r[0] & 15
+                if i < 8:
+                    r[1 + i] = val
+                elif i in (8, 9):
+                    r[2 + i] = val
+                elif i == 15:
+                    r[12] = val
+            elif a == 0xa000:
+                if m == 64:
+                    r[9] = 2 | (val & 1)
+                    if self.cur_line >= 0:
+                        self.bank_log.append((self.cur_line, tuple(r)))
+                return
+            elif a == 0xc000:
+                self.irq_latch = val
+                if rb[0]:
+                    self.irq_cnt = val
+                return
+            elif a == 0xc001:
+                rb[0] = 1
+                rb[1] = val & 1
+                self.irq_cnt = self.irq_latch
+                return
+            elif a in (0xe000, 0xe001):
+                self.irq_en = a == 0xe001
+                if not self.irq_en:
+                    self.irq_line = False
+                if rb[0]:
+                    self.irq_cnt = self.irq_latch
+                return
+            else:
+                return
         elif m in MMC3_LIKE:
+            if m == 206:                    # Namco 108: no modes, mirroring or IRQ
+                if addr >= 0xa000:
+                    return
+                if not addr & 1:
+                    val &= 7
             if addr < 0xa000:
                 if addr & 1:
                     r[1 + (r[0] & 7)] = val
@@ -793,6 +882,8 @@ class Tracer:
             extra['irq_delay'] = True
         if self.by_lines:
             extra['by_lines'] = True
+        if self.mapper in RAMBO1:
+            extra['rambo'] = tuple(self.rambo)
         if extra:
             snap += (extra,)
         return snap
@@ -808,7 +899,8 @@ class Tracer:
             setattr(self, k, val)
         self.mem[:0x800] = ram
         extra = snap[-1] if len(snap) > 7 and isinstance(snap[-1], dict) else {}
-        self.nt_active = extra.get('nt_active', False)
+        self.nt_active = extra.get('nt_active', self.mapper in TXS_NT)
+        self.rambo = list(extra.get('rambo', (0, 0, 0)))
         self._nt_mode = extra.get('nt_mode')
         self.dmc_irq = extra.get('dmc_irq', False)
         self.dmc_irq_en = extra.get('dmc_irq_en', False)
@@ -850,6 +942,9 @@ class Tracer:
         if self.ctrl & 0x80:
             self.nmi = True
         over = self._exec(VBLANK_END - NMI_DELAY + over)
+        if self.mapper in RAMBO1 and self.banked:
+            self._rambo_clock(None, VBLANK_END)   # cycle mode counts in vblank too
+            self._rambo_clock(-1, 0)              # the pre-render line
         self.vbl = 0
         self.s0 = 0
         y0 = self.oam[0]
@@ -893,6 +988,8 @@ class Tracer:
                         self._mmc5_line(line)
                     else:
                         self.mreg[_M5_INFRAME] = 0      # vblank: PPU idle
+                elif self.mapper in RAMBO1 and self.banked:
+                    self._rambo_clock(line, n)
                 elif self.mask & 0x18 and self.mapper != MMC2:
                     if self.irq_cnt == 0 or self.irq_reload:
                         self.irq_cnt = self.irq_latch
@@ -902,7 +999,10 @@ class Tracer:
                     if self.irq_cnt == 0 and self.irq_en:
                         self.irq_line = True
             self.cur_line = -1
-            self._exec(int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE) + over)
+            n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
+            self._exec(n + over)
+            if self.mapper in RAMBO1 and self.banked:
+                self._rambo_clock(None, n)
             self.frames += 1
             return
         # Bank and scroll writes made while the picture is drawn are logged
@@ -1052,6 +1152,8 @@ class Tracer:
         if m in MMC3_LIKE:
             if r[0] & 0x80:
                 a ^= 0x1000
+            if a < 0x1000 and m in RAMBO1 and r[0] & 0x20:     # 1 KB banks
+                return ((r[1], r[10], r[2], r[11])[a >> 10] * 0x400 + (a & 0x3ff)) % n
             if a < 0x1000:
                 return ((r[1 + (a >> 11)] & 0xfe) * 0x400 + (a & 0x7ff)) % n
             return (r[3 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n
@@ -2037,7 +2139,7 @@ def genie_offsets(addr, size, mapper=None):
         return [(addr - 0x8000) % size]
     if mapper in (2, 30, 71) and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
-    if mapper in (4, 118, 119) and addr >= 0xe000:    # MMC3: last 8 KB fixed
+    if mapper in MMC3_LIKE and addr >= 0xe000:        # MMC3: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper == MMC2 and addr >= 0xa000:             # MMC2: last 24 KB fixed
         return [size - 0x6000 + (addr - 0xa000)]

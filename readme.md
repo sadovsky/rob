@@ -110,7 +110,8 @@ python3 banked.py game.nes --json game.json  # one page, a section per bank
 python3 banked.py game.nes --score           # grade static-only analysis
 ```
 
-- The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ, UxROM,
+- The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ and its
+  TLSROM and Namco 108 variants, Tengen RAMBO-1 (mappers 64 and 158), UxROM,
   AxROM, Color Dreams, GxROM, BNROM, NINA-03/06, Camerica, MMC2, and MMC5
   with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
   and records every arrangement of banks the game used, and which slots
@@ -183,7 +184,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and one hundred and twenty-two of those were then annotated in depth by experiment with
+Two hundred and twenty-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -247,8 +248,13 @@ first stages, and the rest of the code is found statically.
 ## Scope and limits
 
 - **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
-  bank-switched boards listed above. Not supported: RAMBO-1, Sunsoft
-  FME-7 and a few one-off boards.
+  bank-switched boards listed above. Not supported: Sunsoft FME-7 and a
+  few one-off boards.
+- **Wrong headers**: some dumps name the wrong board in their iNES
+  header. Every tool reads the board from the header unless
+  `ROB_HEADER_FIXES` names a JSON file of corrections, keyed by the CRC32
+  of PRG+CHR: `{"cbf4366f": {"mapper": 158, "mirror": "v"}}` (`mirror`
+  optional). Listings still reproduce the file's own header.
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate
