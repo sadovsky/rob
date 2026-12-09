@@ -150,6 +150,20 @@ class Bench:
     def ram(self):
         return bytes(self.t.mem[:0x800])
 
+    def ram_and_wram(self):
+        """RAM, and the cartridge's work RAM ($6000-$7FFF) where the board
+        has it, as one byte string indexed so that [a] is address a for
+        a < $800 and [a - $5800] for a >= $6000 (see span())."""
+        m = self.t.mem
+        return bytes(m[:0x800]) + (bytes(m[0x6000:0x8000]) if self.t.wram else b'')
+
+    def span(self):
+        """(address, index into ram_and_wram()) for every byte it holds."""
+        out = [(a, a) for a in range(0x800)]
+        if self.t.wram:
+            out += [(a, a - 0x5800) for a in range(0x6000, 0x8000)]
+        return out
+
     def play(self, steps, each=None, freeze=()):
         """Run a parsed script. `each(frame_no, token)` is called after
         every frame."""
@@ -786,16 +800,17 @@ def cmd_changes(args, ix):
     noise = set()
     if args.noise:
         nb = Bench(args.rom, args.state)
-        h = [nb.ram()]
-        nb.play(parse_script(args.noise), each=lambda n, tok: h.append(nb.ram()))
-        noise = {a for a in range(0x800) if len({r[a] for r in h}) > 1}
+        h = [nb.ram_and_wram()]
+        nb.play(parse_script(args.noise), each=lambda n, tok: h.append(nb.ram_and_wram()))
+        noise = {a for a, i in nb.span() if len({r[i] for r in h}) > 1}
     if args.ignore:
         with open(args.ignore) as f:
             noise |= {int(x, 16) for x in f.read().split()}
-    hist = [b.ram()]
+    hist = [b.ram_and_wram()]
     marks = []
     b.play(parse_script(args.script),
-           each=lambda n, tok: (hist.append(b.ram()), marks.append(tok)))
+           each=lambda n, tok: (hist.append(b.ram_and_wram()), marks.append(tok)))
+    span = b.span()
     skip = b.quiet()
     i = 0
     while i < len(marks):
@@ -803,10 +818,10 @@ def cmd_changes(args, ix):
         while j < len(marks) and marks[j] == marks[i]:
             j += 1
         rows = []
-        for a in range(0x800):
+        for a, k in span:
             if a in noise or skip(a):
                 continue
-            vals = [h[a] for h in hist[i:j + 1]]
+            vals = [h[k] for h in hist[i:j + 1]]
             if len(set(vals)) > 1:
                 rows.append((a, vals))
         print(f'== {marks[i]} (frames {i + 1}-{j}): {len(rows)} bytes changed')
@@ -820,7 +835,7 @@ def cmd_changes(args, ix):
                 f'{(ix.ram_names.get(a) + "@") if ix and a in ix.ram_names else ""}'
                 f'{a:03x}:{v[0]:02x}>{v[-1]:02x}({len(set(v))})' for a, v in rows))
         i = j
-    print('(stack page and sprite buffer page left out'
+    print('(stack page and sprite buffer page left out; cartridge RAM at $6000-$7FFF included where the board has it'
           + (f'; {len(noise)} noisy bytes left out' if noise else '') + ')')
 
 
