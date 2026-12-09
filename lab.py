@@ -11,8 +11,8 @@ Input scripts are space-separated steps:
                                          up down left right, joined by +)
     poke:3f=04                           write a RAM byte once (hex)
     hold:3f=04 ... release               keep RAM bytes pinned meanwhile
-    (rightx4 idle*2)x10 is not supported: build repeats in the shell.
-    Only controller 1 is driven; pin a game's pad-2 byte with hold:.
+    (right*4 idle*2)*10                  a group repeated N times (groups nest)
+    2start*3 2a+2right*10                controller 2: prefix its buttons with 2
     movie:run.fm2  movie:run.fm2:0-5000  replay an FCEUX input movie (TAS)
 
 Save states make experiments start from a known point, and remember the
