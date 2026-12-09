@@ -6,8 +6,10 @@ import os, shutil, subprocess, sys
 slug, work = sys.argv[1:3]
 here = os.path.dirname(os.path.abspath(__file__)); rob = os.path.dirname(here)
 out = os.path.expanduser('~/code/dissassembly/NES')
-rom = next(f'{work}/{n}' for n in sorted(os.listdir(work)) if n.endswith('.nes'))
-cdl = next(f'{work}/{n}' for n in sorted(os.listdir(work)) if n.endswith('.cdl.json') and '.orig' not in n)
+# (the folder may hold other dumps and logs: the ones named game.* are the game's)
+files = sorted(os.listdir(work), key=lambda n: (not n.startswith('game.'), n))
+rom = next(f'{work}/{n}' for n in files if n.endswith('.nes'))
+cdl = next(f'{work}/{n}' for n in files if n.endswith('.cdl.json') and '.orig' not in n)
 os.makedirs(f'{here}/annotated', exist_ok=True)
 for src, dst in ((f'{work}/labels.json', f'labels/{slug}.json'), (cdl, f'traces/{slug}.cdl.json')):
     shutil.copy(src, f'{out}/{dst}')
