@@ -221,6 +221,10 @@ def _pal(va):
     return va & ~0x10 if va & 0x13 == 0x10 else va
 
 
+FC_FIRST = 29829          # cycles from a $4017 write to the first frame IRQ
+FC_PERIOD = 29830         # and between them (NTSC, 4-step mode)
+
+
 class Tracer:
     def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None):
         self.mem = bytearray(0x10000)
@@ -333,6 +337,15 @@ class Tracer:
         # fetched at its next tick (a multiple of the period from power-on
         # here), not a full period after the first.
         self.cyc_total = 0
+        # APU frame counter: in 4-step mode with the IRQ not inhibited
+        # ($4017 bits 7 and 6 clear, as at power-on) it sets the frame IRQ
+        # flag every FC_PERIOD cycles, counted from the last $4017 write;
+        # reading $4015 clears it. Some games run code off it.
+        self.fc_mode5 = False
+        self.fc_inhibit = False
+        self.fc_irq = False
+        self.fc_next = FC_FIRST
+        self._irq_delay = False     # a CLI/PLP's one-instruction delay pending
         self.oam_page = 2
         self.mreg = [0] * 10
         self.one_screen = self.mapper in (1, 7) and self.banked
@@ -767,6 +780,9 @@ class Tracer:
         if self.dmc_irq or self.dmc_irq_en:
             extra.update(dmc_irq=self.dmc_irq, dmc_irq_en=self.dmc_irq_en)
         extra['cyc_total'] = self.cyc_total
+        extra['fc'] = (self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next)
+        if self._irq_delay:
+            extra['irq_delay'] = True
         if extra:
             snap += (extra,)
         return snap
@@ -787,6 +803,9 @@ class Tracer:
         self.dmc_irq = extra.get('dmc_irq', False)
         self.dmc_irq_en = extra.get('dmc_irq_en', False)
         self.cyc_total = extra.get('cyc_total', 0)
+        self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
+            'fc', (False, False, False, self.cyc_total + FC_FIRST))
+        self._irq_delay = extra.get('irq_delay', False)
         if len(snap) > 7 and not isinstance(snap[7], dict):
             banks, exram = snap[7]
             self.wram_banks[:] = banks
@@ -969,7 +988,10 @@ class Tracer:
                 return val
             return 0
         if addr == 0x4015:
-            return (0x80 if self.dmc_irq else 0) | (0x10 if self.dmc_left else 0)
+            val = ((0x80 if self.dmc_irq else 0) | (0x40 if self.fc_irq else 0)
+                   | (0x10 if self.dmc_left else 0))
+            self.fc_irq = False
+            return val
         if addr == 0x4016 or addr == 0x4017:
             n = addr - 0x4016
             if self.strobe:
@@ -1188,6 +1210,11 @@ class Tracer:
                 self.dmc_left = self.dmc_len
                 self.dmc_next = 0
                 self.dmc_start = True
+        elif addr == 0x4017:
+            self.fc_mode5 = bool(val & 0x80)
+            self.fc_inhibit = bool(val & 0x40)
+            if self.fc_inhibit:
+                self.fc_irq = False
         elif addr == 0x4016:
             if self.strobe & 1 and not val & 1:
                 self.pad_shift[0] = self.pad[0]
@@ -1237,14 +1264,34 @@ class Tracer:
         return DMC_STEAL
 
     def _exec(self, budget):
-        """_exec_slice, split where a DMC sample ends with its IRQ enabled
-        so the IRQ is taken at that cycle, not at the start of the slice."""
-        if self.dmc_left and self.dmc_irq_en and not self.dmc_loop:
-            end = self.dmc_next + (self.dmc_left - 1) * self.dmc_period + 1
-            if end < budget:
-                over = self._exec_slice(max(end, 1))
-                return self._exec_slice(budget - max(end, 1) + over)
-        return self._exec_slice(budget)
+        """_exec_slice, split where an IRQ source fires part-way through
+        (a DMC sample that ends with its IRQ enabled, the APU frame
+        counter) so the IRQ is taken at that cycle, not at the start or
+        end of the slice."""
+        left = budget
+        while True:
+            self._fc_tick()
+            cut = left
+            if self.dmc_left and self.dmc_irq_en and not self.dmc_loop:
+                cut = min(cut, max(1, self.dmc_next
+                                   + (self.dmc_left - 1) * self.dmc_period + 1))
+            if not (self.fc_mode5 or self.fc_inhibit or self.fc_irq):
+                cut = min(cut, max(1, self.fc_next - self.cyc_total))
+            if cut >= left:
+                over = self._exec_slice(left)
+                self._fc_tick()
+                return over
+            over = self._exec_slice(cut)
+            left = left - cut + over
+
+    def _fc_tick(self):
+        """Raise the frame IRQ flag if its time has come; keep the next
+        time ahead of the clock."""
+        if self.cyc_total >= self.fc_next:
+            if not (self.fc_mode5 or self.fc_inhibit):
+                self.fc_irq = True
+            n = (self.cyc_total - self.fc_next) // FC_PERIOD + 1
+            self.fc_next += n * FC_PERIOD
 
     def _exec_slice(self, budget):
         """Run until `budget` cycles are consumed. Returns the (negative
@@ -1285,12 +1332,19 @@ class Tracer:
         last_back = -1
         last_cyc = 0
         burned = False
-        irq_now = self.irq_line or self.dmc_irq
+        # (a CLI or PLP that ended the last slice still delays the IRQ)
+        irq_now = 2 if self._irq_delay else (self.irq_line or self.dmc_irq or self.fc_irq)
+        self._irq_delay = False
 
         while cyc < budget:
-            if irq_now:
+            if irq_now == 2:
+                # CLI and PLP clear the I flag too late for the next
+                # instruction: it runs before a pending IRQ is taken (a
+                # handler that ends CLI, RTI never takes one between).
+                irq_now = 1
+            elif irq_now:
                 irq_now = False
-                if (self.irq_line or self.dmc_irq) and not self.i:
+                if (self.irq_line or self.dmc_irq or self.fc_irq) and not self.i:
                     last_back = -1
                     mem[0x100 + sp] = pc >> 8
                     mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
@@ -1577,6 +1631,8 @@ class Tracer:
                         cyc += 513               # sprite DMA halts the CPU
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
+                    elif ea == 0x4017:
+                        self.fc_next = self.cyc_total + cyc + FC_FIRST
             elif kind == K_JSR:
                 ret = pc - 1
                 mem[0x100 + sp] = ret >> 8
@@ -1638,6 +1694,8 @@ class Tracer:
                         cyc += 513               # sprite DMA halts the CPU
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
+                    elif ea == 0x4017:
+                        self.fc_next = self.cyc_total + cyc + FC_FIRST
             elif kind == K_STY:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = y
@@ -1649,6 +1707,8 @@ class Tracer:
                         cyc += 513               # sprite DMA halts the CPU
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
+                    elif ea == 0x4017:
+                        self.fc_next = self.cyc_total + cyc + FC_FIRST
             elif kind == K_TAX:
                 x = rz = rn = a
             elif kind == K_TAY:
@@ -1727,7 +1787,7 @@ class Tracer:
                 c = p & 1; rz = 0 if p & 2 else 1
                 self.i = (p >> 2) & 1; self.d = (p >> 3) & 1
                 v = (p >> 6) & 1; rn = p & 0x80
-                irq_now = self.irq_line or self.dmc_irq
+                irq_now = 2 if (self.irq_line or self.dmc_irq or self.fc_irq) else False
             elif kind == K_RTI:
                 p = mem[0x100 + ((sp + 1) & 0xff)]
                 lo = mem[0x100 + ((sp + 2) & 0xff)]
@@ -1739,7 +1799,7 @@ class Tracer:
                 pc = lo | (hi << 8)
                 if pc not in jsr_returns:     # not back to an interrupted spot
                     indirect.setdefault(pc, set()).add(('rti', ipc))
-                irq_now = self.irq_line or self.dmc_irq
+                irq_now = self.irq_line or self.dmc_irq or self.fc_irq
             elif kind == K_TXS:
                 sp = x
             elif kind == K_TSX:
@@ -1748,7 +1808,7 @@ class Tracer:
                 self.i = 1
             elif kind == K_CLI:
                 self.i = 0
-                irq_now = self.irq_line or self.dmc_irq
+                irq_now = 2 if (self.irq_line or self.dmc_irq or self.fc_irq) else False
             elif kind == K_CLD:
                 self.d = 0
             elif kind == K_SED:
@@ -1770,6 +1830,7 @@ class Tracer:
 
         self._save(a, x, y, sp, pc, c, v, rz, rn)
         self.cyc_total += cyc
+        self._irq_delay = irq_now == 2
         return budget - cyc
 
     def _save(self, a, x, y, sp, pc, c, v, rz, rn):
