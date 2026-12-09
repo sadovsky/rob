@@ -201,6 +201,14 @@ def plan(rom, log=None):
             f = fixed_slot(u)
             if f is not None:
                 return f
+            if mode1:
+                # $a000 and $c000 switch: vote between them, $a000 on a tie
+                chunk = prg[u << 13:(u + 1) << 13]
+                v = [0, 0]
+                for i in range(len(chunk) - 2):
+                    if chunk[i] in (0x20, 0x4c) and 0xa0 <= chunk[i + 2] < 0xe0:
+                        v[(chunk[i + 2] - 0xa0) >> 5] += 1
+                return 2 if v[1] > v[0] else 1
             return u & 1 if mapper == 1 else _self_reference_slot(prg, u, nslots=m5_slots)
 
         def static_mate(u, s, t):
