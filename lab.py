@@ -1340,7 +1340,8 @@ def main():
         elif script:
             p.add_argument('script')
         p.add_argument('--from', dest='state', help='start from a saved state')
-        p.add_argument('--limit', type=int, default=40)
+        p.add_argument('--limit', type=int, default=40,
+                       help='how many rows to list (default 40); named bytes are always listed')
         p.set_defaults(fn=fn)
         return p
     add('run', cmd_run).add_argument('--save')
