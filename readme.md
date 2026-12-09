@@ -183,21 +183,21 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and one hundred and seven of those were then annotated in depth by experiment with
+One hundred and one hundred and eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
 
 1942, 1943, Abadox, Adventure Island, Adventure Island 3, Adventure Island
 II, Adventures of Lolo, Adventures of Lolo 2, Adventures of Lolo 3,
-Arkanoid, Bad Dudes, Baseball Stars, Bases Loaded, Batman, Battle Chess,
-The Battle of Olympus, Battletoads, Battletoads & Double Dragon, Bionic
-Commando, Blades of Steel, Blaster Master, Bomberman, Bomberman II, Bonk's
-Adventure, Boulder Dash, A Boy and His Blob, Bubble Bobble, Bucky O'Hare,
-BurgerTime, Captain America and the Avengers, Castlevania, Castlevania II:
-Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n Dale Rescue
-Rangers, Chip 'n Dale Rescue Rangers 2, Clash at Demonhead, Cobra
-Triangle, Commando, Contra, Contra Force, Crash 'n' the Boys: Street
+Archon, Arkanoid, Bad Dudes, Baseball Stars, Bases Loaded, Batman, Battle
+Chess, The Battle of Olympus, Battletoads, Battletoads & Double Dragon,
+Bionic Commando, Blades of Steel, Blaster Master, Bomberman, Bomberman II,
+Bonk's Adventure, Boulder Dash, A Boy and His Blob, Bubble Bobble, Bucky
+O'Hare, BurgerTime, Captain America and the Avengers, Castlevania,
+Castlevania II: Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n
+Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Clash at Demonhead,
+Cobra Triangle, Commando, Contra, Contra Force, Crash 'n' the Boys: Street
 Challenge, Crystalis, Darkwing Duck, Defender of the Crown, Destiny of an
 Emperor, Dig Dug II, Double Dragon, Double Dragon II: The Revenge, Double
 Dragon III: The Sacred Stones, Double Dribble, Dragon Spirit: The New
