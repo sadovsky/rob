@@ -1229,10 +1229,13 @@ def cmd_seek(args, ix):
     dirs = [0x80, 0x80, 0x80, 0x40, 0x10, 0x20, 0x90, 0xa0, 0]
     best = value()
     floor = [t.mem[a] for a in keep]
-    trail = [(t.snapshot(), best)]
+    trail = [(t.snapshot(), best, 0)]      # state, value, route length there
     route = []
     done = stuck = 0
-    while done < args.frames:
+    import time
+    stop = time.time() + args.seconds if args.seconds else None
+    top = (best, trail[0][0], [])          # the best state reached, and its route
+    while done < args.frames and not (stop and time.time() > stop):
         base = trail[-1][0]
         choice = None
         for _ in range(args.tries):
@@ -1250,8 +1253,10 @@ def cmd_seek(args, ix):
                 choice = (v, t.snapshot(), burst)
         if choice and choice[0] > best:
             best = choice[0]
-            trail.append((choice[1], best))
             route += choice[2]
+            trail.append((choice[1], best, len(route)))
+            if best > top[0]:
+                top = (best, choice[1], list(route))
             done += sum(n for _, n in choice[2])
             stuck = 0
         else:
@@ -1259,14 +1264,17 @@ def cmd_seek(args, ix):
             done += 30
             if stuck >= 4 and len(trail) > 1:
                 trail.pop()                    # back up and try another way
+                del route[trail[-1][2]:]       # (the saved script must not replay it)
+                best = trail[-1][1]
                 stuck = 0
-    t.restore(trail[-1][0])
+    best, snap, route = top
+    t.restore(snap)
     names = {v: k for k, v in BUTTONS.items() if k not in ('none',)}
 
     def spell(mask):
         return '+'.join(n for bit, n in sorted(names.items()) if bit and mask & bit) or 'idle'
-    print(f'{nm(ix, lo)} went from {trail[0][1]} to {best} over {len(trail) - 1} '
-          f'accepted bursts')
+    print(f'{nm(ix, lo)} went from {trail[0][1]} to {best} over {len(route)} '
+          f'bursts')
     print('route: ' + ' '.join(f'{spell(m)}*{n}' for m, n in route[-40:]))
     if args.save:
         b.save(args.save, args.script + ' ' + ' '.join(
@@ -1404,6 +1412,9 @@ def main():
     p.add_argument('--keep', action='append',
                    help='RAM byte that must not drop (repeatable)')
     p.add_argument('--seed', type=int, default=1)
+    p.add_argument('--seconds', type=float,
+                   help='stop after this much wall-clock time and report or '
+                        'save the best route so far')
     p.add_argument('--save')
     add('xref', cmd_xref, 'addr', script=False)
     add('show', cmd_show, 'addr', script=False).add_argument(
