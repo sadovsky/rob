@@ -216,9 +216,34 @@ def plan(rom, log=None):
                     score[units[s]][s] += 4
                 if (rm >> s) & 1:
                     score[units[s]][s] += 1
+        # A bank run in more than one slot: home is where most of its code
+        # ran (the rest is listed at its own address; see Analysis._split).
+        ran_in = {}
+        if log is not None and getattr(log, 'code_slot', None):
+            split = log.split_units()
+            for o, m in log.code_slot.items():
+                if (o >> 13) in split and log.code[o] and not m & (m - 1):
+                    c = ran_in.setdefault(o >> 13, [0, 0, 0, 0])
+                    c[m.bit_length() - 1] += 1
         for u in range(n8):
             sc = score.get(u)
             s = sc.index(max(sc)) if sc and max(sc) else static_home(u)
+            if u in ran_in and fixed_slot(u) is None:
+                # Where most of its code is linked: its own absolute calls
+                # and jumps into itself, among the slots it ran in (the
+                # log's slot record covers only some of the runs).
+                cand = [k for k in range(4) if ran_in[u][k]]
+                votes = dict.fromkeys(cand, 0)
+                for o in range(u << 13, (u + 1) * 0x2000 - 2):
+                    if log.code[o] and prg[o] in (0x20, 0x4c):
+                        k = (prg[o + 2] - 0x80) >> 5
+                        if k in votes:
+                            votes[k] += 1
+                top = max(votes.values())
+                if top and list(votes.values()).count(top) == 1:
+                    s = max(cand, key=votes.get)
+                elif s not in cand:
+                    s = max(cand, key=lambda k: ran_in[u][k])
             if sc and 0 < max(sc) < 4 and mapper != 1 and fixed_slot(u) is None:
                 # Only ever read there, never run: a bank whose code is
                 # plainly linked for the other slot (a stage's data bank
@@ -293,8 +318,24 @@ class Analysis:
                     if u is not None:
                         base = 0x8000 + (s << 13)
                         for o, val in pool[u].items():
+                            if u in self.zones and self.owner_of((u << 13) | o)[1] != s:
+                                continue    # that part of the bank runs elsewhere
                             seeds[base + o] = val
                 view_log = log.view(v.units, v.image) if log is not None else None
+                if view_log is not None:
+                    for s, u in enumerate(v.units):
+                        for lo, hi, _zv, zs in self.zones.get(u, ()):
+                            if zs != s:     # that stretch runs at another address
+                                w = s << 13
+                                view_log.code[w + lo:w + hi] = bytes(hi - lo)
+                    if self.zones:
+                        def away(a):
+                            o = v.off(a)
+                            return (o is not None and (o >> 13) in self.zones
+                                    and self.owner_of(o)[1] != (a >> 13) & 3)
+                        for tab in (view_log.indirect, view_log.readers):
+                            for a in [a for a in tab if away(a)]:
+                                del tab[a]
                 if view_log is not None and view_log.ram_run:
                     # code run from RAM still reaches the fixed banks
                     view_log.ram_fixed = {s for s, u in enumerate(v.units)
@@ -316,6 +357,10 @@ class Analysis:
                         continue
                     s = (t >> 13) & 3
                     u = v.units[s]
+                    if u in self.zones and self.owner_of((u << 13) | (t & 0x1fff))[1] != s:
+                        continue            # found at an address that part does not run at
+                    if getattr(v, 'part_of', None) not in (None, u):
+                        continue            # a split bank's extra view speaks only for it
                     val = (d.origin[t - 0x8000], t in d.call_targets)
                     old = pool[u].get(t & 0x1fff)
                     if old is None or val[0] < old[0] or (val[1] and not old[1]):
