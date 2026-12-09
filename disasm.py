@@ -931,8 +931,8 @@ class Disassembler:
         pushed, ptr, y, top = 0, None, None, 0
         for _ in range(40):
             info = self.insn(pc) if self.in_prg(pc) else None
-            if info is None:
-                return 0
+            if info is None or not self.in_prg(pc + info[2] - 1):
+                return 0                    # (an instruction cut off by the window's end)
             mnemonic, mode, length = info
             slot = 0x0101 + 2 * depth + pushed
             if mnemonic in ('pha', 'php') and not tsx:
