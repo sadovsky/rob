@@ -133,7 +133,8 @@ class Bench:
                     else f'({hits} ROM byte{"s" if hits != 1 else ""} patched)')))
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'], genie=live,
-                            mirror=cdl.header_mirror(self.rom))
+                            mirror=cdl.header_mirror(self.rom),
+                            prg_ram=self.rom.get('prg_ram', 8))
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
         # A banked board with a single fixed 32 KB PRG (some MMC1 games) is

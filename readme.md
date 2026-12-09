@@ -260,8 +260,9 @@ first stages, and the rest of the code is found statically.
 - **Wrong headers**: some dumps name the wrong board in their iNES
   header. Every tool reads the board from the header unless
   `ROB_HEADER_FIXES` names a JSON file of corrections, keyed by the CRC32
-  of PRG+CHR: `{"0123abcd": {"mapper": 64, "mirror": "v"}}` (`mirror`
-  optional). Listings still reproduce the file's own header.
+  of PRG+CHR: `{"0123abcd": {"mapper": 64, "mirror": "v"}}` (each
+  key optional). `"prg_ram": 16` (KB) gives an MMC1 board its banked work
+  RAM, which the old header cannot describe. Listings still reproduce the file's own header.
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate

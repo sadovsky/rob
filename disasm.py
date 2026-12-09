@@ -200,6 +200,8 @@ def load_ines(path):
         m = fix.get('mirror')
         if m in ('h', 'v', '4'):
             rom['flags6'] = (flags6 & ~9) | {'h': 0, 'v': 1, '4': 8}[m]
+        if 'prg_ram' in fix:
+            rom['prg_ram'] = fix['prg_ram']
         rom['header_fix'] = fix
     return rom
 
@@ -210,7 +212,7 @@ _FIXES = None
 def header_fix(body):
     """Board corrections for dumps whose iNES header is wrong, from the
     JSON file named by $ROB_HEADER_FIXES: {"<crc32 of PRG+CHR, 8 hex
-    digits>": {"mapper": N, "mirror": "h"|"v"|"4"}}. Emulators keep such
+    digits>": {"mapper": N, "mirror": "h"|"v"|"4", "prg_ram": KB}}. Emulators keep such
     lists; rob reads one only when given it."""
     global _FIXES
     if _FIXES is None:

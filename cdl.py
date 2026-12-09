@@ -228,7 +228,7 @@ FC_PERIOD = 29830         # and between them (NTSC, 4-step mode)
 
 
 class Tracer:
-    def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None):
+    def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None, prg_ram=8):
         self.mem = bytearray(0x10000)
         self.mapper = mapper
         self.mirror = mirror                # header: 'v', 'h', '4' (four-screen) or None
@@ -267,6 +267,13 @@ class Tracer:
                 self.wram_banks = bytearray(0x10000)
                 self.wram_bank = 0
                 self.prg_ram_maps = 0       # times RAM was put at $8000-$dfff
+            # MMC1 boards with 16 or 32 KB of work RAM bank it with spare
+            # bits of the CHR register. Most have 8 KB and games write
+            # anything to those bits, so this needs the size given.
+            self.mmc1_ram = None
+            if mapper == 1 and prg_ram > 8:
+                self.mmc1_ram = bytearray(prg_ram << 10)
+                self.mmc1_ram_bank = 0
         else:
             self.mem[0x8000:] = bytes(prg) * (0x8000 // len(prg))
             self.fold = 0x8000 - len(prg)   # 16 KB PRG: low mirror -> high
@@ -424,6 +431,8 @@ class Tracer:
             last = (blk + 3) * 2
             want = (b, b + 1, last, last + 1)
         elif m == 1:
+            if self.mmc1_ram is not None:
+                self._mmc1_ram_map()
             mode = (r[2] >> 2) & 3
             p = r[5] & 0x0f
             big = len(self.rom) > 0x40000   # 512 KB boards: CHR bit 4 picks the half
@@ -511,6 +520,23 @@ class Tracer:
         new = self.wram_bank * 0x2000
         self.mem[0x6000:0x8000] = self.wram_banks[new:new + 0x2000]
         self.mreg[_M5_WRAM] = bank
+
+    def _mmc1_ram_select(self):
+        """The work RAM bank the MMC1 registers pick: CHR bits 2-3 with
+        32 KB, bit 3 with 16 KB, or bit 4 with 16 KB and CHR ROM (whose
+        banks use the lower bits)."""
+        r = self.mreg[3]
+        if len(self.mmc1_ram) > 0x4000:
+            return (r >> 2) & 3
+        return (r >> (4 if self.chr else 3)) & 1
+
+    def _mmc1_ram_map(self):
+        b = self._mmc1_ram_select()
+        if b != self.mmc1_ram_bank:
+            old, new = self.mmc1_ram_bank << 13, b << 13
+            self.mmc1_ram[old:old + 0x2000] = self.mem[0x6000:0x8000]
+            self.mem[0x6000:0x8000] = self.mmc1_ram[new:new + 0x2000]
+            self.mmc1_ram_bank = b
 
     def _mmc5_read(self, addr):
         r = self.mreg
@@ -913,6 +939,8 @@ class Tracer:
             extra['by_lines'] = True
         if self.mapper in RAMBO1:
             extra['rambo'] = tuple(self.rambo)
+        if self.banked and self.mmc1_ram is not None:
+            extra['mmc1_ram'] = bytes(self.mmc1_ram)  # (the mapped bank is in mem)
         if extra:
             snap += (extra,)
         return snap
@@ -923,6 +951,10 @@ class Tracer:
             regs = regs[:22] + regs[23:]
         self.mreg = list(mreg)
         if self.banked:
+            if self.mmc1_ram is not None:
+                x = snap[-1] if isinstance(snap[-1], dict) else {}
+                self.mmc1_ram[:] = x.get('mmc1_ram', bytes(len(self.mmc1_ram)))
+                self.mmc1_ram_bank = self._mmc1_ram_select()
             self._remap()
         for k, val in zip(self._STATE, regs):
             setattr(self, k, val)
@@ -2065,7 +2097,8 @@ def align_movie(rom, steps, probe=4000, progress=None):
     alignment that reaches the most code (a run in sync gets furthest)."""
     best = (-1, 0)
     for skip in range(5):
-        t = Tracer(rom['prg'], rom['chr'], rom['mapper'], mirror=header_mirror(rom))
+        t = Tracer(rom['prg'], rom['chr'], rom['mapper'], mirror=header_mirror(rom),
+               prg_ram=rom.get('prg_ram', 8))
         try:
             for action, _n in steps[skip:skip + probe]:
                 t.frame(action)
@@ -2233,7 +2266,8 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     result if it executed or read anything new. Returns (Tracer, RamObserver)."""
     rng = random.Random(seed)
     prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
-    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom))
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom),
+               prg_ram=rom.get('prg_ram', 8))
     t.error = None
     obs = RamObserver()
     A, B, SELECT, START = 0x01, 0x02, 0x04, 0x08
@@ -2766,7 +2800,8 @@ def cdl_path_for(rom_path):
 
 def trace_run(rom, steps, genie_codes=(), progress=None):
     prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
-    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom))
+    t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom),
+               prg_ram=rom.get('prg_ram', 8))
     t.error = None
     total = sum(n for _, n in steps)
     try:
