@@ -179,6 +179,8 @@ UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2
 MMC3_LIKE = (4, 118, 119, 206, 64, 158)
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
+# Boards with no mirroring control: a solder pad fixes it, so the header says.
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 66, 71, 79, 185, 206, 232)
 BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
@@ -236,7 +238,10 @@ class Tracer:
         # until the game switches mirroring (vertical <-> horizontal); from
         # then on writes go where the mirroring sends them, so a table left
         # over from the other mode cannot be drawn by mistake.
-        self.nt_active = mapper in TXS_NT   # nametables follow the CHR registers
+        # Boards whose mirroring is wired, or follows the CHR registers,
+        # need no such guess: writes are mirrored from the start.
+        self.nt_wired = mapper in FIXED_MIRROR and mirror in ('v', 'h')
+        self.nt_active = mapper in TXS_NT or self.nt_wired
         self._nt_mode = None                # last vertical/horizontal mode seen
         # Game Genie codes whose address can hold more than one ROM byte:
         # applied to whichever bank is mapped there, as the device does.
@@ -686,7 +691,9 @@ class Tracer:
 
     def _reg_vertical(self, regs=None):
         """Vertical (True) or horizontal (False) mirroring as the board's
-        register sets it; None for a single-screen mode or no register."""
+        register or its wiring sets it; None for a single-screen mode or no register."""
+        if self.nt_wired:
+            return self.mirror == 'v'
         r = self.mreg if regs is None else regs
         if self.mirror == '4' or self.one_screen_page(regs) is not None:
             return None
@@ -980,6 +987,8 @@ class Tracer:
             self.wram_wr = p[0] == 2 and p[1] == 1
         self.mem[0x6000:0x8000] = wram
         self.vram[:] = vram
+        if self.nt_wired and not self.nt_active:    # saved with four tables
+            self._nt_activate(self.mirror == 'v')
         self.vbuf_off = -1
         if len(self.chr) > 0x2000:
             for b in range(0, len(self.chr), 0x2000):
