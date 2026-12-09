@@ -493,6 +493,12 @@ class Disassembler:
         """Return (successor_targets, falls_through, is_call) for an insn."""
         if mode == 'rel':
             return [self.operand(pc, mode)], True, False
+        if (mnemonic in ('jmp', 'jsr') and mode == 'abs' and self.cdl is not None
+                and pc in getattr(self.cdl, 'ram_run', ())
+                and (self.read_word(pc + 1) >> 13) & 3
+                not in getattr(self.cdl, 'ram_fixed', ())):
+            # run from a RAM copy, under banks this view does not know
+            return [], mnemonic == 'jsr', False
         if mnemonic == 'jmp':
             return ([self.read_word(pc + 1)] if mode == 'abs' else []), False, False
         if mnemonic == 'jsr':

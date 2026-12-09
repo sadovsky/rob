@@ -2233,6 +2233,8 @@ class CDL:
         self.ram_code = {}                # PRG offset/addr -> (RAM address, length)
         self.chr_data = set()             # CHR ROM offsets read through $2007
         self.chr_code = {}                # CHR offset -> (RAM address, length) run from RAM
+        self.ram_run = set()              # (views) CPU addresses of code run from a RAM copy
+        self.ram_fixed = set()            # (views) slots holding a fixed bank
 
     def _absorb_ram(self, t):
         """Code the game copied into RAM and ran there (The Legend of
@@ -2347,6 +2349,14 @@ class CDL:
             hits = {x for x in map(addr, offs) if x is not None}
             if hits:
                 v.readers[a] = hits
+        # Code copied to RAM runs there with whatever banks are mapped
+        # then, not beside the bank it was copied from: its absolute jumps
+        # and calls are not to be followed in this view.
+        for off, (_ram, n) in self.ram_code.items():
+            for i in range(n):
+                x = addr(off + i)
+                if x is not None:
+                    v.ram_run.add(x)
         return v
 
     def absorb(self, tracer):

@@ -282,6 +282,10 @@ class Analysis:
                         for o, val in pool[u].items():
                             seeds[base + o] = val
                 view_log = log.view(v.units, v.image) if log is not None else None
+                if view_log is not None and view_log.ram_run:
+                    # code run from RAM still reaches the fixed banks
+                    view_log.ram_fixed = {s for s, u in enumerate(v.units)
+                                          if u is not None and self.plain(u)}
                 v.dis = disasm.Disassembler(
                     v.image, cdl=view_log, heuristics=heuristics,
                     present=v.present, home=v.home, seeds=seeds,
