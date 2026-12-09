@@ -718,6 +718,26 @@ class BankListing(disasm.Listing):
                 return None, None
         return super().name_of(addr)
 
+    def _operand(self, pc, mnemonic, mode):
+        # A call or jump into a slot this view leaves open: where the log
+        # saw it land in one bank only, name it there.
+        if mnemonic in ('jsr', 'jmp') and mode == 'abs':
+            val = self.dis.operand(pc, mode)
+            if val >= 0x8000 and self.view.units[(val >> 13) & 3] is None:
+                an = self.book.an
+                calls = getattr(an.log, 'calls', None) or {}
+                got = calls.get(self.view.off(pc))
+                if got and len(got) == 1:
+                    to = next(iter(got))
+                    if (to & 0x1fff) == (val & 0x1fff) and (to >> 13) in an.owner:
+                        v, a = an.home_addr(to)
+                        if v.listing is not None and v.listing is not self:
+                            text, anchor = v.listing.name_of(a)
+                            if text:
+                                return text, (f'<a href="#{anchor}">{html.escape(text)}</a>'
+                                              if anchor else html.escape(text))
+        return super()._operand(pc, mnemonic, mode)
+
     def foreign_callers(self, pc):
         an = self.book.an
         off = self.view.off(pc)
