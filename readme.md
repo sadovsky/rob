@@ -183,7 +183,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-One hundred and ninety-four of those were then annotated in depth by experiment with
+One hundred and ninety-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -217,7 +217,7 @@ Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's Punch- Out!!,
 Milon's Secret Castle, Monster Party, Ms. Pac- Man, NES Open Tournament
 Golf, Nightshade, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Pac-
 Man, Panic Restaurant, Paperboy, Pipe Dream, Pirates!, Power Blade, Prince
-of Persia, Pro Wrestling, Q*bert, R.B.I. Baseball, R.C. Pro- Am, Rad
+of Persia, Pro Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad
 Racer, Rad Racer II, Rampage, River City Ransom, RoboCop 2, The Rocketeer,
 Rush'n Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate,
 Shatterhand, Silent Service, The Simpsons: Bart vs. the Space Mutants,
