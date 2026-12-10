@@ -1036,7 +1036,7 @@ class Tracer:
         self._mask_next = 0 if (self.mapper in MMC3_LIKE or mmc5
                                 or self.mapper == MMC2) else 1
         if self.mapper in MMC3_LIKE or mmc5 or self.mapper == MMC2:
-            self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+            self.scroll_log = [(0, self.scx, self.scy,
                                 self.sc_nt, self.ctrl)]
             # Scanline by scanline, so the MMC3 counter can raise its IRQ
             # at the right point in the frame. (MMC2 has no IRQ; its games
@@ -1083,7 +1083,7 @@ class Tracer:
         # 0) the whole picture. The totals are the same, so the game sees
         # no difference.
         cnrom = not self.banked and len(self.chr) > 0x2000
-        self.scroll_log = [(0, self.scx, self.scy if self.scy < 240 else 0,
+        self.scroll_log = [(0, self.scx, self.scy,
                             self.sc_nt, self.ctrl)]
         if y0 < 239:
             # Rendering is tested when the beam gets there, not at the top

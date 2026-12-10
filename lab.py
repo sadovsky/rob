@@ -583,7 +583,7 @@ def render(t, scroll=True):
     # change the game made while the picture was drawn (raster splits).
     if scroll:
         slog = getattr(t, 'scroll_log', None) or \
-            [(0, t.scx, t.scy if t.scy < 240 else 0, t.sc_nt, t.ctrl)]
+            [(0, t.scx, t.scy, t.sc_nt, t.ctrl)]
     else:
         slog = [(0, 0, 0, t.ctrl & 3, t.ctrl)]
     # Single-screen boards (AxROM, MMC1's one-screen modes) show one
@@ -648,7 +648,12 @@ def render(t, scroll=True):
             pal_y[y] = bytes(c & 0x30 for c in pal_y[y])
 
     def background(draw):
+        # A vertical scroll of 240-255 starts in rows 30 and 31, where the
+        # PPU draws the attribute bytes as tiles, and then wraps to the top
+        # of the same table: kept as a negative line number until it does.
         _, ox, wy0, k0, ctrl = slog[0]
+        if wy0 >= 240:
+            wy0 -= 256
         nxt = 1
         for y in range(240):
             while nxt < len(slog) and slog[nxt][0] < y:
@@ -657,15 +662,18 @@ def render(t, scroll=True):
                 if yy is None:                 # X only: keep the vertical table bit
                     k0 = (k0 & 2) | (k & 1)
                 else:
-                    wy0, k0 = yy - (ln + 1), k
+                    wy0, k0 = (yy if yy < 240 else yy - 256) - (ln + 1), k
                 nxt += 1
             bg = 0x1000 if ctrl & 0x10 else 0
             if y not in line_bases:
                 line_bases[y] = bases_at(y)
             lb = line_bases[y]
             wy = wy0 + y
-            ky = (wy // 240) & 1
-            ty, fy = (wy % 240) // 8, (wy % 240) & 7
+            if wy < 0:
+                ky, ty, fy = 0, (wy + 256) // 8, wy & 7
+            else:
+                ky = (wy // 240) & 1
+                ty, fy = (wy % 240) // 8, (wy % 240) & 7
             # The PPU fetches 33 tiles a line whatever the fine X scroll;
             # the 33rd matters only for MMC2's latches.
             for sx in range(-(ox & 7), 256 if not mmc2 else 264 - (ox & 7), 8):
