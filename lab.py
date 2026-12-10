@@ -615,10 +615,13 @@ def render(t, scroll=True):
     # PPUCTRL at each line (sprite size and pattern table): a split may
     # switch them, so sprites above it use the value in force there.
     ctrl_y = []
-    cur, k = slog[0][4], 1
+    clog = [(e[0] + 1, e[4]) for e in slog]
+    if len(slog) > 1 and getattr(t, 'ctrl_log', None):
+        clog = t.ctrl_log
+    cur, k = clog[0][1], 1
     for y in range(240):
-        while k < len(slog) and slog[k][0] < y:
-            cur = slog[k][4]
+        while k < len(clog) and clog[k][0] <= y:
+            cur = clog[k][1]
             k += 1
         ctrl_y.append(cur)
 
@@ -652,20 +655,20 @@ def render(t, scroll=True):
         # A vertical scroll of 240-255 starts in rows 30 and 31, where the
         # PPU draws the attribute bytes as tiles, and then wraps to the top
         # of the same table: kept as a negative line number until it does.
-        _, ox, wy0, k0, ctrl = slog[0]
+        _, ox, wy0, k0, _ = slog[0]
         if wy0 >= 240:
             wy0 -= 256
         nxt = 1
         for y in range(240):
             while nxt < len(slog) and slog[nxt][0] < y:
-                ln, x, yy, k, ctrl = slog[nxt]
+                ln, x, yy, k, _ = slog[nxt]
                 ox = x
                 if yy is None:                 # X only: keep the vertical table bit
                     k0 = (k0 & 2) | (k & 1)
                 else:
                     wy0, k0 = (yy if yy < 240 else yy - 256) - (ln + 1), k
                 nxt += 1
-            bg = 0x1000 if ctrl & 0x10 else 0
+            bg = 0x1000 if ctrl_y[y] & 0x10 else 0
             if y not in line_bases:
                 line_bases[y] = bases_at(y)
             lb = line_bases[y]

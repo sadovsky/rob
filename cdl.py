@@ -339,6 +339,9 @@ class Tracer:
         self.vbuf = 0
         self.oamaddr = 0
         self.scx = self.scy = self.sc_nt = 0    # last scroll written (for lab.py view)
+        # PPUCTRL's pattern tables and sprite size from a line on: they count
+        # from the next tile fetched, while a scroll change waits for dot 256.
+        self.ctrl_log = []                  # [(first scanline, ctrl)] this frame
         self.scroll_log = []                # [(scanline, x, y or None, table, ctrl)] this frame
         self.mask_log = []                  # [(first scanline drawn with it, PPUMASK)] this frame
         self._mask_next = 1
@@ -356,7 +359,8 @@ class Tracer:
         # passes below zero. Value, the cycle it had it at, counting?
         self.f7_cnt, self.f7_at, self.f7_run = 0, 0, False
         self.f7_pending = None      # a counter command written, not yet applied
-        self.f7_half = 0            # part of the scanline being run (_f7_line)
+        self._bank_next = 0         # a bank switch now shows from the next line
+        self.line_part = 0            # part of the scanline being run (_f7_line)
         self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
         self.dmc_len = 1
         self.dmc_addr = 0xc000                # sample start ($4012)
@@ -435,7 +439,7 @@ class Tracer:
         """Recompute which ROM offset sits in each 8 KB slot from the
         mapper registers and apply any change."""
         if self.cur_line >= 0:              # banks changed mid-frame (raster split)
-            self.bank_log.append((self.cur_line, tuple(self.mreg)))
+            self.bank_log.append((self.cur_line + self._bank_next, tuple(self.mreg)))
         elif self._pic:
             self.by_lines = True
         r = self.mreg
@@ -538,16 +542,17 @@ class Tracer:
             over = self._exec(n + over)
             self.bank_log = [(0, tuple(self.mreg))]
             self.scroll_log = [(0, self.scx, self.scy, self.sc_nt, self.ctrl)]
+            self.ctrl_log = [(0, self.ctrl)]
             self.mask_log = [(0, self.mask)]
             self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
             return over
         self.cur_line = line
-        self.f7_half = 1
+        self.line_part = 1
         over = self._exec(86 + over)
         self.cur_line = line + 1
-        self.f7_half = 2
+        self.line_part = 2
         over = self._exec(n - 86 + over)
-        self.f7_half = 0
+        self.line_part = 0
         return over
 
     def _f7_sync(self, now):
@@ -1132,6 +1137,7 @@ class Tracer:
         # and the scanline it happened on (for lab.py's renderer).
         self.bank_log = [(0, tuple(self.mreg))]
         self.scroll_log = []
+        self.ctrl_log = [(0, self.ctrl)]
         self.mask_log = [(0, self.mask)]
         self._blank_addr = False
         # The palette at the top of the picture, then after each change
@@ -1218,13 +1224,30 @@ class Tracer:
             # like (changing that would change what games do); the lines
             # logged for drawing are moved to its first opaque row.
             shift = self._s0_row() - 2
+            # The hit comes part of the way along its line, at the sprite's
+            # first opaque pixel; each line is run in three parts, as a bank
+            # switch past the middle of a line shows from the next one, and
+            # so does a scroll change after dot 256.
+            at = self._s0_col() // 3
             for line in range(y0 + 3, 241):
                 if left <= n:
                     break
-                self.cur_line = min(239, line + shift)
-                over = self._exec(n + over)
-                left -= n
+                ln = line + shift
+                for end, cur, bank in ((43, ln, 0), (87, ln, 1), (n, ln + 1, 0)):
+                    if at >= end:
+                        continue
+                    self.cur_line = min(239, cur)
+                    self._bank_next = bank
+                    self._mask_next = 1 if cur == ln else 0
+                    self.line_part = 1 if cur == ln else 2
+                    over = self._exec(end - at + over)
+                    left -= end - at
+                    at = end
+                at = 0
+            self._bank_next = 0
+            self._mask_next = 1
             self.cur_line = -1
+            self.line_part = 0
             if len(self.scroll_log) == 1:
                 self.scroll_log = []
             over = self._exec(left + over)
@@ -1329,6 +1352,23 @@ class Tracer:
                 return i
         return 2
 
+    def _s0_col(self):
+        """Screen X of the first opaque pixel in that row."""
+        n, attr, x = self.oam[1], self.oam[2], self.oam[3]
+        r = self._s0_row()
+        if self.ctrl & 0x20:
+            base, rows = (0x1000 if n & 1 else 0) + (n & 0xfe) * 16, 16
+        else:
+            base, rows = (0x1000 if self.ctrl & 8 else 0) + n * 16, 8
+        if attr & 0x80:
+            r = rows - 1 - r
+        a = base + (r & 7) + (16 if r >= 8 else 0)
+        bits = self.chr_read(a) | self.chr_read(a + 8)
+        for i in range(8):
+            if bits & (1 << i if attr & 0x40 else 0x80 >> i):
+                return min(255, x + i)
+        return x
+
     def chr_read(self, a):
         """Pattern-table byte at PPU address a ($0000-$1fff) through the
         board's current CHR banking. Some games keep data in CHR ROM and
@@ -1407,10 +1447,15 @@ class Tracer:
             x = (v & 31) * 8 + (self.scx & 7)
             y = ((v >> 5) & 31) * 8 + ((v >> 12) & 7)
             line = self.cur_line
-            if self.f7_half == 1:           # the PPU still steps down a row
+            if self.line_part == 1:           # the PPU still steps down a row
                 y += 1                      # before the next line
-            elif self.f7_half == 2:         # drawn from this row
-                line = max(line - 1, self.scroll_log[-1][0])
+            elif self.line_part == 2:         # drawn from this row
+                line -= 1
+                # (it replaces X changes made in the same blank, or a write
+                # just before dot 256)
+                while len(self.scroll_log) > 1 and self.scroll_log[-1][0] > line:
+                    self.scroll_log.pop()
+                line = max(line, self.scroll_log[-1][0])
                 y += line - self.cur_line + 1
             self.scroll_log.append((line, x, y, (v >> 10) & 3, self.ctrl))
 
@@ -1430,6 +1475,8 @@ class Tracer:
                 if self._t_pending:          # between the two PPUADDR writes
                     self.vaddr = (self.vaddr & ~0x0c00) | ((val & 3) << 10)
                 self._mid_scroll(None)
+                if self.cur_line >= 0:
+                    self.ctrl_log.append((self.cur_line + (self.line_part != 2), val))
             elif r == 1:
                 was = self.mask
                 self.mask = val
@@ -1564,7 +1611,7 @@ class Tracer:
             self.mreg[9] = 0
             self.mreg[8] = bank >> 13           # for the renderer's bank log
             if self.cur_line >= 0:              # switched mid-picture
-                self.bank_log.append((self.cur_line, tuple(self.mreg)))
+                self.bank_log.append((self.cur_line + self._bank_next, tuple(self.mreg)))
 
     # ---- CPU ---------------------------------------------------------
     def _dmc_first(self, cyc, budget):
