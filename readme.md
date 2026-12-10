@@ -184,7 +184,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and sixty-five of those were then annotated in depth by experiment with
+Two hundred and sixty-six of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -211,26 +211,26 @@ Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair,
 DuckTales, DuckTales 2, Déjà Vu, Elevator Action, F-15 Strike Eagle,
 Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest,
 Final Fantasy, Friday the 13th, Galaga, Gargoyle's Quest II, Gauntlet,
-Gauntlet II, Ghosts 'n Goblins, Gradius, The Guardian Legend, Gun-Nac,
-Gun.Smoke, Gyruss, Hatris, Home Alone, Hook, Hydlide, Ice Climber, Ice
-Hockey, Ikari Warriors, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe &
-Mac, Journey to Silius, Joust, Kabuki: Quantum Fighter, Karate Champ,
-Karnov, Kickle Cubicle, Kid Niki: Radical Ninja, King's Quest V, Kirby's
-Adventure, Kiwi Kraze, Klash Ball, Krusty's Fun House, Kung Fu, Kung- Fu
-Heroes, Legacy of the Wizard, The Legend of Zelda, Legendary Wings,
-Lemmings, Life Force, Little Nemo: The Dream Master, Little Samson, Lode
-Runner, Low G Man: The Low Gravity Man, Lunar Pool, M.C. Kids, M.U.L.E.,
-The Magic of Scheherazade, Maniac Mansion, Mappy- Land, Marble Madness,
-Mario Is Missing!, Marvel's X-Men, Mega Man, Mega Man 2, Mega Man 3, Mega
-Man 4, Mega Man 5, Mega Man 6, Mendel Palace, Metal Gear, Metal Storm,
-Metroid, Mickey Mousecapade, Micro Machines, Might and Magic, Mighty Bomb
-Jack, Mighty Final Fight, Mike Tyson's Punch- Out!!, Milon's Secret
-Castle, Monster in My Pocket, Monster Party, Ms. Pac- Man, NARC, NES Open
-Tournament Golf, Nightshade, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
-III, Nintendo World Cup, Nobunaga's Ambition, North & South, Operation
-Wolf, P'radikus Conflict, Pac- Man, Pac- Mania, Panic Restaurant,
-Paperboy, Pipe Dream, Pirates!, Power Blade, Prince of Persia, Pro
-Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
+Gauntlet II, Ghosts 'n Goblins, The Goonies II, Gradius, The Guardian
+Legend, Gun-Nac, Gun.Smoke, Gyruss, Hatris, Home Alone, Hook, Hydlide, Ice
+Climber, Ice Hockey, Ikari Warriors, Jackal, Jackie Chan's Action Kung Fu,
+Jaws, Joe & Mac, Journey to Silius, Joust, Kabuki: Quantum Fighter, Karate
+Champ, Karnov, Kickle Cubicle, Kid Niki: Radical Ninja, King's Quest V,
+Kirby's Adventure, Kiwi Kraze, Klash Ball, Krusty's Fun House, Kung Fu,
+Kung- Fu Heroes, Legacy of the Wizard, The Legend of Zelda, Legendary
+Wings, Lemmings, Life Force, Little Nemo: The Dream Master, Little Samson,
+Lode Runner, Low G Man: The Low Gravity Man, Lunar Pool, M.C. Kids,
+M.U.L.E., The Magic of Scheherazade, Maniac Mansion, Mappy- Land, Marble
+Madness, Mario Is Missing!, Marvel's X-Men, Mega Man, Mega Man 2, Mega Man
+3, Mega Man 4, Mega Man 5, Mega Man 6, Mendel Palace, Metal Gear, Metal
+Storm, Metroid, Mickey Mousecapade, Micro Machines, Might and Magic,
+Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's Punch- Out!!, Milon's
+Secret Castle, Monster in My Pocket, Monster Party, Ms. Pac- Man, NARC,
+NES Open Tournament Golf, Nightshade, Ninja Gaiden, Ninja Gaiden II, Ninja
+Gaiden III, Nintendo World Cup, Nobunaga's Ambition, North & South,
+Operation Wolf, P'radikus Conflict, Pac- Man, Pac- Mania, Panic
+Restaurant, Paperboy, Pipe Dream, Pirates!, Power Blade, Prince of Persia,
+Pro Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
 Racer II, Raid on Bungeling Bay, Rampage, Rampart, Renegade, River City
 Ransom, RoadBlasters, RoboCop 2, RoboCop 3, The Rocketeer, Rolling
 Thunder, Rush'n Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate,
