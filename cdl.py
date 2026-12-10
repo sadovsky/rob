@@ -1158,7 +1158,9 @@ class Tracer:
             # at the right point in the frame. (MMC2 has no IRQ; its games
             # split the screen on sprite 0 and switch CHR banks there, so
             # the lines are kept to log where.)
-            hit = y0 + 2 if y0 < 239 else -1
+            # The hit flag is up from the line of sprite 0's first opaque
+            # row (counted from the top of the line after it).
+            hit = y0 + self._s0_row() if y0 < 239 else -1
             acc = 0.0
             if mmc5:
                 self._mmc5_line(-1)
