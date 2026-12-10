@@ -1123,6 +1123,10 @@ class Tracer:
             self._rambo_clock(-1, 0)              # the pre-render line
         self.vbl = 0
         self.s0 = 0
+        if self._nt_mode is not None and not self.nt_active and self.mask & 0x18:
+            # Drawn under another mirroring than the tables were written in.
+            if self._reg_vertical() not in (None, self._nt_mode):
+                self._nt_activate(self._nt_mode)
         y0 = self.oam[0]
         # Mapper registers at the top of the picture, then each change
         # and the scanline it happened on (for lab.py's renderer).
