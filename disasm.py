@@ -876,12 +876,17 @@ class Disassembler:
                 k = 0
             elif c.data[ft]:
                 # The call came back further on: an RTS the log saw land
-                # there, past bytes that never ran.
+                # there, past bytes that never ran. Arguments are read
+                # through a pointer made from the return address; bytes
+                # read only by plain absolute loads are a table, and the
+                # RTS that landed past it resumed something else (a task
+                # switcher starting the next task, for instance).
                 k = 1
                 while k < 64 and ft + k < 0x8000 and not c.code[ft + k]:
                     k += 1
                 if k >= 64 or ft + k >= 0x8000 or not any(
-                        kind == 'rts' for kind, _s in landed.get(0x8000 + ft + k, ())):
+                        kind == 'rts' for kind, _s in landed.get(0x8000 + ft + k, ())) \
+                        or 0x8000 + ft not in self._pointer_reads():
                     # Never came back to the bytes after it, which were
                     # read as data: a table or arguments the routine uses
                     # without returning here (a jump engine).
@@ -910,6 +915,19 @@ class Disassembler:
                 per[tgt] = None
         self._logargs = (sites, per)
         return self._logargs
+
+    def _pointer_reads(self):
+        """ROM addresses the log saw read through a pointer ((zp),Y or
+        (zp,X)), or by code running outside the ROM."""
+        got = getattr(self, '_ptr_reads', None)
+        if got is None:
+            got = self._ptr_reads = set()
+            for pc, addrs in getattr(self.cdl, 'readers', {}).items():
+                if 0x8000 <= pc < 0x10000 and \
+                        self.prg[pc - 0x8000] & 0x1f not in (0x01, 0x11):
+                    continue
+                got.update(addrs)
+        return got
 
     def _inline_args(self, target):
         """How many argument bytes a call to `target` carries inline, right
