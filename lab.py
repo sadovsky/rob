@@ -511,6 +511,7 @@ def render(t, scroll=True):
                 break
     img = Image.new('RGB', (256, 240))
     p = img.load()
+    solid = bytearray(256 * 240)             # background colour index, 0 clear
     vert = getattr(t, 'mirror_v', None)      # header: vertical mirroring?
     # The board's mirroring register, where it has one, overrides the
     # header (games set it, and some headers say otherwise).
@@ -704,6 +705,7 @@ def render(t, scroll=True):
                 for x in range(8):
                     if 0 <= sx + x < 256:
                         c = row[x] if sx + x >= bg_from else 0
+                        solid[y * 256 + sx + x] = c
                         p[sx + x, y] = NES_PALETTE[
                             pal_y[y][pal * 4 + c if c else 0] & 63]
             if mmc2:
@@ -711,7 +713,11 @@ def render(t, scroll=True):
     if mmc2:
         background(False)                    # settle the latches
     background(True)
-    for s in range(63, -1, -1):
+    # The first sprite in OAM order with an opaque pixel gets the spot, even
+    # when its attribute puts it behind the background and the background
+    # then covers it (games mask other sprites that way).
+    taken = bytearray(256 * 240)
+    for s in range(64):
         y, n, attr, x = t.oam[s * 4:s * 4 + 4]
         if y >= 0xef:
             continue
@@ -733,6 +739,12 @@ def render(t, scroll=True):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
                 if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10 \
                         and (x + xx >= 8 or shown[y + 1 + yy] & 0x04):
+                    at = (y + 1 + yy) * 256 + x + xx
+                    if taken[at]:
+                        continue
+                    taken[at] = 1
+                    if attr & 0x20 and solid[at]:
+                        continue
                     p[x + xx, y + 1 + yy] = NES_PALETTE[
                         pal_y[y + 1 + yy][0x10 + (attr & 3) * 4 + c] & 63]
     for y in range(240):
