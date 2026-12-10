@@ -2579,6 +2579,38 @@ class CDL:
         return v
 
     def absorb(self, tracer):
+        before = bytes(self.code)
+        self._absorb(tracer)
+        self._drop_patched_starts(tracer, before)
+
+    def _drop_patched_starts(self, tracer, before):
+        """Forget instruction starts that only Game Genie codes made: after
+        a patched opcode shorter than the original, up to where the patched
+        and the original code line up again. `before` is the opcode map
+        from before the run, whose starts stay."""
+        rom = tracer.rom
+        base = len(self.prg) - len(rom)         # 16 KB PRG sits in the upper half
+        true = bytes(self.prg[base:])
+        run = {i: rom[i] for i in range(len(rom)) if rom[i] != true[i]} \
+            if rom != true else {}
+        for addr, value, compare in tracer.genie_live:
+            for off in genie_offsets(addr, len(rom), tracer.mapper):
+                if compare is None or rom[off] == compare:
+                    run[off] = value
+        for off in sorted(run):                 # a patched opcode before its operands
+            if not self.code[base + off]:
+                continue                        # an operand, or it never ran
+            k, o = off + _op_len(run[off]), off + _op_len(true[off])
+            while k != o and max(k, o) < min(off + 16, len(rom)):
+                if k < o:
+                    if not before[base + k]:
+                        self.code[base + k] = 0
+                        self.code_slot.pop(base + k, None)
+                    k += _op_len(run.get(k, rom[k]))
+                else:
+                    o += _op_len(true[o])
+
+    def _absorb(self, tracer):
         self._absorb_ram(tracer)
         if self.banked:
             return self._absorb_banked(tracer)
