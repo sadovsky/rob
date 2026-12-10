@@ -2672,7 +2672,7 @@ def render(rom, dis, out_path, user_labels=None, meta=None, title=None,
 # Boards this module handles when the PRG is at most 32 KB (nothing to
 # switch): NROM, CNROM, CPROM, and the bank-switching boards banked.py
 # knows, which with so little PRG behave as fixed.
-FIXED_BOARDS = (0, 3, 13, 1, 2, 4, 7, 11, 34, 66, 71, 79, 113, 118, 119, 206, 232)
+FIXED_BOARDS = (0, 3, 13, 1, 2, 4, 7, 11, 34, 241, 66, 71, 79, 113, 118, 119, 206, 232)
 
 
 def supported(rom):

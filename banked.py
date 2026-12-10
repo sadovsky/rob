@@ -74,7 +74,7 @@ def register_name(mapper, addr):
     if mapper == cdl_mod.FME7:
         return ('FME7_Command', 'FME7_Data', 'S5B_Address', 'S5B_Data')[(addr >> 13) & 3]
     return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank',
-            66: 'GxROM_Bank', 34: 'BNROM_PrgBank'}.get(mapper)
+            66: 'GxROM_Bank', 34: 'BNROM_PrgBank', 241: 'BNROM_PrgBank'}.get(mapper)
 
 
 class View:

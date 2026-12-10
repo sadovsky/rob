@@ -180,8 +180,8 @@ MMC3_LIKE = (4, 118, 119, 206, 64, 158)
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 66, 71, 79, 185, 206, 232)
-BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 185, 206, 232)
+BANK32 = (7, 11, 34, 241, 66, 79, 113)           # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
 FME7 = 69                                   # Sunsoft FME-7: ROM or RAM at $6000, cycle IRQ
@@ -984,7 +984,7 @@ class Tracer:
         elif m == 66:
             r[0] = (val >> 4) & 3
             r[9] = val & 3
-        elif m == 34:
+        elif m in (34, 241):             # BNROM; 241 is the same with work RAM
             r[0] = val
         elif m == MMC2:
             # $a000 PRG bank, $b000/$c000 CHR $0000 for latch FD/FE,
@@ -2473,7 +2473,7 @@ def genie_offsets(addr, size, mapper=None):
         return [size - 0x6000 + (addr - 0xa000)]
     # Otherwise any bank of the window size; MMC5 can put any 8 KB bank
     # in any slot (even $e000, though games mostly leave the last there).
-    if mapper in (7, 11, 66, 34):                     # 32 KB windows
+    if mapper in (7, 11, 66, 34, 241):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
     if mapper in (1, 2, 30, 71):                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
