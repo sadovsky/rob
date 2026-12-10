@@ -392,7 +392,9 @@ class Analysis:
                 v.dis = disasm.Disassembler(
                     v.image, cdl=view_log, heuristics=heuristics,
                     present=v.present, home=v.home, seeds=seeds,
-                    soft_vectors=soft)
+                    soft_vectors=soft,
+                    joined=[None not in (a, b) and b == a + 1
+                            for a, b in zip(v.units, v.units[1:] + (None,))])
                 v.dis.disassemble()
                 v.dirty = False
                 if progress:

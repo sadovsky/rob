@@ -325,7 +325,7 @@ FLAG_NEUTRAL = {'sta', 'stx', 'sty', 'nop', 'pha', 'php', 'sei', 'cli',
 
 class Disassembler:
     def __init__(self, prg, cdl=None, heuristics=True, present=None,
-                 home=None, seeds=None, soft_vectors=False):
+                 home=None, seeds=None, soft_vectors=False, joined=None):
         """`present`/`home`/`seeds`/`soft_vectors` are for bank-switched
         ROMs (see banked.py), where `prg` is one arrangement of banks:
         `present[slot]` says which 8 KB slots hold a bank at all, and
@@ -340,6 +340,9 @@ class Disassembler:
         self.xbank = self.home != self.present
         self.seeds = seeds or {}
         self.soft_vectors = soft_vectors
+        # Per slot: is the bank in the next slot the one that follows this
+        # one in the ROM? Code may be linked to run on from one to the other.
+        self.joined = list(joined) if joined else [False] * 4
         if len(prg) not in (0x4000, 0x8000):
             raise ValueError(f'expected 16 or 32 KB of fixed PRG, got {len(prg)}')
         # A 16 KB PRG is mirrored at $8000 and $c000. We keep a 32 KB image
@@ -426,6 +429,16 @@ class Disassembler:
         # Into a home bank, or from one borrowed bank into another: which
         # bank sits there when the source runs is not this pass's to say.
         return not (self.cdl is not None and self.cdl.code[target - 0x8000])
+
+    def _foreign_tail(self, pc, length):
+        """Does the instruction at pc start in a bank we are only borrowing
+        and end in the next slot? Unless the next bank follows it in the
+        ROM, the bank that completes it when it runs is not this pass's to
+        say, so its tail must not claim the first bytes of the bank that
+        happens to be there."""
+        last = pc + length - 1
+        return (self.xbank and (last >> 13) != (pc >> 13) and last <= 0xffff
+                and not self.joined[(pc >> 13) & 3] and self._untrusted(pc, last))
 
     def insn(self, pc):
         """(mnemonic, mode, length) at pc, or None for an undefined opcode."""
@@ -683,6 +696,8 @@ class Disassembler:
                             f'${self.prg[off]:02x} on a trusted path')
                     break
                 mnemonic, mode, length = info
+                if self._foreign_tail(pc, length):
+                    break
                 if pc + length > 0x10000 or any(
                         self.is_op_byte[off + i] for i in range(1, length)):
                     self.warnings.append(
