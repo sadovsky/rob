@@ -295,6 +295,11 @@ class Tracer:
         self.switched = False
         self.vram = bytearray(0x4000)
         self.chr = bytes(chr_rom)
+        # TQROM (mapper 119) has 8 KB of CHR RAM besides its CHR ROM: a
+        # bank number with bit 6 set picks RAM. Kept after the ROM in chr.
+        self.tq = mapper == 119 and self.banked and len(chr_rom) > 0
+        if self.tq:
+            self.chr = bytearray(chr_rom) + bytearray(0x2000)
         n = min(len(chr_rom), 0x2000)       # CNROM powers up on bank 0
         self.vram[:n] = chr_rom[:n]
         self.cnrom_bank = 0                 # CHR offset of the CNROM-style bank in vram
@@ -1051,6 +1056,8 @@ class Tracer:
         if self.mapper == FME7 and self.banked:
             ram = self.mem[0x6000:0x8000] if self.f7_at6000 == 'ram' else self.f7_ram
             extra['f7'] = (self.f7_cnt, self.f7_at, self.f7_run, bytes(ram))
+        if self.tq:
+            extra['tq_ram'] = bytes(self.chr[-0x2000:])
         if self.banked and self.mmc1_ram is not None:
             extra['mmc1_ram'] = bytes(self.mmc1_ram)  # (the mapped bank is in mem)
         if extra:
@@ -1088,6 +1095,8 @@ class Tracer:
             'fc', (False, False, False, self.cyc_total + FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
         self.by_lines = extra.get('by_lines', False)
+        if self.tq:
+            self.chr[-0x2000:] = extra.get('tq_ram', bytes(0x2000))
         if len(snap) > 7 and not isinstance(snap[7], dict):
             banks, exram = snap[7]
             self.wram_banks[:] = banks
@@ -1173,6 +1182,14 @@ class Tracer:
                     if line == hit and self.mask & 0x18:
                         self.s0 = 1
                     continue
+                if line == 0 and not mmc5:
+                    # The pre-render line: what is written before dot 280
+                    # still sets up this frame (the PPU copies the vertical
+                    # scroll then), so the frame's starting values are
+                    # taken from there.
+                    over = self._exec(93 + over)
+                    n -= 93
+                    self._frame_top()
                 self.cur_line = line
                 over = self._exec(n + over)
                 if line == hit and self.mask & 0x18:
@@ -1264,6 +1281,15 @@ class Tracer:
             self._pic = False
         self.frames += 1
 
+    def _frame_top(self):
+        """Take the scroll, banks, PPUMASK and palette as the picture's
+        starting values."""
+        self.bank_log = [(0, tuple(self.mreg))]
+        self.scroll_log = [(0, self.scx, self.scy, self.sc_nt, self.ctrl)]
+        self.ctrl_log = [(0, self.ctrl)]
+        self.mask_log = [(0, self.mask)]
+        self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
+
     def _by_lines(self, first, budget, over):
         """Run `budget` cycles from scanline `first` a line at a time with
         cur_line set (so register writes are logged at their line), the
@@ -1298,7 +1324,7 @@ class Tracer:
                     val = self.vram[_pal(va)]
                 else:
                     val = self.vbuf
-                    if self.vbuf_off >= 0:
+                    if 0 <= self.vbuf_off < len(self.chr_data):
                         self.chr_data[self.vbuf_off] = 1
                     if va < 0x2000 and self.chr:
                         self.vbuf_off = self.chr_offset(va)
@@ -1386,6 +1412,15 @@ class Tracer:
         if m in MMC3_LIKE:
             if r[0] & 0x80:
                 a ^= 0x1000
+            if self.tq:
+                n -= 0x2000
+                if a < 0x1000:
+                    reg, a, size = r[1 + (a >> 11)] & 0xfe, a & 0x7ff, 0x400
+                else:
+                    reg, a, size = r[3 + ((a - 0x1000) >> 10)], a & 0x3ff, 0x400
+                if reg & 0x40:
+                    return n + ((reg & 7) * size + a) % 0x2000
+                return (reg * size + a) % n
             if a < 0x1000 and m in RAMBO1 and r[0] & 0x20:     # 1 KB banks
                 return ((r[1], r[10], r[2], r[11])[a >> 10] * 0x400 + (a & 0x3ff)) % n
             if a < 0x1000:
@@ -1545,7 +1580,11 @@ class Tracer:
                     va = self._nt_write_fold(va)
                 if va >= 0x3f00:
                     va = _pal(va)
-                if va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
+                if va < 0x2000 and self.tq:
+                    off = self.chr_offset(va)
+                    if off >= len(self.chr) - 0x2000:
+                        self.chr[off] = val         # TQROM's CHR RAM
+                elif va >= 0x2000 or not self.chr:    # CHR ROM ignores writes
                     self.vram[va] = val
                     if va >= 0x3f00 and self.cur_line >= 0 and hasattr(self, 'pal_log'):
                         ln = self.cur_line + self._mask_next
