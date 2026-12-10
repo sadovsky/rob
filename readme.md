@@ -184,29 +184,29 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and fifty-seven of those were then annotated in depth by experiment with
+Two hundred and fifty-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
 
-1942, 1943, Abadox, Adventure Island, Adventure Island 3, Adventure Island
-II, The Adventures of Bayou Billy, Adventures of Lolo, Adventures of Lolo
-2, Adventures of Lolo 3, Alien 3, Alien Syndrome, Arch Rivals, Archon,
-Arkanoid, Athena, Bad Dudes, Baseball Stars, Baseball Stars II, Bases
-Loaded, Batman, Battle Chess, The Battle of Olympus, Battletoads,
-Battletoads & Double Dragon, Bionic Commando, Blades of Steel, Blaster
-Master, Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and
-His Blob, Bram Stoker's Dracula, Bubble Bobble, Bucky O'Hare, BurgerTime,
-California Games, Captain America and the Avengers, Castlevania,
-Castlevania II: Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n
-Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Circus Charlie, City
-Connection, Clash at Demonhead, Cliffhanger, Cobra Triangle, Commando,
-Contra, Contra Force, Crash 'n' the Boys: Street Challenge, Crystalis,
-Darkwing Duck, Defender II, Defender of the Crown, Destiny of an Emperor,
-Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Jr. Math, Double Dragon,
-Double Dragon II: The Revenge, Double Dragon III: The Sacred Stones,
-Double Dribble, Dragon Spirit: The New Legend, Dragon Warrior, Dragon
-Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair,
+1942, 1943, 8 Eyes, Abadox, Adventure Island, Adventure Island 3,
+Adventure Island II, The Adventures of Bayou Billy, Adventures of Lolo,
+Adventures of Lolo 2, Adventures of Lolo 3, Alien 3, Alien Syndrome, Arch
+Rivals, Archon, Arkanoid, Athena, Bad Dudes, Baseball Stars, Baseball
+Stars II, Bases Loaded, Batman, Battle Chess, The Battle of Olympus,
+Battletoads, Battletoads & Double Dragon, Bionic Commando, Blades of
+Steel, Blaster Master, Bomberman, Bomberman II, Bonk's Adventure, Boulder
+Dash, A Boy and His Blob, Bram Stoker's Dracula, Bubble Bobble, Bucky
+O'Hare, BurgerTime, California Games, Captain America and the Avengers,
+Castlevania, Castlevania II: Simon's Quest, Castlevania III: Dracula's
+Curse, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Circus
+Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra Triangle,
+Commando, Contra, Contra Force, Crash 'n' the Boys: Street Challenge,
+Crystalis, Darkwing Duck, Defender II, Defender of the Crown, Destiny of
+an Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Jr. Math, Double
+Dragon, Double Dragon II: The Revenge, Double Dragon III: The Sacred
+Stones, Double Dribble, Dragon Spirit: The New Legend, Dragon Warrior,
+Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair,
 DuckTales, DuckTales 2, Déjà Vu, Elevator Action, F-15 Strike Eagle,
 Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest,
 Final Fantasy, Friday the 13th, Galaga, Gargoyle's Quest II, Gauntlet,
