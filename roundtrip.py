@@ -17,6 +17,10 @@ LISTING = sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(ROM)[0] + '.htm
 _raw = open(ROM, 'rb').read()
 _off = 16 + (512 if _raw[6] & 4 else 0)
 PRG = _raw[_off:_off + _raw[4] * 16384]
+if os.environ.get('ROB_HEADER_FIXES'):     # a damaged dump repaired on loading
+    import disasm
+    _body = _raw[_off:_off + _raw[4] * 16384 + _raw[5] * 8192]
+    PRG = disasm.patched(_body, disasm.header_fix(_body))[:len(PRG)]
 SIZE = len(PRG)
 # Where the rows that follow live: (ROM offset, CPU address) of a range.
 # Fixed-PRG listings have one range; bank-switched ones announce each with

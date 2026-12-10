@@ -202,6 +202,11 @@ def load_ines(path):
             rom['flags6'] = (flags6 & ~9) | {'h': 0, 'v': 1, '4': 8}[m]
         if 'prg_ram' in fix:
             rom['prg_ram'] = fix['prg_ram']
+        if 'patch' in fix:
+            body = patched(prg + chr_rom, fix)
+            rom['prg'], rom['chr'] = body[:len(prg)], body[len(prg):]
+            print(f'header fix: {len(fix["patch"])} damaged place(s) repaired',
+                  file=sys.stderr)
         rom['header_fix'] = fix
     return rom
 
@@ -212,8 +217,9 @@ _FIXES = None
 def header_fix(body):
     """Board corrections for dumps whose iNES header is wrong, from the
     JSON file named by $ROB_HEADER_FIXES: {"<crc32 of PRG+CHR, 8 hex
-    digits>": {"mapper": N, "mirror": "h"|"v"|"4", "prg_ram": KB}}. Emulators keep such
-    lists; rob reads one only when given it."""
+    digits>": {"mapper": N, "mirror": "h"|"v"|"4", "prg_ram": KB,
+    "patch": {...}}} (see patched). Emulators keep such lists; rob reads one
+    only when given it."""
     global _FIXES
     if _FIXES is None:
         path = os.environ.get('ROB_HEADER_FIXES')
@@ -227,6 +233,18 @@ def header_fix(body):
         return None
     import zlib
     return _FIXES.get('%08x' % zlib.crc32(body))
+
+
+def patched(body, fix):
+    """PRG+CHR with a correction's "patch" applied: {"<hex offset into
+    PRG+CHR>": "<hex bytes>"}, for a dump damaged in known places."""
+    out = bytearray(body)
+    for off, new in ((fix or {}).get('patch') or {}).items():
+        off, new = int(off, 16), bytes.fromhex(new)
+        if off + len(new) > len(out):
+            sys.exit(f'header fix: patch at {off:x} is outside the ROM')
+        out[off:off + len(new)] = new
+    return bytes(out)
 
 
 

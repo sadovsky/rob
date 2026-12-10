@@ -265,7 +265,10 @@ first stages, and the rest of the code is found statically.
   `ROB_HEADER_FIXES` names a JSON file of corrections, keyed by the CRC32
   of PRG+CHR: `{"0123abcd": {"mapper": 64, "mirror": "v"}}` (each
   key optional). `"prg_ram": 16` (KB) gives an MMC1 board its banked work
-  RAM, which the old header cannot describe. Listings still reproduce the file's own header.
+  RAM, which the old header cannot describe.
+  `"patch": {"1a2b": "18 69"}` replaces bytes at a hex offset into PRG+CHR,
+  for a dump damaged in known places; the file itself is not changed, and
+  the listing and its round-trip check use the repaired bytes. Listings still reproduce the file's own header.
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate
