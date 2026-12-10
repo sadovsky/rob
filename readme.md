@@ -185,7 +185,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and eighty-six of those were then annotated in depth by experiment with
+Two hundred and eighty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -205,17 +205,17 @@ the Avengers, Castlevania, Castlevania II: Simon's Quest, Castlevania III:
 Dracula's Curse, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers
 2, Circus Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra
 Triangle, Commando, Contra, Contra Force, Crash 'n' the Boys: Street
-Challenge, Crystalis, Darkwing Duck, Defender II, Defender of the Crown,
-Destiny of an Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Jr.
-Math, Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
-Sacred Stones, Double Dribble, Dragon Spirit: The New Legend, Dragon
-Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
-Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Elevator Action, F-15
-Strike Eagle, Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat,
-Fester's Quest, Final Fantasy, Friday the 13th, G.I. Joe, Galaga,
-Gargoyle's Quest II, Gauntlet, Gauntlet II, Ghostbusters, Ghosts 'n
-Goblins, Godzilla: Monster of Monsters, Golgo 13: Top Secret Episode, The
-Goonies II, Gradius, The Guardian Legend, Gun-Nac, Gun.Smoke, Gyruss,
+Challenge, Crystalis, Darkwing Duck, Deadly Towers, Defender II, Defender
+of the Crown, Destiny of an Emperor, Dick Tracy, Die Hard, Dig Dug II,
+Donkey Kong Jr. Math, Double Dragon, Double Dragon II: The Revenge, Double
+Dragon III: The Sacred Stones, Double Dribble, Dragon Spirit: The New
+Legend, Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon
+Warrior IV, Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Elevator
+Action, F-15 Strike Eagle, Family Feud, Fantasy Zone, Faria, Faxanadu,
+Felix the Cat, Fester's Quest, Final Fantasy, Friday the 13th, G.I. Joe,
+Galaga, Gargoyle's Quest II, Gauntlet, Gauntlet II, Ghostbusters, Ghosts
+'n Goblins, Godzilla: Monster of Monsters, Golgo 13: Top Secret Episode,
+The Goonies II, Gradius, The Guardian Legend, Gun-Nac, Gun.Smoke, Gyruss,
 Hatris, Home Alone, Hook, Hydlide, Ice Climber, Ice Hockey, Ikari
 Warriors, Ironsword: Wizards & Warriors II, Jackal, Jackie Chan's Action
 Kung Fu, Jaws, Joe & Mac, Journey to Silius, Joust, Kabuki: Quantum
