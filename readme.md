@@ -185,7 +185,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and eighty of those were then annotated in depth by experiment with
+Two hundred and eighty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -238,10 +238,10 @@ Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, Rad Racer, Rad
 Racer II, Raid on Bungeling Bay, Rambo, Rampage, Rampart, Renegade, River
 City Ransom, RoadBlasters, RoboCop 2, RoboCop 3, The Rocketeer, Rolling
 Thunder, Rush'n Attack, Rygar, Section Z, Shadow of the Ninja, Shadowgate,
-Shatterhand, Side Pocket, Silent Service, Silver Surfer, The Simpsons:
-Bart vs. the Space Mutants, The Simpsons: Bart vs. the World, Skate or
-Die!, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge, Snow
-Bros., Solar Jetman: Hunt for the Golden Warpship, Solomon's Key,
+Shatterhand, Shinobi, Side Pocket, Silent Service, Silver Surfer, The
+Simpsons: Bart vs. the Space Mutants, The Simpsons: Bart vs. the World,
+Skate or Die!, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge,
+Snow Bros., Solar Jetman: Hunt for the Golden Warpship, Solomon's Key,
 Solstice, Spelunker, Spy Hunter, Star Force, Star Soldier, Star Wars,
 StarTropics, Street Fighter 2010, Strider, Super C, Super Dodge Ball,
 Super Mario Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super Spy
