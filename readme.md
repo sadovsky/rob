@@ -184,7 +184,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and sixty-one of those were then annotated in depth by experiment with
+Two hundred and sixty-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -195,9 +195,9 @@ Bayou Billy, Adventures of Lolo, Adventures of Lolo 2, Adventures of Lolo
 3, Alfred Chicken, Alien 3, Alien Syndrome, Arch Rivals, Archon, Arkanoid,
 Athena, Bad Dudes, Baseball Stars, Baseball Stars II, Bases Loaded,
 Batman, Battle Chess, The Battle of Olympus, Battletoads, Battletoads &
-Double Dragon, Bionic Commando, Blades of Steel, Blaster Master,
-Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His
-Blob, Bram Stoker's Dracula, Bubble Bobble, Bucky O'Hare, BurgerTime,
+Double Dragon, Bible Adventures, Bionic Commando, Blades of Steel, Blaster
+Master, Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and
+His Blob, Bram Stoker's Dracula, Bubble Bobble, Bucky O'Hare, BurgerTime,
 California Games, Captain America and the Avengers, Castlevania,
 Castlevania II: Simon's Quest, Castlevania III: Dracula's Curse, Chip 'n
 Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Circus Charlie, City
