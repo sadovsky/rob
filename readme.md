@@ -112,7 +112,8 @@ python3 banked.py game.nes --score           # grade static-only analysis
 
 - The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ and its
   TLSROM and Namco 108 variants, Tengen RAMBO-1 (mappers 64 and 158), UxROM,
-  AxROM, Color Dreams, GxROM, BNROM, NINA-03/06, Camerica, MMC2, and MMC5
+  AxROM, Color Dreams, GxROM, BNROM, NINA-03/06, Camerica, MMC2, Sunsoft
+  FME-7 with its cycle-counting IRQ (its sound channels are ignored), and MMC5
   with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
   and records every arrangement of banks the game used, and which slots
   ran code under each. MMC5's vertical split, extended attributes and

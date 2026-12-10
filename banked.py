@@ -71,6 +71,8 @@ def register_name(mapper, addr):
         return ('MMC2_PrgBank', 'MMC2_Chr0FD', 'MMC2_Chr0FE', 'MMC2_Chr1FD',
                 'MMC2_Chr1FE', 'MMC2_Mirroring')[(addr >> 12) - 0xa] \
             if addr >= 0xa000 else None
+    if mapper == cdl_mod.FME7:
+        return ('FME7_Command', 'FME7_Data', 'S5B_Address', 'S5B_Data')[(addr >> 13) & 3]
     return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank',
             66: 'GxROM_Bank', 34: 'BNROM_PrgBank'}.get(mapper)
 
@@ -168,13 +170,14 @@ def plan(rom, log=None):
         # moves counts as fixed, and the others may live in any slot below.
         m5 = mapper == cdl_mod.MMC5
         m5_fixed = m5 and mmc5_fixed_last(log, n8)
-        m5_slots = (3 if m5_fixed else 4) if m5 else 2
+        f7 = mapper == cdl_mod.FME7             # $8000, $a000 and $c000 switch
+        m5_slots = (3 if m5_fixed else 4) if m5 else 3 if f7 else 2
 
         # MMC3 has two PRG modes: the second-last bank fixed at $c000 (mode
         # 0, usual) or at $8000 (mode 1). A game that runs it at $8000 is
         # in mode 1, and then $c000 is a switchable slot.
         mode1 = False
-        if not m5 and mapper != 1:
+        if not m5 and not f7 and mapper != 1:
             k = n8 - 2
             at = [0, 0]
             for units, (em, rm) in maps.items():
@@ -185,7 +188,7 @@ def plan(rom, log=None):
 
         def fixed_slot(u):
             """Slot a unit sits in by the board's design, or None."""
-            if mapper in cdl_mod.RAMBO1:        # only $e000 is fixed
+            if mapper in cdl_mod.RAMBO1 or f7:  # only $e000 is fixed
                 return 3 if u == n8 - 1 else None
             if mode1:
                 return {n8 - 2: 0, n8 - 1: 3}.get(u)
@@ -222,6 +225,8 @@ def plan(rom, log=None):
                 return None
             if m5:
                 return n8 - 1 if m5_fixed and t == 3 and s != t else None
+            if f7:
+                return n8 - 1 if t == 3 and s != t else None
             if mode1:
                 return {0: n8 - 2, 3: n8 - 1}.get(t) if s != t else None
             if t >= 2 and s != t:
@@ -248,7 +253,7 @@ def plan(rom, log=None):
         # (sample or graphics data votes at random), goes where most of
         # the game's switchable banks the log did see live.
         usual = None
-        if maps and mapper in cdl_mod.MMC3_LIKE:
+        if maps and (mapper in cdl_mod.MMC3_LIKE or f7):
             homes = collections.Counter()
             paired = 0
             for u, sc in score.items():
@@ -585,7 +590,7 @@ class Analysis:
 
     def plain(self, unit):
         """Units whose names need no bank tag: the fixed bank(s)."""
-        if self.mapper in cdl_mod.RAMBO1:           # RF can move $c000
+        if self.mapper in cdl_mod.RAMBO1 or self.mapper == cdl_mod.FME7:    # $c000 switches
             return unit == self.n8 - 1
         if self.mapper in MMC3_LIKE or self.mapper in (1, 2, 71):
             return unit >= self.n8 - 2

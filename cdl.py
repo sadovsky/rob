@@ -184,7 +184,8 @@ FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 66, 71, 79, 185, 206, 232)
 BANK32 = (7, 11, 34, 66, 79, 113)           # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
-BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32 + (MMC2, MMC5)
+FME7 = 69                                   # Sunsoft FME-7: ROM or RAM at $6000, cycle IRQ
+BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32 + (MMC2, MMC5, FME7)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
 # PNROM board has no RAM chip, added without probing).
@@ -209,6 +210,12 @@ _M5_IRQPEND = 31        # IRQ pending ($5204 bit 7 read)
 _M5_INFRAME = 32        # PPU is drawing ($5204 bit 6 read)
 _M5_LINE = 33           # scanline counter
 _M5_SIZE = 34
+
+# FME-7 registers as kept in Tracer.mreg: 0-12 are the chip's commands 0-12.
+_F7_WRAM = 8            # $6000: bit 6 clear = ROM bank, else bit 7 = RAM enabled
+_F7_PRG = 9             # $8000, $a000, $c000
+_F7_MIRROR = 12         # 0 vertical, 1 horizontal, 2 and 3 single-screen
+_F7_CMD = 13            # command the next $a000 write goes to
 
 
 def header_mirror(rom):
@@ -241,7 +248,7 @@ class Tracer:
         # Boards whose mirroring is wired, or follows the CHR registers,
         # need no such guess: writes are mirrored from the start.
         self.nt_wired = mapper in FIXED_MIRROR and mirror in ('v', 'h')
-        self.nt_active = mapper in TXS_NT or self.nt_wired
+        self.nt_active = mapper in TXS_NT or mapper == FME7 or self.nt_wired
         self._nt_mode = None                # last vertical/horizontal mode seen
         # Game Genie codes whose address can hold more than one ROM byte:
         # applied to whichever bank is mapped there, as the device does.
@@ -272,6 +279,9 @@ class Tracer:
                 self.wram_banks = bytearray(0x10000)
                 self.wram_bank = 0
                 self.prg_ram_maps = 0       # times RAM was put at $8000-$dfff
+            if mapper == FME7:
+                self.f7_ram = bytearray(0x2000)
+                self.f7_at6000 = 'ram'      # 'ram', a ROM offset, or None (open bus)
             # MMC1 boards with 16 or 32 KB of work RAM bank it with spare
             # bits of the CHR register. Most have 8 KB and games write
             # anything to those bits, so this needs the size given.
@@ -342,6 +352,11 @@ class Tracer:
         # RAMBO-1: a reload takes effect at once while rmode is set; mode
         # 1 counts CPU cycles (one tick per four) instead of scanlines.
         self.rambo = [0, 0, 0]              # rmode, IRQ mode, cycle remainder
+        # FME-7: a 16-bit counter of CPU cycles; the IRQ comes when it
+        # passes below zero. Value, the cycle it had it at, counting?
+        self.f7_cnt, self.f7_at, self.f7_run = 0, 0, False
+        self.f7_pending = None      # a counter command written, not yet applied
+        self.f7_half = 0            # part of the scanline being run (_f7_line)
         self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
         self.dmc_len = 1
         self.dmc_addr = 0xc000                # sample start ($4012)
@@ -375,7 +390,7 @@ class Tracer:
         self._pic = False
         self.oam_page = 2
         self.mreg = [0] * 10
-        self.one_screen = self.mapper in (1, 7) and self.banked
+        self.one_screen = self.mapper in (1, 7, FME7) and self.banked
         self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
         if self.banked:
             if self.mapper == 1:
@@ -399,6 +414,8 @@ class Tracer:
                 r[_M5_CMODE] = 3
                 self.wram_wr = False        # until $5102/$5103 unlock it
                 self._mmc5_wram(0)
+            elif self.mapper == FME7:
+                self.mreg = [0] * 14
             self._remap()
             self.pc = m[0xfffc] | (m[0xfffd] << 8)
 
@@ -456,6 +473,9 @@ class Tracer:
             want = (r[0], n8 - 3, n8 - 2, n8 - 1)
         elif m == MMC5:
             want = self._mmc5_units()
+        elif m == FME7:
+            self._f7_map6000()
+            want = tuple(b & 0x3f for b in r[_F7_PRG:_F7_PRG + 3]) + (n8 - 1,)
         elif m in RAMBO1:                   # RF takes $c000 (or $8000)
             if r[0] & 0x40:
                 want = (r[12], r[7], r[8], n8 - 1)
@@ -489,6 +509,69 @@ class Tracer:
             self.slots[slot] = off
         self._open_ctx()
         self.switched = True
+
+    def _f7_map6000(self):
+        """FME-7: put ROM, RAM or nothing at $6000-$7fff."""
+        b = self.mreg[_F7_WRAM]
+        want = (b & 0x3f) % self.nunits * 0x2000 if not b & 0x40 else \
+            'ram' if b & 0x80 else None
+        if want == self.f7_at6000:
+            return
+        mem = self.mem
+        if self.f7_at6000 == 'ram':
+            self.f7_ram[:] = mem[0x6000:0x8000]
+        self.f7_at6000 = want
+        self.wram = want is not None
+        self.wram_wr = want == 'ram'
+        if want == 'ram':
+            mem[0x6000:0x8000] = self.f7_ram
+        elif want is not None:
+            mem[0x6000:0x8000] = self.rom[want:want + 0x2000]
+
+    def _f7_line(self, line, n, over):
+        """Run one scanline (-1: the pre-render line) of an FME-7 board.
+        Its IRQ can come anywhere in a line, so the line is run in two
+        parts: up to dot 256, where the PPU steps to the next row and takes
+        the horizontal scroll, and after it. Writes in the second part are
+        logged a line later. Returns the overshoot."""
+        if line < 0:
+            over = self._exec(n + over)
+            self.bank_log = [(0, tuple(self.mreg))]
+            self.scroll_log = [(0, self.scx, self.scy, self.sc_nt, self.ctrl)]
+            self.mask_log = [(0, self.mask)]
+            self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
+            return over
+        self.cur_line = line
+        self.f7_half = 1
+        over = self._exec(86 + over)
+        self.cur_line = line + 1
+        self.f7_half = 2
+        over = self._exec(n - 86 + over)
+        self.f7_half = 0
+        return over
+
+    def _f7_sync(self, now):
+        """Bring FME-7's cycle counter up to `now`."""
+        if self.f7_run:
+            gone = now - self.f7_at
+            if gone > self.f7_cnt and self.irq_en:
+                self.irq_line = True
+            self.f7_cnt = (self.f7_cnt - gone) & 0xffff
+        self.f7_at = now
+
+    def _f7_command(self, now):
+        """Apply a write to commands 13-15 made at cycle `now`."""
+        self._f7_sync(now)
+        cmd, val = self.f7_pending
+        self.f7_pending = None
+        if cmd == 13:                       # control; any write acknowledges
+            self.irq_line = False
+            self.irq_en = bool(val & 1)
+            self.f7_run = bool(val & 0x80)
+        elif cmd == 14:
+            self.f7_cnt = (self.f7_cnt & 0xff00) | val
+        else:
+            self.f7_cnt = (self.f7_cnt & 0xff) | (val << 8)
 
     def _mmc5_units(self):
         """8 KB ROM unit in each slot from MMC5's PRG mode and registers.
@@ -687,6 +770,8 @@ class Tracer:
             return r[9]
         if self.mapper == 1 and self.banked and (r[2] & 3) < 2:
             return r[2] & 1
+        if self.mapper == FME7 and self.banked and r[_F7_MIRROR] & 2:
+            return r[_F7_MIRROR] & 1
         return None
 
     def _reg_vertical(self, regs=None):
@@ -703,6 +788,8 @@ class Tracer:
             return not r[9] & 1
         if self.mapper == MMC2 and self.banked:
             return not r[5] & 1
+        if self.mapper == FME7 and self.banked:
+            return not r[_F7_MIRROR] & 1
         return None
 
     def nt_page(self, k, regs=None):
@@ -896,6 +983,16 @@ class Tracer:
                 return
             i = (addr >> 12) - 0xa
             r[i] = val & (0x0f if i == 0 else 0x1f if i < 5 else 1)
+        elif m == FME7:
+            if addr < 0xa000:
+                r[_F7_CMD] = val & 0x0f
+                return
+            if addr >= 0xc000:              # the sound chip some boards have
+                return
+            if r[_F7_CMD] > 12:             # applied by the CPU loop, which
+                self.f7_pending = (r[_F7_CMD], val)     # knows the cycle
+                return
+            r[r[_F7_CMD]] = val
         else:
             return                          # MMC5: ROM writes do nothing
         self._remap()
@@ -946,6 +1043,9 @@ class Tracer:
             extra['by_lines'] = True
         if self.mapper in RAMBO1:
             extra['rambo'] = tuple(self.rambo)
+        if self.mapper == FME7 and self.banked:
+            ram = self.mem[0x6000:0x8000] if self.f7_at6000 == 'ram' else self.f7_ram
+            extra['f7'] = (self.f7_cnt, self.f7_at, self.f7_run, bytes(ram))
         if self.banked and self.mmc1_ram is not None:
             extra['mmc1_ram'] = bytes(self.mmc1_ram)  # (the mapped bank is in mem)
         if extra:
@@ -962,12 +1062,17 @@ class Tracer:
                 x = snap[-1] if isinstance(snap[-1], dict) else {}
                 self.mmc1_ram[:] = x.get('mmc1_ram', bytes(len(self.mmc1_ram)))
                 self.mmc1_ram_bank = self._mmc1_ram_select()
+            if self.mapper == FME7:
+                self.f7_cnt, self.f7_at, self.f7_run, self.f7_ram[:] = snap[-1]['f7']
+                self.f7_pending = None
+                if self.f7_at6000 == 'ram':
+                    self.f7_at6000 = None   # what is there now is not to be kept
             self._remap()
         for k, val in zip(self._STATE, regs):
             setattr(self, k, val)
         self.mem[:0x800] = ram
         extra = snap[-1] if len(snap) > 7 and isinstance(snap[-1], dict) else {}
-        self.nt_active = extra.get('nt_active', self.mapper in TXS_NT)
+        self.nt_active = extra.get('nt_active', self.mapper in TXS_NT or self.mapper == FME7)
         self.rambo = list(extra.get('rambo', (0, 0, 0)))
         self._nt_mode = extra.get('nt_mode')
         self.dmc_irq = extra.get('dmc_irq', False)
@@ -1033,9 +1138,10 @@ class Tracer:
         # below runs it (an MMC3 IRQ handler starts a line, in the
         # horizontal blank before it), from the next one otherwise (after
         # a sprite-0 hit, late in its line).
-        self._mask_next = 0 if (self.mapper in MMC3_LIKE or mmc5
+        f7 = self.mapper == FME7 and self.banked
+        self._mask_next = 0 if (self.mapper in MMC3_LIKE or mmc5 or f7
                                 or self.mapper == MMC2) else 1
-        if self.mapper in MMC3_LIKE or mmc5 or self.mapper == MMC2:
+        if self.mapper in MMC3_LIKE or mmc5 or f7 or self.mapper == MMC2:
             self.scroll_log = [(0, self.scx, self.scy,
                                 self.sc_nt, self.ctrl)]
             # Scanline by scanline, so the MMC3 counter can raise its IRQ
@@ -1050,6 +1156,11 @@ class Tracer:
                 acc += SCANLINE
                 n = int(acc)
                 acc -= n
+                if f7:
+                    over = self._f7_line(line - 1, n, over)
+                    if line == hit and self.mask & 0x18:
+                        self.s0 = 1
+                    continue
                 self.cur_line = line
                 over = self._exec(n + over)
                 if line == hit and self.mask & 0x18:
@@ -1185,6 +1296,12 @@ class Tracer:
             return 0x40 | bit
         if 0x6000 <= addr < 0x8000:
             if self.wram:
+                if self.mapper == FME7 and self.banked and self.f7_at6000 != 'ram':
+                    off = self.f7_at6000 + addr - 0x6000
+                    self.rom_data[off] = 1      # ROM read as data; also in the
+                    for s in range(4):          # window, if it is mapped above too
+                        if self.slots[s] == self.f7_at6000:
+                            self.data[(s << 13) + addr - 0x6000] = 1
                 return self.mem[addr]
         elif addr >= 0x5000 and self.mapper == MMC5 and self.banked:
             return self._mmc5_read(addr)
@@ -1243,6 +1360,8 @@ class Tracer:
             return (r[1 + 2 * h + r[6 + h]] * 0x1000 + (a & 0xfff)) % n
         if m == MMC5 and self.banked:
             return self._mmc5_chr(a) % n
+        if m == FME7 and self.banked:
+            return (r[a >> 10] * 0x400 + (a & 0x3ff)) % n
         if not self.banked:                     # CNROM: the bank is copied into vram
             return (self.mreg[8] * 0x2000 + a) % n
         return (self.cnrom_bank + a) % n
@@ -1283,7 +1402,13 @@ class Tracer:
         else:
             x = (v & 31) * 8 + (self.scx & 7)
             y = ((v >> 5) & 31) * 8 + ((v >> 12) & 7)
-            self.scroll_log.append((self.cur_line, x, y, (v >> 10) & 3, self.ctrl))
+            line = self.cur_line
+            if self.f7_half == 1:           # the PPU still steps down a row
+                y += 1                      # before the next line
+            elif self.f7_half == 2:         # drawn from this row
+                line = max(line - 1, self.scroll_log[-1][0])
+                y += line - self.cur_line + 1
+            self.scroll_log.append((line, x, y, (v >> 10) & 3, self.ctrl))
 
     def _io_write(self, addr, val):
         if addr < 0x4000:
@@ -1462,9 +1587,14 @@ class Tracer:
         counter) so the IRQ is taken at that cycle, not at the start or
         end of the slice."""
         left = budget
+        f7 = self.mapper == FME7 and self.banked
         while True:
             self._fc_tick()
             cut = left
+            if f7:
+                self._f7_sync(self.cyc_total)
+                if self.f7_run and self.irq_en:
+                    cut = min(cut, self.f7_cnt + 1)
             if self.dmc_left and self.dmc_irq_en and not self.dmc_loop:
                 cut = min(cut, max(1, self.dmc_next
                                    + (self.dmc_left - 1) * self.dmc_period + 1))
@@ -1473,6 +1603,11 @@ class Tracer:
             if cut >= left:
                 over = self._exec_slice(left)
                 self._fc_tick()
+                if f7:
+                    self._f7_sync(self.cyc_total)
+                    if over > 0:            # it stopped early
+                        left = over
+                        continue
                 return over
             over = self._exec_slice(cut)
             left = left - cut + over
@@ -1523,6 +1658,7 @@ class Tracer:
             self.dmc_next = t - budget
         ea = 0
         val = 0
+        early = 0                           # cycles given back unrun (FME-7)
         last_back = -1
         last_cyc = 0
         burned = False
@@ -1827,6 +1963,12 @@ class Tracer:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
                         self.fc_next = self.cyc_total + cyc + FC_FIRST
+                    elif self.f7_pending:
+                        # End the slice here: the IRQ's time has changed.
+                        self._f7_command(self.cyc_total + cyc)
+                        if budget > cyc:
+                            early += budget - cyc
+                            budget = cyc
             elif kind == K_JSR:
                 ret = pc - 1
                 mem[0x100 + sp] = ret >> 8
@@ -1890,6 +2032,12 @@ class Tracer:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
                         self.fc_next = self.cyc_total + cyc + FC_FIRST
+                    elif self.f7_pending:
+                        # End the slice here: the IRQ's time has changed.
+                        self._f7_command(self.cyc_total + cyc)
+                        if budget > cyc:
+                            early += budget - cyc
+                            budget = cyc
             elif kind == K_STY:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = y
@@ -1903,6 +2051,12 @@ class Tracer:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
                         self.fc_next = self.cyc_total + cyc + FC_FIRST
+                    elif self.f7_pending:
+                        # End the slice here: the IRQ's time has changed.
+                        self._f7_command(self.cyc_total + cyc)
+                        if budget > cyc:
+                            early += budget - cyc
+                            budget = cyc
             elif kind == K_TAX:
                 x = rz = rn = a
             elif kind == K_TAY:
@@ -2025,7 +2179,9 @@ class Tracer:
         self._save(a, x, y, sp, pc, c, v, rz, rn)
         self.cyc_total += cyc
         self._irq_delay = irq_now == 2
-        return budget - cyc
+        if early:
+            self.dmc_next += early
+        return budget - cyc + early
 
     def _save(self, a, x, y, sp, pc, c, v, rz, rn):
         self.a = a; self.x = x; self.y = y; self.sp = sp; self.pc = pc
@@ -2218,6 +2374,8 @@ def genie_offsets(addr, size, mapper=None):
     if mapper in (2, 30, 71) and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper in MMC3_LIKE and addr >= 0xe000:        # MMC3: last 8 KB fixed
+        return [size - 0x2000 + (addr & 0x1fff)]
+    if mapper == FME7 and addr >= 0xe000:             # FME-7: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper == MMC2 and addr >= 0xa000:             # MMC2: last 24 KB fixed
         return [size - 0x6000 + (addr - 0xa000)]
