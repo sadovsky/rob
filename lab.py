@@ -595,7 +595,8 @@ def render(t, scroll=True):
     # hide a mirroring or bank switch); those lines show the backdrop.
     # A frame drawn with rendering off throughout is still shown (both
     # layers); one that turns off only the sprites or only the background
-    # shows the other.
+    # shows the other. Bits 1 and 2 clear blank the leftmost 8 pixels of
+    # the background and of the sprites.
     mlog = getattr(t, 'mask_log', None) or []
     if len(mlog) > 1:
         shown = []
@@ -607,8 +608,8 @@ def render(t, scroll=True):
                 k += 1
             shown.append(m)
     else:
-        m = (mlog[0][1] if mlog else t.mask) & 0x18
-        shown = [m or 0x18] * 240
+        m = mlog[0][1] if mlog else t.mask
+        shown = [m if m & 0x18 else 0x1e] * 240
 
     # PPUCTRL at each line (sprite size and pattern table): a split may
     # switch them, so sprites above it use the value in force there.
@@ -691,10 +692,10 @@ def render(t, scroll=True):
                     at = v[nt + 0x3c0 + (ty // 4) * 8 + tx // 4]
                     pal = (at >> (((ty & 2) << 1) | (tx & 2))) & 3
                     row = tile(bg, n, y, regs, 'bg')[fy]
-                bg_on = shown[y] & 0x08
+                bg_from = 256 if not shown[y] & 0x08 else 0 if shown[y] & 0x02 else 8
                 for x in range(8):
                     if 0 <= sx + x < 256:
-                        c = row[x] if bg_on else 0
+                        c = row[x] if sx + x >= bg_from else 0
                         p[sx + x, y] = NES_PALETTE[
                             pal_y[y][pal * 4 + c if c else 0] & 63]
             if mmc2:
@@ -722,7 +723,8 @@ def render(t, scroll=True):
                 px = tile(sp, n, y + 1 + yy, regs, 'spr')
             for xx in range(8):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
-                if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10:
+                if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10 \
+                        and (x + xx >= 8 or shown[y + 1 + yy] & 0x04):
                     p[x + xx, y + 1 + yy] = NES_PALETTE[
                         pal_y[y + 1 + yy][0x10 + (attr & 3) * 4 + c] & 63]
     for y in range(240):
