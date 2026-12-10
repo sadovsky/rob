@@ -184,7 +184,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and sixty-nine of those were then annotated in depth by experiment with
+Two hundred and seventy of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -211,12 +211,12 @@ Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
 Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Elevator Action, F-15
 Strike Eagle, Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat,
 Fester's Quest, Final Fantasy, Friday the 13th, Galaga, Gargoyle's Quest
-II, Gauntlet, Gauntlet II, Ghosts 'n Goblins, The Goonies II, Gradius, The
-Guardian Legend, Gun-Nac, Gun.Smoke, Gyruss, Hatris, Home Alone, Hook,
-Hydlide, Ice Climber, Ice Hockey, Ikari Warriors, Ironsword: Wizards &
-Warriors II, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe & Mac,
-Journey to Silius, Joust, Kabuki: Quantum Fighter, Karate Champ, Karnov,
-Kickle Cubicle, Kid Niki: Radical Ninja, King's Quest V, Kirby's
+II, Gauntlet, Gauntlet II, Ghostbusters, Ghosts 'n Goblins, The Goonies
+II, Gradius, The Guardian Legend, Gun-Nac, Gun.Smoke, Gyruss, Hatris, Home
+Alone, Hook, Hydlide, Ice Climber, Ice Hockey, Ikari Warriors, Ironsword:
+Wizards & Warriors II, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe &
+Mac, Journey to Silius, Joust, Kabuki: Quantum Fighter, Karate Champ,
+Karnov, Kickle Cubicle, Kid Niki: Radical Ninja, King's Quest V, Kirby's
 Adventure, Kiwi Kraze, Klash Ball, Krusty's Fun House, Kung Fu, Kung- Fu
 Heroes, Legacy of the Wizard, The Legend of Zelda, Legendary Wings,
 Lemmings, Life Force, Little Nemo: The Dream Master, Little Samson, Lode
