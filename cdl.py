@@ -98,6 +98,9 @@ VBLANK_END = 2273          # 20 scanlines of VBlank
 # $2002 itself: it wins in some frames and not others.
 NMI_DELAY = 4
 SCANLINE = 113.667
+# The MMC3 counter is clocked at dot 260 of a line, when the PPU fetches
+# sprite patterns from $1000: this many CPU cycles into the line.
+MMC3_CLOCK = 87
 # CPU cycles between two sample-byte fetches of the DMC channel, by the
 # rate in $4010 (NTSC); each fetch halts the CPU for DMC_STEAL cycles.
 DMC_PERIOD = [8 * n for n in (428, 380, 340, 320, 286, 254, 226, 214,
@@ -1224,7 +1227,19 @@ class Tracer:
                     n -= 93
                     self._frame_top()
                 self.cur_line = line
-                over = self._exec(n + over)
+                mmc3 = not mmc5 and not (self.mapper in RAMBO1 and self.banked) \
+                    and self.mapper != MMC2
+                if mmc3:
+                    # The counter is clocked partway through the line (at
+                    # once in what is left of the pre-render line, which
+                    # ran up to dot 280 above), so an IRQ handler starts
+                    # in the line's horizontal blank, not the next line.
+                    k = 0 if line == 0 else MMC3_CLOCK
+                    over = self._exec(k + over)
+                    self._mmc3_clock()
+                    over = self._exec(n - k + over)
+                else:
+                    over = self._exec(n + over)
                 if line == hit and self.mask & 0x18:
                     self.s0 = 1
                 if mmc5:
@@ -1234,14 +1249,6 @@ class Tracer:
                         self.mreg[_M5_INFRAME] = 0      # vblank: PPU idle
                 elif self.mapper in RAMBO1 and self.banked:
                     self._rambo_clock(line, n)
-                elif self.mask & 0x18 and self.mapper != MMC2:
-                    if self.irq_cnt == 0 or self.irq_reload:
-                        self.irq_cnt = self.irq_latch
-                        self.irq_reload = False
-                    else:
-                        self.irq_cnt -= 1
-                    if self.irq_cnt == 0 and self.irq_en:
-                        self.irq_line = True
             self.cur_line = -1
             n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
             self._exec(n + over)
@@ -1542,6 +1549,17 @@ class Tracer:
                 line = max(line, self.scroll_log[-1][0])
                 y += line - self.cur_line + 1
             self.scroll_log.append((line, x, y, (v >> 10) & 3, self.ctrl))
+
+    def _mmc3_clock(self):
+        """One scanline for the MMC3 counter (only while the PPU renders)."""
+        if self.mask & 0x18:
+            if self.irq_cnt == 0 or self.irq_reload:
+                self.irq_cnt = self.irq_latch
+                self.irq_reload = False
+            else:
+                self.irq_cnt -= 1
+            if self.irq_cnt == 0 and self.irq_en:
+                self.irq_line = True
 
     def _vaddr_step(self):
         """PPUDATA moves the PPU's address on by 1 or 32; while the
