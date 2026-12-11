@@ -572,6 +572,17 @@ class Disassembler:
                 not in getattr(self.cdl, 'ram_fixed', ())):
             # run from a RAM copy, under banks this view does not know
             return [], mnemonic == 'jsr', False
+        if self.cdl is not None and pc in getattr(self.cdl, 'switch_out', ()):
+            # the log saw the CPU go on in another bank after this (a
+            # whole-bank switch): flow stops here in this bank
+            if mnemonic in ('jsr', 'jmp') and mode == 'abs':
+                return [self.read_word(pc + 1)], False, mnemonic == 'jsr'
+            return [], False, False
+        if (mnemonic in ('jsr', 'jmp') and self.cdl is not None
+                and pc in getattr(self.cdl, 'away', ())):
+            # the log saw this run with another bank in, whose target
+            # differs from this one's: not followed here
+            return [], self.cdl.away[pc], False
         if mnemonic == 'jmp':
             return ([self.read_word(pc + 1)] if mode == 'abs' else []), False, False
         if mnemonic == 'jsr':

@@ -137,6 +137,11 @@ def mmc5_fixed_last(log, n8):
     return all(m[3] == n8 - 1 for m in maps)
 
 
+# Instructions after which a whole-bank board may be running another bank:
+# stores (the bank register is a ROM address) and calls.
+_SWITCHERS = frozenset((0x8d, 0x8e, 0x8c, 0x9d, 0x99, 0x81, 0x91, 0x20))
+
+
 def bank_slots(labels_path):
     """A labels file's `_meta.bank_slots`, {"0a": "a000", ...} (8 KB unit
     in hex: address of its slot), as {unit: slot}."""
@@ -408,6 +413,8 @@ class Analysis:
                         for tab in (view_log.indirect, view_log.readers):
                             for a in [a for a in tab if away(a)]:
                                 del tab[a]
+                if view_log is not None and soft:
+                    view_log.switch_out, view_log.away = self._switches(v)
                 if view_log is not None and view_log.ram_run:
                     # code run from RAM still reaches the fixed banks
                     view_log.ram_fixed = {s for s, u in enumerate(v.units)
@@ -576,6 +583,67 @@ class Analysis:
             return z
         v, s = self.owner[u]
         return [(0, 0x2000, v, s)]
+
+    def _switches(self, v):
+        """A whole-bank switch takes effect at once. Where a store or a
+        call ran in one of v's banks but the instruction after it ran only
+        at the same address in another bank, the CPU went on in that bank
+        (a bank write, or a routine that makes one). If the bytes there
+        differ, flow stops (-> switch_out); if they are the same code,
+        decoding goes on, but a call or jump in that stretch that ran in
+        the other bank and whose target differs between the two is not
+        followed here (-> away: pc -> whether it falls through)."""
+        out, away = set(), {}
+        log, prg, code = self.log, self.prg, self.log.code
+        n32 = len(prg) >> 15
+        for s, u in enumerate(v.units):
+            if u is None:
+                continue
+            for o in range(u << 13, (u + 1) << 13):
+                if not code[o] or prg[o] not in _SWITCHERS:
+                    continue
+                nx = o + disasm.MODE_LEN[disasm.OPCODES[prg[o]][1]]
+                if nx >> 13 != u or code[nx]:
+                    continue
+                here = o >> 15
+                went = [k for k in range(n32) if k != here and code[(k << 15) | (nx & 0x7fff)]]
+                if not went:
+                    continue
+                k = went[0] << 15
+                if prg[nx:nx + 3] != prg[k | (nx & 0x7fff):(k | (nx & 0x7fff)) + 3]:
+                    out.add(0x8000 + (s << 13) + (o & 0x1fff))
+                    continue
+                # Follow what ran in the other bank on through code that is
+                # the same here (straight on and along branches); a call or
+                # jump there whose target differs between the two, and that
+                # never ran from this bank, is not followed here.
+                todo, seen = [nx & 0x7fff], set()
+                while todo and len(seen) < 4096:
+                    q = todo.pop()
+                    if q in seen:
+                        continue
+                    seen.add(q)
+                    a, kq = (here << 15) | q, k | q
+                    ent = disasm.OPCODES.get(prg[kq])
+                    if not code[kq] or ent is None:
+                        continue
+                    ln = disasm.MODE_LEN[ent[1]]
+                    if q + ln > 0x8000 or prg[a:a + ln] != prg[kq:kq + ln]:
+                        continue
+                    op = prg[kq]
+                    if op in (0x20, 0x4c):
+                        t = (prg[kq + 1] | (prg[kq + 2] << 8)) & 0x7fff
+                        if prg[(here << 15) | t:((here << 15) | t) + 3] == prg[k | t:(k | t) + 3]:
+                            pass            # the same routine in both (not walked into)
+                        elif not code[a]:
+                            # (falls through only if the other bank's run did)
+                            away[0x8000 | q] = op == 0x20 and q + 3 < 0x8000 and bool(code[kq + 3])
+                    if op not in (0x4c, 0x60, 0x40, 0x6c):
+                        todo.append(q + ln)
+                    if ent[1] == 'rel':
+                        r = prg[kq + 1]
+                        todo.append(q + 2 + (r - 256 if r > 127 else r))
+        return out, away
 
     def owner_of(self, off):
         """(view, slot) responsible for a ROM offset."""
