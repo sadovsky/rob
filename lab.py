@@ -339,9 +339,12 @@ class ListingIndex:
         out = []
         for bank, rom_off, cpu, size, items in self.sections:
             cur, at = '', 0
+            near, near_at = '', 0         # the last label of any kind
             for it in items:
                 if self.routine_name(it):
                     cur, at = it['label'], int(it['addr'], 16)
+                if it.get('label'):
+                    near, near_at = it['label'], int(it['addr'], 16)
                 arg = it.get('arg') or ''
                 bare = re.search(r'\$[0-9a-fA-F]{4}\b', arg) is not None
                 if it.get('ref') == want and (
@@ -352,7 +355,11 @@ class ListingIndex:
                         # one bank (a call from the fixed bank): it may
                         # mean this bank or another mapped at the address.
                         line += '   ; bank not resolved'
-                    out.append((self.within(cur, at, it), line))
+                    # A routine name far back is likely not this code's
+                    # routine: name it by the nearest label instead.
+                    far = not cur or int(it['addr'], 16) - at > 0x200
+                    out.append((self.within(near, near_at, it) if far and near
+                                else self.within(cur, at, it), line))
         return out
 
     @staticmethod
