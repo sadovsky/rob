@@ -137,8 +137,29 @@ def mmc5_fixed_last(log, n8):
     return all(m[3] == n8 - 1 for m in maps)
 
 
-def plan(rom, log=None):
-    """Return the list of Views for a ROM."""
+def bank_slots(labels_path):
+    """A labels file's `_meta.bank_slots`, {"0a": "a000", ...} (8 KB unit
+    in hex: address of its slot), as {unit: slot}."""
+    if not labels_path or not os.path.exists(labels_path):
+        return None
+    with open(labels_path) as f:
+        bs = json.load(f).get('_meta', {}).get('bank_slots')
+    if not bs:
+        return None
+    out = {}
+    for u, a in bs.items():
+        a = int(a, 16)
+        if a not in (0x8000, 0xa000, 0xc000, 0xe000):
+            sys.exit(f'_meta.bank_slots: {a:#x} is not a slot address')
+        out[int(u, 16)] = (a - 0x8000) >> 13
+    return out
+
+
+def plan(rom, log=None, slots=None):
+    """Return the list of Views for a ROM. `slots` maps an 8 KB unit to
+    the slot (0-3: $8000-$e000) it is known to run in, for a bank whose
+    home the log and its own code cannot show (a labels file's
+    `_meta.bank_slots`)."""
     mapper, prg = rom['mapper'], rom['prg']
     n8 = len(prg) >> 13
     wanted = collections.OrderedDict()        # units tuple -> home slots
@@ -300,6 +321,8 @@ def plan(rom, log=None):
                 g = _self_reference_slot(prg, u, strong=True, nslots=m5_slots)
                 if g is not None:
                     s = g
+            if slots and u in slots:
+                s = slots[u]
             units = [None] * 4
             units[s] = u
             for t in range(4):
@@ -335,14 +358,14 @@ def plan(rom, log=None):
 class Analysis:
     """All views of one ROM, disassembled to a fixed point."""
 
-    def __init__(self, rom, log=None, heuristics=True, progress=None):
+    def __init__(self, rom, log=None, heuristics=True, progress=None, slots=None):
         self.rom = rom
         self.log = log
         self.prg = rom['prg']
         self.mapper = rom['mapper']
         self.n8 = len(self.prg) >> 13
         self.native = native_units(self.mapper)
-        self.views = plan(rom, log)
+        self.views = plan(rom, log, slots)
         self.owner = {}                     # unit -> (view, slot)
         for v in self.views:
             for s in range(4):
@@ -1106,7 +1129,8 @@ def main():
         if log is None:
             sys.exit('--score needs an execution log')
         return score(rom, log)
-    an = Analysis(rom, log, heuristics=not args.no_heuristics)
+    an = Analysis(rom, log, heuristics=not args.no_heuristics,
+                  slots=bank_slots(args.labels))
     s = an.stats()
     print(f'mapper {rom["mapper"]}, {len(rom["prg"]) // 1024} KB PRG, '
           f'{len(an.views)} views; code {s["code_bytes"]} bytes '

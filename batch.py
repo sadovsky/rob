@@ -461,7 +461,8 @@ def process(job):
         # 2. disassemble
         an = dis = locate = None
         if is_banked:
-            an = banked.Analysis(rom, log)
+            an = banked.Analysis(rom, log, slots=banked.bank_slots(
+                game.get('labels') or P['labels']))
             prg = rom['prg']
 
             used = None
