@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and forty-six of those were then annotated in depth by experiment with
+Three hundred and forty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -210,10 +210,10 @@ Captain Planet and the Planeteers, Castelian, Castlevania, Castlevania II:
 Simon's Quest, Castlevania III: Dracula's Curse, Challenge of the Dragon,
 Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2,
 Circus Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra
-Triangle, Commando, Contra, Contra Force, Crash 'n' the Boys: Street
-Challenge, Crystalis, Cyberball, Darkwing Duck, Deadly Towers, Defender
-II, Defender of the Crown, Defenders of Dynatron City, Destiny of an
-Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics, Donkey
+Triangle, Commando, Contra, Contra Force, Cowboy Kid, Crash 'n' the Boys:
+Street Challenge, Crystalis, Cyberball, Darkwing Duck, Deadly Towers,
+Defender II, Defender of the Crown, Defenders of Dynatron City, Destiny of
+an Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics, Donkey
 Kong Jr. Math, Double Dragon, Double Dragon II: The Revenge, Double Dragon
 III: The Sacred Stones, Double Dribble, Dragon Spirit: The New Legend,
 Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
