@@ -236,15 +236,14 @@ class Bench:
             def probe(x, y):
                 if not t.mask & 0x18:
                     # Rendering off: the screen shows the backdrop colour
-                    r, g, b_ = NES_PALETTE[t.vram[0x3f00] & 0x3f]
-                    return 0.299 * r + 0.587 * g + 0.114 * b_ >= 85
+                    return (t.vram[0x3f00] & 0x3f) in ZAPPER_LIGHT
                 # The picture as drawn so far this frame, once per frame
                 if seen.get('frame') != t.frames:
                     seen['frame'] = t.frames
-                    seen['img'] = render(t).convert('L')
+                    seen['img'] = render(t, emphasis=False).convert('RGB')
                 img = seen['img']
                 w, h = img.size
-                return any(img.getpixel((min(w - 1, max(0, x + dx)), min(h - 1, max(0, y + dy)))) >= 85
+                return any(img.getpixel((min(w - 1, max(0, x + dx)), min(h - 1, max(0, y + dy)))) in _ZAPPER_RGB
                            for dx in (-2, 0, 2) for dy in (-2, 0, 2))
             t.light_probe = probe
 
@@ -490,17 +489,26 @@ NES_PALETTE = [
     (204, 210, 120), (180, 222, 120), (168, 226, 144), (152, 226, 180), (160, 214, 228), (160, 162, 160), (0, 0, 0), (0, 0, 0)]
 
 
+# Colours the Zapper sees as light: those whose red+green+blue reaches
+# 300 in FCEUmm's palette, the rule that emulator uses.
+ZAPPER_LIGHT = frozenset([0x00, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15]
+                         + list(range(0x20, 0x2e)) + list(range(0x30, 0x3e)))
+_ZAPPER_RGB = frozenset(NES_PALETTE[i] for i in ZAPPER_LIGHT)
+
+
 def _chr_reader(t):
     """Function addr -> pattern-table byte, honouring CHR banking."""
     return t.chr_read
 
 
-def render(t, scroll=True):
+def render(t, scroll=True, emphasis=True):
     """The current frame as a PIL image, sprites on top. With `scroll`
     the background is drawn at the last scroll position the game wrote
     this frame; that is right for a full-screen playfield, and shows
     whichever part was set last when the game splits the screen (status
-    bars). Without it the nametable PPUCTRL selects is drawn unscrolled."""
+    bars). Without it the nametable PPUCTRL selects is drawn unscrolled.
+    `emphasis=False` leaves out PPUMASK's colour emphasis, so every pixel
+    is exactly one NES_PALETTE colour (the Zapper probe needs that)."""
     from PIL import Image
     rd = _chr_reader(t)
     v = t.vram
@@ -818,7 +826,7 @@ def render(t, scroll=True):
                     p[x + xx, y + 1 + yy] = NES_PALETTE[
                         pal_y[y + 1 + yy][0x10 + (attr & 3) * 4 + c] & 63]
     for y in range(240):
-        e = m_y[y] >> 5
+        e = m_y[y] >> 5 if emphasis else 0
         if e:
             keep = (e & 1, e & 2, e & 4)       # red, green, blue emphasised
             dim = [1.0 if k or e == 7 else 0.75 for k in keep]

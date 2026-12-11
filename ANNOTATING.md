@@ -24,6 +24,9 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   `hold:` its own step. A Power Pad (`pp1`-`pp12`, side B numbering) or a
   Zapper (`aim:X,Y` on the 256x240 picture, `aim:off`, `trigger`) in port 2
   is plugged in by the first step that uses it (or `--port2` from power-on).
+  The Zapper sees light where the colour under the aim point is one
+  FCEUmm counts as light (red+green+blue of at least 300 in its palette:
+  $00, $10-$15, $20-$2d, $30-$3d), ignoring colour emphasis.
   Save states: `run SCRIPT --save x.state`, then `--from x.state`.
   - `view out.png [SCRIPT] [--every N]`: draw the screen. Look at it.
     This is how you tell title, menu, gameplay and game over apart.
