@@ -150,7 +150,7 @@ def main():
     ap.add_argument('--no-context', action='store_true',
                     help='just print decoded address/value, skip disassembly lookup')
     ap.add_argument('--encode', nargs='+', metavar='ADDR,VAL[,CMP]',
-                    help='encode address,value[,compare] tuples to codes')
+                    help='encode address,value[,compare] tuples (hex) to codes')
     ap.add_argument('--test', action='store_true',
                     help='roundtrip-test encode against documented cheats')
     args = ap.parse_args()
@@ -161,7 +161,7 @@ def main():
 
     if args.encode:
         for spec in args.encode:
-            parts = [int(p, 0) for p in spec.split(',')]
+            parts = [int(p.strip().lstrip('$'), 16) for p in spec.split(',')]   # hex, as listings show it
             if len(parts) == 2:
                 addr, value = parts
                 compare = None
