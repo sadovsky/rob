@@ -100,9 +100,15 @@ class Emu:
              "--debug.scriptWindow.scriptTimeout=1000000",
              os.path.join(HERE, "mesen_tas.lua"), os.path.abspath(rom)],
             env=env, stdout=log, stderr=subprocess.STDOUT)
-        srv.settimeout(60)
-        self.sock, _ = srv.accept()
-        srv.close()
+        srv.settimeout(300)
+        try:
+            self.sock, _ = srv.accept()
+        except socket.timeout:
+            self.proc.kill()
+            shutil.rmtree(self.home, ignore_errors=True)
+            raise RuntimeError("Mesen did not start its script within 5 minutes")
+        finally:
+            srv.close()
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.file = self.sock.makefile("rw", newline="\n")
         self.status = self._status(self._line())      # the game's first read
@@ -220,11 +226,12 @@ def replay(emu, rows, column, align=(), patch=(), chunk=600, window=8,
     into memory. `patch` maps a position in `align` to (address, size).
     on_read(status, row) is called for every read played, at_stop(row) each
     time the emulator is stopped. Returns a dict of counts: reads, shifts,
-    patches, lost (reads from which nothing nearby matched)."""
+    patches, blips (single reads that differed), lost (reads from which
+    nothing nearby matched)."""
     value = lambda i: int(rows[i][column], 16)
     key = lambda i: tuple(int(rows[i][c], 16) for c in align)
     loose = lambda t: tuple(v for n, v in enumerate(t) if n not in patch)
-    count = dict(reads=0, shifts=0, patches=0, lost=0)
+    count = dict(reads=0, shifts=0, patches=0, lost=0, blips=0)
     i, blind = 0, False
     while i < len(rows):
         n = min(30 if blind else chunk, len(rows) - i)
@@ -235,6 +242,11 @@ def replay(emu, rows, column, align=(), patch=(), chunk=600, window=8,
         if align and not blind:
             for k in range(n - 1):
                 if trace[k].values != key(i + k + 1):
+                    # one read that differs and is right again at the next
+                    # (the interrupt caught a value half updated) is let pass
+                    if k + 2 < n and trace[k + 1].values == key(i + k + 2):
+                        count["blips"] += 1
+                        continue
                     good = k + 1
                     break
         if good < n:
@@ -334,8 +346,8 @@ def main():
                        at_stop=at_stop if a.states else None,
                        log=lambda m: print(m, flush=True))
         st = emu.status
-        print("frame %d, %d reads, %d row shifts, %d patches, %d times lost:"
-              % (st.frame, count["reads"], count["shifts"], count["patches"], count["lost"]),
+        print("frame %d, %d reads, %d row shifts, %d patches, %d one-read differences, %d times lost:"
+              % (st.frame, count["reads"], count["shifts"], count["patches"], count["blips"], count["lost"]),
               " ".join("%04X" % v for v in st.values))
         if a.cdl:
             emu.cdl(a.cdl)

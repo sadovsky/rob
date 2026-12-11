@@ -90,10 +90,10 @@ local function serve()
     elseif cmd == "save" then
       -- Mesen gives one state per stop (a second createSavestate in the
       -- same callback ends the callback), so further saves share the first
-      if here and dirty then
+      if created and dirty then
         send("err memory was written after a save at this stop")
       else
-        if not here then here = emu.createSavestate(); created = true end
+        if not here or dirty then here = emu.createSavestate(); created, dirty = true, false end
         nstates = nstates + 1
         states[nstates] = here
         counters[nstates] = {frame, reads}
