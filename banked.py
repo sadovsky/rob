@@ -996,7 +996,35 @@ def load_labels(path, an):
             addr = int(k.lstrip('$'), 16)
             if addr < 0x8000:
                 labels[addr] = val
+    _copy_to_identical_units(labels, an)
     return labels
+
+
+def _copy_to_identical_units(labels, an):
+    """Boards that switch 32 KB at a time keep their common code (reset,
+    NMI, bank switching) in every bank. A ROM label in an 8 KB unit whose
+    bytes are repeated exactly at the same place of another bank is given
+    to each copy too, named with that bank's number."""
+    prg = an.prg
+    native = an.native
+    units = {}
+    for u in range(an.n8):
+        units.setdefault((u % native, prg[u << 13:(u + 1) << 13]), []).append(u)
+    names = {v[0] for v in labels.values()}
+    for key, (name, comment) in sorted(labels.items()):
+        if key < 0x10000:
+            continue
+        off = key - 0x10000
+        u = off >> 13
+        for u2 in units.get((u % native, prg[u << 13:(u + 1) << 13]), ()):
+            k2 = 0x10000 + (u2 << 13) + (off & 0x1fff)
+            if u2 == u or k2 in labels:
+                continue
+            n2 = f'{name}_{u2 // native:02x}'
+            if n2 in names:
+                continue
+            names.add(n2)
+            labels[k2] = (n2, f'The same code as {name} (bank {u // native:02x}).')
 
 
 def format_key(an, key):
