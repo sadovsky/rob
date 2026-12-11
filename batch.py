@@ -150,7 +150,9 @@ def parse_cht(path):
         for line in f:
             m = re.match(r'cheat(\d+)_(desc|code)\s*=\s*"(.*)"', line.strip())
             if m:
-                (descs if m.group(2) == 'desc' else codes)[int(m.group(1))] = m.group(3)
+                # Some cheat files carry HTML entities ("1&amp;2", "&quot;").
+                (descs if m.group(2) == 'desc' else codes)[int(m.group(1))] = \
+                    html.unescape(m.group(3))
     return [(descs.get(i, ''), codes[i]) for i in sorted(codes)]
 
 
