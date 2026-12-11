@@ -43,8 +43,9 @@ SUSPECT = {'BRK', 'COP', 'STP', 'WDM'}
 
 
 class Walk:
-    def __init__(self, rom, exits):
+    def __init__(self, rom, exits, known=None):
         self.rom = rom
+        self.known = known             # offsets known to be code (from a log), or None
         self.exits = exits             # callee offset -> (m, x) on return, learned so far
         self.ins = {}                  # offset -> (len, m, x, mnemonic, mode, value, tier)
         self.owner = bytearray(rom.size)
@@ -77,6 +78,9 @@ class Walk:
                 if d is None:
                     break
                 mne, mode, n, v = d
+                if rom.data[off:off + 4] == b'\xff\xff\xff\xff':
+                    self.suspect += 1          # erased ROM decodes as SBC $FFFFFF,X for ever
+                    break
                 if any(self.owner[off + 1:off + n]):
                     self.conflicts += 1
                     break
@@ -152,6 +156,14 @@ class Walk:
                 limit = min(limit, t)        # a table cannot run into its own targets
             out.append(t)
             o += 2
+        if self.known is not None:
+            # with a log of what ran, a table ends at its last entry that is
+            # known to be code: words after that are more likely other data
+            keep = 0
+            for i, t in enumerate(out):
+                if t in self.known:
+                    keep = i + 1
+            out = out[:keep]
         self.tables[base] = out
         return out
 
@@ -163,8 +175,9 @@ def discover(rom, passes=4, seeds=()):
     entries = [e for e in dict.fromkeys(entries) if e[0] is not None]
     exits = {}
     walk = None
+    known = {e[0] for e in seeds} if seeds else None
     for _ in range(passes):
-        walk = Walk(rom, exits)
+        walk = Walk(rom, exits, known)
         walk.run(entries)
         new = {}
         for root, seen in walk.exit_seen.items():

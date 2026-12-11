@@ -25,6 +25,20 @@
 --                 movie runs 60 frames behind the emulator. A movie recorded
 --                 on another emulator drifts at loading screens; this is the
 --                 manual correction.
+--   TRACE_INJECT  "809468,values.txt": replace what the game reads from the
+--                 controller. The address (hex) is the instruction that runs
+--                 right after the game has loaded the controller register
+--                 into A; values.txt (in TRACE_DIR) has one hex value per
+--                 line, the value the n-th such read returned on the
+--                 emulator the movie was recorded on. The n-th read here is
+--                 given the same value, whatever frame it falls on, so
+--                 loading and lag frames of different length cannot shift
+--                 the movie. TRACE_INPUT is then not used, and the run ends
+--                 when the values run out.
+--   TRACE_AT      "80946A": with TRACE_WATCH, write one line to <tag>.sync
+--                 every time this address is executed (count, frame, the
+--                 watched values in hex), to compare two emulators at the
+--                 same point of the program.
 --   TRACE_WATCH   "7E0010:2,7E0100:1": addresses (hex) and sizes to log to
 --                 <tag>.log whenever any of them changes
 --   TRACE_TAG     output name (default "trace"): <tag>.cdl, <tag>.log
@@ -55,11 +69,40 @@ for addr, size in (os.getenv("TRACE_WATCH") or ""):gmatch("(%x+):(%d)") do
   watch[#watch + 1] = {tonumber(addr, 16), tonumber(size)}
 end
 
+-- controller reads replaced by recorded values
+local inject, injected = nil, 0
+if os.getenv("TRACE_INJECT") then
+  local addr, file = os.getenv("TRACE_INJECT"):match("^(%x+),(.+)$")
+  inject = {}
+  for line in io.lines(DIR .. "/" .. file) do inject[#inject + 1] = tonumber(line:match("%x+"), 16) end
+  local a = tonumber(addr, 16)
+  emu.addMemoryCallback(function()
+    injected = injected + 1
+    local v = inject[injected]
+    if v then emu.setState({["cpu.a"] = v}) end
+  end, emu.callbackType.exec, a, a, emu.cpuType.snes, emu.memType.snesMemory)
+end
+
 local log = io.open(DIR .. "/" .. TAG .. ".log", "w")
 local frame, last = 0, ""
 local MEM = emu.memType.snesMemory
 
+local synclog, hits = nil, 0
+if os.getenv("TRACE_AT") then
+  synclog = io.open(DIR .. "/" .. TAG .. ".sync", "w")
+  local a = tonumber(os.getenv("TRACE_AT"), 16)
+  emu.addMemoryCallback(function()
+    hits = hits + 1
+    local parts = {hits, frame}
+    for _, w in ipairs(watch) do
+      parts[#parts + 1] = string.format("%X", w[2] == 2 and emu.readWord(w[1], MEM) or emu.read(w[1], MEM))
+    end
+    synclog:write(table.concat(parts, " ") .. "\n")
+  end, emu.callbackType.exec, a, a, emu.cpuType.snes, emu.memType.snesMemory)
+end
+
 emu.addEventCallback(function()
+  if inject then return end
   local line = frames[frame + 1 - delay(frame)]
   local col = 1
   for port = 0, 1 do
@@ -87,7 +130,7 @@ emu.addEventCallback(function()
     local s = table.concat(parts, " ")
     if s ~= last then log:write(frame .. " " .. s .. "\n"); log:flush(); last = s end
   end
-  if frame >= total then
+  if (total > 0 and frame >= total) or (inject and injected >= #inject) then
     local cdl = emu.getCdlData(emu.memType.snesPrgRom)
     local f = io.open(DIR .. "/" .. TAG .. ".cdl", "wb")
     local buf = {}
@@ -97,6 +140,7 @@ emu.addEventCallback(function()
     end
     f:write(table.concat(buf)); f:close()
     log:write("end " .. frame .. " frames\n"); log:close()
+    if synclog then synclog:close() end
     emu.stop(0)
   end
 end, emu.eventType.endFrame)

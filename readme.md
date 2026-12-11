@@ -359,6 +359,11 @@ python3 snes/analyze.py game.sfc --cdl run.cdl              # static analysis st
 - `snes/mesen_trace.lua` plays a per-frame input file (or nothing, so the
   game runs its own demos) in a headless Mesen 2 and saves its code/data
   log. There is no SNES tracer in rob yet; this borrows one.
+- `snes/lsnes_reads.lua` makes a TAS movie usable there. A movie only
+  stays in sync on the emulator it was recorded on, so this plays it in
+  lsnes and writes down what every controller read returned;
+  `mesen_trace.lua` then hands the game the same value at the same read
+  (`TRACE_INJECT`), whatever frame it falls on.
 - `snes/cdl.py` reads such logs and compares them with an annotation:
   coverage by routine and bank, and every executed byte the annotation
   reads differently. `analyze.py --cdl` and `disasm.py --cdl` start static
