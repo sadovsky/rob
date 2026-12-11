@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and five of those were then annotated in depth by experiment with
+Three hundred and six of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -202,23 +202,23 @@ Joker, Battle Chess, The Battle of Olympus, Battletoads, Battletoads &
 Double Dragon, Bible Adventures, Bionic Commando, Blades of Steel, Blaster
 Master, Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and
 His Blob, Bram Stoker's Dracula, Bubble Bobble, Bucky O'Hare, The Bugs
-Bunny Crazy Castle, Bump 'n' Jump, BurgerTime, California Games, Captain
-America and the Avengers, Castelian, Castlevania, Castlevania II: Simon's
-Quest, Castlevania III: Dracula's Curse, Chiller, Chip 'n Dale Rescue
-Rangers, Chip 'n Dale Rescue Rangers 2, Circus Charlie, City Connection,
-Clash at Demonhead, Cliffhanger, Cobra Triangle, Commando, Contra, Contra
-Force, Crash 'n' the Boys: Street Challenge, Crystalis, Darkwing Duck,
-Deadly Towers, Defender II, Defender of the Crown, Destiny of an Emperor,
-Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics, Donkey Kong Jr.
-Math, Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
-Sacred Stones, Double Dribble, Dragon Spirit: The New Legend, Dragon
-Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
-Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Elevator Action, F-15
-Strike Eagle, Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat,
-Fester's Quest, Final Fantasy, Friday the 13th, G.I. Joe, Galaga,
-Gargoyle's Quest II, Gauntlet, Gauntlet II, Ghostbusters, Ghosts 'n
-Goblins, Godzilla: Monster of Monsters, Golgo 13: Top Secret Episode, The
-Goonies II, Gradius, The Guardian Legend, Guerrilla War, Gun-Nac,
+Bunny Crazy Castle, Bump 'n' Jump, BurgerTime, Cabal, California Games,
+Captain America and the Avengers, Castelian, Castlevania, Castlevania II:
+Simon's Quest, Castlevania III: Dracula's Curse, Chiller, Chip 'n Dale
+Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Circus Charlie, City
+Connection, Clash at Demonhead, Cliffhanger, Cobra Triangle, Commando,
+Contra, Contra Force, Crash 'n' the Boys: Street Challenge, Crystalis,
+Darkwing Duck, Deadly Towers, Defender II, Defender of the Crown, Destiny
+of an Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics,
+Donkey Kong Jr. Math, Double Dragon, Double Dragon II: The Revenge, Double
+Dragon III: The Sacred Stones, Double Dribble, Dragon Spirit: The New
+Legend, Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon
+Warrior IV, Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Elevator
+Action, F-15 Strike Eagle, Family Feud, Fantasy Zone, Faria, Faxanadu,
+Felix the Cat, Fester's Quest, Final Fantasy, Friday the 13th, G.I. Joe,
+Galaga, Gargoyle's Quest II, Gauntlet, Gauntlet II, Ghostbusters, Ghosts
+'n Goblins, Godzilla: Monster of Monsters, Golgo 13: Top Secret Episode,
+The Goonies II, Gradius, The Guardian Legend, Guerrilla War, Gun-Nac,
 Gun.Smoke, Gyruss, Hatris, Home Alone, Hook, Hydlide, Ice Climber, Ice
 Hockey, Ikari Warriors, Ironsword: Wizards & Warriors II, Jackal, Jackie
 Chan's Action Kung Fu, Jaws, Joe & Mac, Journey to Silius, Joust, Kabuki:
@@ -268,6 +268,10 @@ Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
 first stages, and the rest of the code is found statically.
 
+On SNES (see below) the tools have been run on one title so far, Super
+Metroid: a published asar disassembly of it was assembled by `snes/asar.py`,
+matched the ROM byte for byte, and its listing round-trips.
+
 ## Scope and limits
 
 - **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
@@ -290,6 +294,58 @@ first stages, and the rest of the code is found statically.
   still stall.
 - **No CHR decoding.** Pattern tables are ignored.
 - **Undocumented 6502 opcodes** are treated as data.
+
+## SNES (`snes/`)
+
+A second, separate set of tools for 65816 code in SNES ROMs. It is younger
+than the NES side: there is no tracing emulator yet, so code is found by
+static analysis or supplied by an annotation.
+
+```
+python3 snes/disasm.py game.sfc --out listing/              # static analysis only
+python3 snes/analyze.py game.sfc                            # what static analysis finds
+python3 snes/asar.py main.asm game.sfc --export a.json.gz   # import a published disassembly
+python3 snes/disasm.py game.sfc --annot a.json.gz --out listing/ --json listing-json/
+python3 snes/roundtrip.py game.sfc listing/                 # the pages rebuild the ROM
+python3 snes/analyze.py game.sfc --score a.json.gz          # grade static analysis
+```
+
+- `snes/rom.py` reads a `.sfc` / `.smc` image (copier header, LoROM or HiROM
+  by scoring the internal header) and maps addresses.
+- `snes/cpu.py` is the 65C816 opcode table, decoder and encoder lookup.
+- `snes/analyze.py` follows execution from the interrupt vectors while
+  tracking the M and X flags that decide operand widths (REP / SEP, PHP /
+  PLP, and the flags each routine was seen to return with), and reads
+  `JSR (table,X)` / `JMP (table,X)` pointer tables. `--score` grades it
+  against an annotation known to be right. Games that dispatch through
+  pointers held in data or RAM leave most code unreached this way; on the
+  one title tried it finds a fifth of the instructions, with 61 of 25,701
+  wrong.
+- `snes/asar.py` imports a disassembly written for the asar assembler,
+  which is how most published SNES disassemblies are distributed. It
+  assembles the project itself (macros, conditionals, structs, functions,
+  sub-labels; no assembler binary is run), ties every statement to the
+  address and bytes it produces, and compares the result with the ROM byte
+  for byte. What matches is exported as an annotation: names, comments,
+  operand symbols and data layouts keyed by address. Address columns and
+  size comments in the source are not trusted; positions come from
+  assembling.
+- `snes/disasm.py` renders an annotation (or the static analysis) over the
+  ROM: one page per bank, an index with the header and vectors, a memory
+  map listing the routines that touch each name, a symbol list, and the
+  data record formats. Names link to their definitions; routines and
+  tables list who calls, jumps to, points at or uses them; hardware
+  registers are named; addresses written in comments become links. Bytes
+  are always read from the ROM, and an instruction whose opcode disagrees
+  with its annotation is flagged. Binary blocks (graphics, sound,
+  compressed data) are named and measured but not listed.
+- `snes/roundtrip.py` reads the pages back and confirms they reproduce the
+  whole image, with no gap and no overlap.
+- `snes/hw.py` names the PPU, CPU and DMA registers.
+
+An annotation may mix sources: a line comment, a comment block or a memory
+note can carry a source key, and is then drawn in a second colour so a
+reader can tell whose words they are.
 
 ## Usage
 
