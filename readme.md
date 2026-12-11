@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and thirty of those were then annotated in depth by experiment with
+Three hundred and thirty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -266,9 +266,10 @@ Second Mission, Totally Rad, Track & Field, Track & Field II, Trojan, Twin
 Cobra, Ultima: Exodus, Uninvited, Vice: Project Doom, Volleyball, Wario's
 Woods, Wayne Gretzky Hockey, Wayne's World, Wild Gunman, Willow, Winter
 Games, Wizardry: Proving Grounds of the Mad Overlord, Wizards & Warriors,
-Wizards & Warriors III, World Class Track Meet, WWF Steel Cage Challenge,
-Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie, Zanac, Zelda
-II: The Adventure of Link, Zoda's Revenge: StarTropics II.
+Wizards & Warriors III, World Class Track Meet, WWF King of the Ring, WWF
+Steel Cage Challenge, Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's
+Cookie, Zanac, Zelda II: The Adventure of Link, Zoda's Revenge:
+StarTropics II.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
