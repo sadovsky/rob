@@ -185,7 +185,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and ninety-two of those were then annotated in depth by experiment with
+Two hundred and ninety-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -245,9 +245,9 @@ Bart vs. the World, Skate or Die!, Sky Shark, Slalom, Smash T.V., Snake
 Rattle 'n' Roll, Snake's Revenge, Snow Bros., Solar Jetman: Hunt for the
 Golden Warpship, Solomon's Key, Solstice, Spelunker, Spy Hunter, Star
 Force, Star Soldier, Star Wars, Star Wars: The Empire Strikes Back,
-StarTropics, Street Fighter 2010, Strider, Super C, Super Dodge Ball,
-Super Mario Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super Spike
-V'Ball, Super Spy Hunter, Swords and Serpents, Tag Team Wrestling,
+StarTropics, Stinger, Street Fighter 2010, Strider, Super C, Super Dodge
+Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super
+Spike V'Ball, Super Spy Hunter, Swords and Serpents, Tag Team Wrestling,
 TaleSpin, Tecmo Bowl, Tecmo Super Bowl, Teenage Mutant Ninja Turtles,
 Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage Mutant Ninja
 Turtles: Tournament Fighters, Tetris, Tetris 2, Tiger-Heli, Tiny Toon
