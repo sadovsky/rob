@@ -313,6 +313,7 @@ python3 snes/asar.py main.asm game.sfc --export a.json.gz   # import a published
 python3 snes/disasm.py game.sfc --annot a.json.gz --out listing/ --json listing-json/
 python3 snes/roundtrip.py game.sfc listing/                 # the pages rebuild the ROM
 python3 snes/analyze.py game.sfc --score a.json.gz          # grade static analysis
+python3 snes/cheats.py game.sfc codes.cht --annot a.json.gz # where Game Genie / Action Replay codes land
 ```
 
 - `snes/rom.py` reads a `.sfc` / `.smc` image (copier header, LoROM or HiROM
