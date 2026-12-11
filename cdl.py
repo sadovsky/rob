@@ -1367,7 +1367,7 @@ class Tracer:
                         self.vbuf = self.vram[va]
                 # Step from the address the game set, not where a mirrored
                 # nametable byte is kept.
-                self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
+                self._vaddr_step()
                 return val
             return 0
         if addr == 0x4015:
@@ -1543,6 +1543,33 @@ class Tracer:
                 y += line - self.cur_line + 1
             self.scroll_log.append((line, x, y, (v >> 10) & 3, self.ctrl))
 
+    def _vaddr_step(self):
+        """PPUDATA moves the PPU's address on by 1 or 32; while the
+        picture is drawn it steps the column and the pixel row instead, as
+        the PPU's own fetches do (the next line's row moves with it)."""
+        if 0 <= self.cur_line < 240 and self.mask & 0x18:
+            v = self.vaddr
+            h = v & 0x041f                              # kept for the next line
+            if (v & 0x1f) == 31:
+                v = (v & ~0x1f) ^ 0x400
+            else:
+                v += 1
+            if (v & 0x7000) != 0x7000:
+                v += 0x1000
+            else:
+                v &= ~0x7000
+                cy = (v >> 5) & 31
+                if cy == 29:
+                    v = (v & ~0x3e0) ^ 0x800
+                elif cy == 31:
+                    v &= ~0x3e0
+                else:
+                    v += 0x20
+            self.vaddr = v & 0x7fff
+            self._mid_scroll((self.vaddr & ~0x041f) | h)
+        else:
+            self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
+
     def _io_write(self, addr, val):
         if addr < 0x4000:
             r = addr & 7
@@ -1640,7 +1667,7 @@ class Tracer:
                             self.pal_log[-1] = (ln, pal)
                         else:
                             self.pal_log.append((ln, pal))
-                self.vaddr = (self.vaddr + (32 if self.ctrl & 4 else 1)) & 0x7fff
+                self._vaddr_step()
         elif addr == 0x4014:
             self.oam_page = val
             base = (val << 8) & 0x7ff if val < 0x20 else None
