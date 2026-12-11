@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and ninety-nine of those were then annotated in depth by experiment with
+Three hundred of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -204,8 +204,8 @@ Master, Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and
 His Blob, Bram Stoker's Dracula, Bubble Bobble, Bucky O'Hare, The Bugs
 Bunny Crazy Castle, Bump 'n' Jump, BurgerTime, California Games, Captain
 America and the Avengers, Castlevania, Castlevania II: Simon's Quest,
-Castlevania III: Dracula's Curse, Chip 'n Dale Rescue Rangers, Chip 'n
-Dale Rescue Rangers 2, Circus Charlie, City Connection, Clash at
+Castlevania III: Dracula's Curse, Chiller, Chip 'n Dale Rescue Rangers,
+Chip 'n Dale Rescue Rangers 2, Circus Charlie, City Connection, Clash at
 Demonhead, Cliffhanger, Cobra Triangle, Commando, Contra, Contra Force,
 Crash 'n' the Boys: Street Challenge, Crystalis, Darkwing Duck, Deadly
 Towers, Defender II, Defender of the Crown, Destiny of an Emperor, Dick
