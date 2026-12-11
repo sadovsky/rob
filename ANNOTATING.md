@@ -100,6 +100,11 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   `"_meta"."annotation"`, a list of strings: first one summarising how
   the pass was done, then the save-state scripts, then anything a reader
   needs to reproduce your evidence.
+- If `banked.py` lists a bank at the wrong address (its slot cannot be
+  told from the log or its own JSR/JMPs, e.g. a bank of interpreted
+  bytecode), set `"_meta"."bank_slots"`: `{"0a": "a000"}` maps an 8 KB
+  bank (hex) to the slot address it runs at. Say in the annotation how
+  you know.
 - Names: CamelCase, underscores for grouping (Player_X, Obj_Type), unique.
   A label on an operand byte (Game Genie codes usually patch one) is shown
   as a comment on its instruction ("operand byte $xxxx = Name" in `show`),
