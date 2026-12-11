@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and six of those were then annotated in depth by experiment with
+Three hundred and seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -232,18 +232,18 @@ M.U.L.E., The Magic of Scheherazade, Maniac Mansion, Mappy- Land, Marble
 Madness, Mario Is Missing!, Marvel's X-Men, Mega Man, Mega Man 2, Mega Man
 3, Mega Man 4, Mega Man 5, Mega Man 6, Mendel Palace, Metal Gear, Metal
 Storm, Metroid, Mickey Mousecapade, Micro Machines, Might and Magic,
-Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's Punch- Out!!, Milon's
-Secret Castle, Monster in My Pocket, Monster Party, Ms. Pac- Man, NARC,
-NES Open Tournament Golf, Nightshade, Ninja Gaiden, Ninja Gaiden II, Ninja
-Gaiden III, Nintendo World Cup, Nobunaga's Ambition, North & South,
-Operation Wolf, P'radikus Conflict, Pac- Man, Pac- Mania, Panic
-Restaurant, Paperboy, Pinbot, Pipe Dream, Pirates!, Platoon, Power Blade,
-Prince of Persia, Princess Tomato in the Salad Kingdom, Pro Wrestling,
-Punch-Out!!, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, R.C. Pro-Am II,
-Rad Racer, Rad Racer II, Raid on Bungeling Bay, Rambo, Rampage, Rampart,
-Renegade, River City Ransom, RoadBlasters, RoboCop 2, RoboCop 3, The
-Rocketeer, Rolling Thunder, Rush'n Attack, Rygar, Section Z, Shadow of the
-Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent Service,
+Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's Punch- Out!!,
+Millipede, Milon's Secret Castle, Monster in My Pocket, Monster Party, Ms.
+Pac- Man, NARC, NES Open Tournament Golf, Nightshade, Ninja Gaiden, Ninja
+Gaiden II, Ninja Gaiden III, Nintendo World Cup, Nobunaga's Ambition,
+North & South, Operation Wolf, P'radikus Conflict, Pac- Man, Pac- Mania,
+Panic Restaurant, Paperboy, Pinbot, Pipe Dream, Pirates!, Platoon, Power
+Blade, Prince of Persia, Princess Tomato in the Salad Kingdom, Pro
+Wrestling, Punch-Out!!, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, R.C.
+Pro-Am II, Rad Racer, Rad Racer II, Raid on Bungeling Bay, Rambo, Rampage,
+Rampart, Renegade, River City Ransom, RoadBlasters, RoboCop 2, RoboCop 3,
+The Rocketeer, Rolling Thunder, Rush'n Attack, Rygar, Section Z, Shadow of
+the Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent Service,
 Silver Surfer, The Simpsons: Bart vs. the Space Mutants, The Simpsons:
 Bart vs. the World, Skate or Die!, Sky Shark, Slalom, Smash T.V., Snake
 Rattle 'n' Roll, Snake's Revenge, Snow Bros., Solar Jetman: Hunt for the
@@ -342,6 +342,9 @@ python3 snes/analyze.py game.sfc --score a.json.gz          # grade static analy
 - `snes/roundtrip.py` reads the pages back and confirms they reproduce the
   whole image, with no gap and no overlap.
 - `snes/hw.py` names the PPU, CPU and DMA registers.
+
+`--docs` publishes plain-text notes and reference lists beside the listing,
+unchanged except that the ROM addresses in them become links into it.
 
 An annotation may mix sources: a line comment, a comment block or a memory
 note can carry a source key, and is then drawn in a second colour so a
