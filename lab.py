@@ -141,11 +141,21 @@ class Bench:
         # listed by CPU address like any unbanked game.
         self.big = self.t.banked and len(prg) > 0x8000
         self.history = ''            # how the current state was reached
+        self.genie = genie
+        # Game Genie codes active at any point since power-on (those the
+        # state was made under, and this bench's)
+        self.genie_used = tuple(genie)
         if state:
             with open(state, 'rb') as f:
                 snap = pickle.load(f)
             if isinstance(snap, dict):
                 self.history = snap.get('script', '')
+                before = tuple(snap.get('genie', ()))
+                if set(before) != set(genie):
+                    print(f'; note: {state} was made with Game Genie '
+                          f'{" ".join(before) or "(none)"}; this run has '
+                          f'{" ".join(genie) or "(none)"}', file=sys.stderr)
+                self.genie_used = tuple(dict.fromkeys(before + tuple(genie)))
                 snap = snap['snap']
             self.t.restore(snap)
 
@@ -192,7 +202,8 @@ class Bench:
     def save(self, path, script):
         with open(path, 'wb') as f:
             pickle.dump({'snap': self.t.snapshot(),
-                         'script': (self.history + ' ' + script).strip()}, f)
+                         'script': (self.history + ' ' + script).strip(),
+                         'genie': list(self.genie_used)}, f)
 
     def key(self, pc):
         """ROM offset (banked) or CPU address for a code address."""
@@ -1229,7 +1240,7 @@ def cmd_cover(args, ix):
     b.t.frames = n            # only this run's frames count towards the log
     log.absorb(b.t)
     log.runs.append({'name': 'script: ' + (b.history + ' ' + args.script).strip()[:300],
-                     'frames': n, 'genie': list(Bench.always_genie)})
+                     'frames': n, 'genie': list(b.genie_used)})
     log.save(path)
     after = (sum(log.code), sum(log.data), len(log.indirect))
     # New dispatch targets and data reads can prove far more code than the
@@ -1237,7 +1248,7 @@ def cmd_cover(args, ix):
     print(f'{path}: +{after[0] - before[0]} opcodes ({after[0]} total), '
           f'+{after[1] - before[1]} data bytes, +{after[2] - before[2]} '
           f'dispatch targets, from {n} scripted frames'
-          + (f' with {" ".join(Bench.always_genie)}' if Bench.always_genie else ''))
+          + (f' with {" ".join(b.genie_used)}' if b.genie_used else ''))
     if args.save:
         b.save(args.save, args.script)
         print(f'saved {args.save}')
