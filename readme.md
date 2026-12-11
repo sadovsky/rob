@@ -185,7 +185,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and ninety-four of those were then annotated in depth by experiment with
+Two hundred and ninety-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -234,12 +234,12 @@ Monster in My Pocket, Monster Party, Ms. Pac- Man, NARC, NES Open
 Tournament Golf, Nightshade, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
 III, Nintendo World Cup, Nobunaga's Ambition, North & South, Operation
 Wolf, P'radikus Conflict, Pac- Man, Pac- Mania, Panic Restaurant,
-Paperboy, Pinbot, Pipe Dream, Pirates!, Power Blade, Prince of Persia, Pro
-Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, R.C. Pro-Am II, Rad
-Racer, Rad Racer II, Raid on Bungeling Bay, Rambo, Rampage, Rampart,
-Renegade, River City Ransom, RoadBlasters, RoboCop 2, RoboCop 3, The
-Rocketeer, Rolling Thunder, Rush'n Attack, Rygar, Section Z, Shadow of the
-Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent Service,
+Paperboy, Pinbot, Pipe Dream, Pirates!, Platoon, Power Blade, Prince of
+Persia, Pro Wrestling, Q*bert, Qix, R.B.I. Baseball, R.C. Pro- Am, R.C.
+Pro-Am II, Rad Racer, Rad Racer II, Raid on Bungeling Bay, Rambo, Rampage,
+Rampart, Renegade, River City Ransom, RoadBlasters, RoboCop 2, RoboCop 3,
+The Rocketeer, Rolling Thunder, Rush'n Attack, Rygar, Section Z, Shadow of
+the Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent Service,
 Silver Surfer, The Simpsons: Bart vs. the Space Mutants, The Simpsons:
 Bart vs. the World, Skate or Die!, Sky Shark, Slalom, Smash T.V., Snake
 Rattle 'n' Roll, Snake's Revenge, Snow Bros., Solar Jetman: Hunt for the
