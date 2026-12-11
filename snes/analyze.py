@@ -156,8 +156,10 @@ class Walk:
         return out
 
 
-def discover(rom, passes=4):
-    entries = [(rom.offset(a), True, True) for a in rom.vectors().values()]
+def discover(rom, passes=4, seeds=()):
+    """`seeds` are extra (offset, m8, x8) entry points known to be code, for
+    example the instructions an emulator's code/data log saw run."""
+    entries = [(rom.offset(a), True, True) for a in rom.vectors().values()] + list(seeds)
     entries = [e for e in dict.fromkeys(entries) if e[0] is not None]
     exits = {}
     walk = None
@@ -176,9 +178,9 @@ def discover(rom, passes=4):
     return walk
 
 
-def analyze(rom):
+def analyze(rom, seeds=()):
     """Annotation records (the format snes/disasm.py reads) from static analysis."""
-    walk = discover(rom)
+    walk = discover(rom, seeds=seeds)
     names = {}
     for name, addr in rom.vectors().items():
         off = rom.offset(addr)
@@ -269,9 +271,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('rom')
     ap.add_argument('--score', metavar='ANNOT', help='grade against a known-good annotation')
+    ap.add_argument('--cdl', action='append', default=[], metavar='FILE',
+                    help="an emulator's code/data log (see cdl.py); what it saw run is added "
+                         "to the starting points")
     args = ap.parse_args()
     rom = rommod.load(args.rom)
-    walk = discover(rom)
+    seeds = ()
+    if args.cdl:
+        try:
+            from . import cdl
+        except ImportError:
+            import cdl
+        seeds = cdl.seeds(rom, cdl.load(args.cdl, len(rom.data)))
+        print(f'{len(seeds):,} instructions from the code/data log')
+    walk = discover(rom, seeds=seeds)
     code = sum(r[0] for r in walk.ins.values())
     tiers = {}
     for r in walk.ins.values():

@@ -317,6 +317,8 @@ python3 snes/disasm.py game.sfc --annot a.json.gz --out listing/ --json listing-
 python3 snes/roundtrip.py game.sfc listing/                 # the pages rebuild the ROM
 python3 snes/analyze.py game.sfc --score a.json.gz          # grade static analysis
 python3 snes/cheats.py game.sfc codes.cht --annot a.json.gz # where Game Genie / Action Replay codes land
+python3 snes/cdl.py game.sfc run.cdl --annot a.json.gz      # what an emulator run reached, and where it disagrees
+python3 snes/analyze.py game.sfc --cdl run.cdl              # static analysis started from what ran
 ```
 
 - `snes/rom.py` reads a `.sfc` / `.smc` image (copier header, LoROM or HiROM
@@ -351,6 +353,17 @@ python3 snes/cheats.py game.sfc codes.cht --annot a.json.gz # where Game Genie /
 - `snes/roundtrip.py` reads the pages back and confirms they reproduce the
   whole image, with no gap and no overlap.
 - `snes/hw.py` names the PPU, CPU and DMA registers.
+- `snes/cheats.py` decodes Game Genie and Pro Action Replay codes and
+  finds the instruction or RAM name each one changes; `--merge` writes the
+  cheat descriptions into the annotation.
+- `snes/mesen_trace.lua` plays a per-frame input file (or nothing, so the
+  game runs its own demos) in a headless Mesen 2 and saves its code/data
+  log. There is no SNES tracer in rob yet; this borrows one.
+- `snes/cdl.py` reads such logs and compares them with an annotation:
+  coverage by routine and bank, and every executed byte the annotation
+  reads differently. `analyze.py --cdl` and `disasm.py --cdl` start static
+  analysis from the instructions a log saw run, with the register widths
+  it recorded.
 
 `--docs` publishes plain-text notes and reference lists beside the listing,
 unchanged except that the ROM addresses in them become links into it.

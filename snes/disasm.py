@@ -687,6 +687,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('rom')
     ap.add_argument('--annot', help='annotation file (.json or .json.gz)')
+    ap.add_argument('--cdl', action='append', default=[], metavar='FILE',
+                    help="without --annot: an emulator's code/data log to start the analysis from")
     ap.add_argument('--out', required=True, help='directory for the HTML pages')
     ap.add_argument('--json', help='directory for the listing as JSON, one file per bank')
     ap.add_argument('--title')
@@ -704,7 +706,14 @@ def main():
             from . import analyze
         except ImportError:
             import analyze
-        annot = analyze.analyze(rom)
+        seeds = ()
+        if args.cdl:
+            try:
+                from . import cdl
+            except ImportError:
+                import cdl
+            seeds = cdl.seeds(rom, cdl.load(args.cdl, len(rom.data)))
+        annot = analyze.analyze(rom, seeds=seeds)
     docs = []
     if args.docs:
         with open(args.docs, encoding='utf-8') as f:

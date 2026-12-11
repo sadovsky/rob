@@ -1,0 +1,102 @@
+-- mesen_trace.lua: play a per-frame input file in Mesen 2 (headless) and save
+-- the code/data log that snes/cdl.py reads.
+--
+--   TRACE_DIR=/abs/out TRACE_INPUT=inputs.txt TRACE_FRAMES=20000 \
+--   Mesen --testrunner --timeout=600 --debug.scriptWindow.allowIoOsAccess=true \
+--         /abs/path/mesen_trace.lua /abs/path/game.sfc
+--
+-- Mesen needs a controller plugged in: put
+--   {"Snes":{"RamPowerOnState":"AllZeros","Port1":{"Type":"SnesController"},
+--            "Port2":{"Type":"SnesController"}}}
+-- in settings.json next to the Mesen binary (that also keeps its files out of
+-- the home folder; the RAM setting makes two runs give the same log). Delete Saves/<rom>.srm first when the run must start
+-- without a save file.
+--
+-- Environment:
+--   TRACE_DIR     folder for the outputs (required)
+--   TRACE_INPUT   input file inside TRACE_DIR: one line per frame, pads
+--                 separated by "|", twelve characters per pad in the order
+--                 B Y Select Start Up Down Left Right A X L R, "." = released.
+--                 This is the body of an lsnes movie's `input` member with
+--                 everything up to the first "|" removed. Leave it unset to
+--                 run with no input (many games then play their own demos).
+--   TRACE_FRAMES  frames to run (default: the length of the input file)
+--   TRACE_DELAY   "1" or "0:1,8400:60": from emulator frame 8400 on, the
+--                 movie runs 60 frames behind the emulator. A movie recorded
+--                 on another emulator drifts at loading screens; this is the
+--                 manual correction.
+--   TRACE_WATCH   "7E0010:2,7E0100:1": addresses (hex) and sizes to log to
+--                 <tag>.log whenever any of them changes
+--   TRACE_TAG     output name (default "trace"): <tag>.cdl, <tag>.log
+
+local DIR = os.getenv("TRACE_DIR")
+local TAG = os.getenv("TRACE_TAG") or "trace"
+local names = {"b", "y", "select", "start", "up", "down", "left", "right", "a", "x", "l", "r"}
+
+local frames = {}
+if os.getenv("TRACE_INPUT") then
+  for line in io.lines(DIR .. "/" .. os.getenv("TRACE_INPUT")) do frames[#frames + 1] = line end
+end
+local total = tonumber(os.getenv("TRACE_FRAMES") or "0")
+if total == 0 then total = #frames end
+
+local segs = {}
+local spec = os.getenv("TRACE_DELAY") or "0"
+if not spec:find(":") then spec = "0:" .. spec end
+for at, d in spec:gmatch("(%d+):(-?%d+)") do segs[#segs + 1] = {tonumber(at), tonumber(d)} end
+local function delay(f)
+  local d = 0
+  for _, s in ipairs(segs) do if f >= s[1] then d = s[2] end end
+  return d
+end
+
+local watch = {}
+for addr, size in (os.getenv("TRACE_WATCH") or ""):gmatch("(%x+):(%d)") do
+  watch[#watch + 1] = {tonumber(addr, 16), tonumber(size)}
+end
+
+local log = io.open(DIR .. "/" .. TAG .. ".log", "w")
+local frame, last = 0, ""
+local MEM = emu.memType.snesMemory
+
+emu.addEventCallback(function()
+  local line = frames[frame + 1 - delay(frame)]
+  local col = 1
+  for port = 0, 1 do
+    -- a pad the movie has no column for is left alone
+    if port == 0 or (line ~= nil and #line >= col + 11) then
+      local t = {}
+      for i = 1, 12 do
+        local c = line ~= nil and line:sub(col + i - 1, col + i - 1) or "."
+        t[names[i]] = c ~= "." and c ~= ""
+      end
+      emu.setInput(t, port)
+    end
+    col = col + 13
+  end
+end, emu.eventType.inputPolled)
+
+emu.addEventCallback(function()
+  frame = frame + 1
+  if #watch > 0 then
+    local parts = {}
+    for _, w in ipairs(watch) do
+      local v = w[2] == 2 and emu.readWord(w[1], MEM) or emu.read(w[1], MEM)
+      parts[#parts + 1] = string.format("%06X=%0" .. (w[2] * 2) .. "X", w[1], v)
+    end
+    local s = table.concat(parts, " ")
+    if s ~= last then log:write(frame .. " " .. s .. "\n"); log:flush(); last = s end
+  end
+  if frame >= total then
+    local cdl = emu.getCdlData(emu.memType.snesPrgRom)
+    local f = io.open(DIR .. "/" .. TAG .. ".cdl", "wb")
+    local buf = {}
+    for i = 0, #cdl do
+      buf[#buf + 1] = string.char(cdl[i])
+      if #buf == 65536 then f:write(table.concat(buf)); buf = {} end
+    end
+    f:write(table.concat(buf)); f:close()
+    log:write("end " .. frame .. " frames\n"); log:close()
+    emu.stop(0)
+  end
+end, emu.eventType.endFrame)
