@@ -185,7 +185,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Two hundred and eighty-eight of those were then annotated in depth by experiment with
+Two hundred and eighty-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -254,9 +254,9 @@ Tiny Toon Adventures, Tiny Toon Adventures 2: Trouble in Wackyland, TMNT
 III: The Manhattan Project, Toki, Top Gun, Top Gun: The Second Mission,
 Totally Rad, Track & Field, Track & Field II, Trojan, Ultima: Exodus,
 Uninvited, Volleyball, Wario's Woods, Willow, Winter Games, Wizardry:
-Proving Grounds of the Mad Overlord, Wizards & Warriors, Xenophobe,
-Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie, Zanac, Zelda II: The
-Adventure of Link, Zoda's Revenge: StarTropics II.
+Proving Grounds of the Mad Overlord, Wizards & Warriors, Wizards &
+Warriors III, Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie,
+Zanac, Zelda II: The Adventure of Link, Zoda's Revenge: StarTropics II.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
