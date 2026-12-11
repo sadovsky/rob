@@ -274,9 +274,8 @@ Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
 first stages, and the rest of the code is found statically.
 
-On SNES (see below) the tools have been run on one title so far, Super
-Metroid: a published asar disassembly of it was assembled by `snes/asar.py`,
-matched the ROM byte for byte, and its listing round-trips.
+On SNES (see below) the tools have been run on one title so far: Super
+Metroid.
 
 ## Scope and limits
 

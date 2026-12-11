@@ -30,3 +30,7 @@ games/*
 # Local annotation of a commercial game: not distributed
 /labels.json
 /*.cdl.json
+
+# SNES dumps
+*.sfc
+*.smc
