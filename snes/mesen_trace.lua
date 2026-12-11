@@ -34,7 +34,9 @@
 --                 given the same value, whatever frame it falls on, so
 --                 loading and lag frames of different length cannot shift
 --                 the movie. TRACE_INPUT is then not used, and the run ends
---                 when the values run out.
+--                 when the values run out. Between reads the pad itself is
+--                 held in the state the next read will return, for code that
+--                 polls the register elsewhere and only waits for a button.
 --   TRACE_AT      "80946A": with TRACE_WATCH, write one line to <tag>.sync
 --                 every time this address is executed (count, frame, the
 --                 watched values in hex), to compare two emulators at the
@@ -98,11 +100,24 @@ if os.getenv("TRACE_AT") then
       parts[#parts + 1] = string.format("%X", w[2] == 2 and emu.readWord(w[1], MEM) or emu.read(w[1], MEM))
     end
     synclog:write(table.concat(parts, " ") .. "\n")
+    if hits % 2000 == 0 then synclog:flush() end
   end, emu.callbackType.exec, a, a, emu.cpuType.snes, emu.memType.snesMemory)
 end
 
+-- bit of the controller word for each button, in the order of `names`
+local bits = {15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4}
+
 emu.addEventCallback(function()
-  if inject then return end
+  if inject then
+    -- hold the pad in the state the next recorded read will return, so code
+    -- that polls the register somewhere else (a "press any button" loop)
+    -- sees it too
+    local v = inject[injected + 1] or 0
+    local t = {}
+    for i = 1, 12 do t[names[i]] = (v >> bits[i]) & 1 == 1 end
+    emu.setInput(t, 0)
+    return
+  end
   local line = frames[frame + 1 - delay(frame)]
   local col = 1
   for port = 0, 1 do

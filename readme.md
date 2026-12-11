@@ -320,6 +320,7 @@ python3 snes/analyze.py game.sfc --score a.json.gz          # grade static analy
 python3 snes/cheats.py game.sfc codes.cht --annot a.json.gz # where Game Genie / Action Replay codes land
 python3 snes/cdl.py game.sfc run.cdl --annot a.json.gz      # what an emulator run reached, and where it disagrees
 python3 snes/analyze.py game.sfc --cdl run.cdl              # static analysis started from what ran
+python3 snes/tas.py game.sfc --site 809468 --mesen DIR --values reads.txt --column 3   # replay recorded controller reads
 ```
 
 - `snes/rom.py` reads a `.sfc` / `.smc` image (copier header, LoROM or HiROM
@@ -365,6 +366,20 @@ python3 snes/analyze.py game.sfc --cdl run.cdl              # static analysis st
   lsnes and writes down what every controller read returned;
   `mesen_trace.lua` then hands the game the same value at the same read
   (`TRACE_INJECT`), whatever frame it falls on.
+- `snes/tas.py` with `snes/mesen_tas.lua` is the base for making a
+  tool-assisted run: a Python class that runs the game in Mesen and can
+  hand it controller values, save the machine, rewind, and read or write
+  memory (`emu.run([...])`, `emu.save()`, `emu.load(state)`). Time is
+  counted in the game's controller reads, so lag and loading frames need
+  no handling. Its command line replays an `lsnes_reads.lua` recording
+  and keeps to it by watched values, because two emulators can differ by
+  a read in a wait (`--align`, `--patch`), and can store a machine state
+  whenever a watched value such as the room changes (`--states`).
+- `snes/lsnes_export.lua` goes the other way: it turns a list of
+  controller reads into an lsnes movie by recording in lsnes while
+  holding the pad in the state the next read should return. It reports
+  the reads that came out wrong; a few per ten thousand still do where
+  the game's read timing changes.
 - `snes/cdl.py` reads such logs and compares them with an annotation:
   coverage by routine and bank, and every executed byte the annotation
   reads differently. `analyze.py --cdl` and `disasm.py --cdl` start static

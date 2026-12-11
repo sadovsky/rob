@@ -55,5 +55,6 @@ function on_timer()
 end
 
 exec("load-movie " .. env("READS_MOVIE"))
+exec("enable-sound off")
 exec("set-speed turbo")
 set_timer_timeout(3000000)
