@@ -21,7 +21,9 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   To read code: `show NAME_OR_ADDR -n 80` prints that many listing lines,
   `show c100-c1ff` (or `03:8000-80ff`) a whole range, across labels.
   Controller 2 buttons take a 2 in front: `2a*4`, `a+2start*2`. Give each
-  `hold:` its own step.
+  `hold:` its own step. A Power Pad (`pp1`-`pp12`, side B numbering) or a
+  Zapper (`aim:X,Y` on the 256x240 picture, `aim:off`, `trigger`) in port 2
+  is plugged in by the first step that uses it (or `--port2` from power-on).
   Save states: `run SCRIPT --save x.state`, then `--from x.state`.
   - `view out.png [SCRIPT] [--every N]`: draw the screen. Look at it.
     This is how you tell title, menu, gameplay and game over apart.

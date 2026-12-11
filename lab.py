@@ -13,6 +13,9 @@ Input scripts are space-separated steps:
     hold:3f=04 ... release               keep RAM bytes pinned meanwhile
     (right*4 idle*2)*10                  a group repeated N times (groups nest)
     2start*3 2a+2right*10                controller 2: prefix its buttons with 2
+    pp1+pp5*30                           Power Pad buttons 1-12 (port 2)
+    aim:120,96 trigger*3  aim:off        Zapper (port 2): aim at a picture
+                                         pixel, pull the trigger; or point away
     movie:run.fm2  movie:run.fm2:0-5000  replay an FCEUX input movie (TAS)
 
 Save states make experiments start from a known point, and remember the
@@ -76,6 +79,10 @@ BUTTONS = {'a': 1, 'b': 2, 'select': 4, 'start': 8, 'up': 16, 'down': 32,
            'left': 64, 'right': 128, 'idle': 0, 'none': 0}
 # Controller 2: the same names with a 2 in front (2a, 2start, 2left ...).
 BUTTONS.update({'2' + k: v << 8 for k, v in list(BUTTONS.items()) if v})
+# Port 2 devices: Power Pad buttons pp1-pp12 and the Zapper's trigger
+# (aim it with aim:X,Y; aim:off points it away from the screen).
+BUTTONS.update({f'pp{n}': 1 << (cdl.PP_SHIFT + n - 1) for n in range(1, 13)})
+BUTTONS['trigger'] = cdl.ZAP_TRIGGER
 AUTO_NAME = re.compile(r'^[LD][0-9a-f]{0,2}_[0-9a-f]{4}$')
 
 
@@ -106,6 +113,12 @@ def parse_script(text):
             steps.append((tok, low[:4], int(a, 16), int(v, 16)))
         elif low == 'release':
             steps.append((tok, 'release', 0, 0))
+        elif low.startswith('aim:'):
+            if low == 'aim:off':
+                steps.append((tok, 'aim', None, None))
+            else:
+                x, _, y = low[4:].partition(',')
+                steps.append((tok, 'aim', int(x), int(y)))
         else:
             name, _, n = low.partition('*')
             mask = 0
@@ -121,6 +134,8 @@ class Bench:
     fceux_ram = False     # power-on RAM as FCEUX has it (set by --fceux-ram)
 
     always_genie = ()     # codes applied to every bench (set by --gg)
+
+    port2 = 'pad'         # device in port 2 from power-on (set by --port2)
 
     def __init__(self, rom_path, state=None, genie=()):
         genie = tuple(Bench.always_genie) + tuple(genie)
@@ -158,6 +173,10 @@ class Bench:
                 self.genie_used = tuple(dict.fromkeys(before + tuple(genie)))
                 snap = snap['snap']
             self.t.restore(snap)
+        if state is None and Bench.port2 != 'pad':
+            self.plug(Bench.port2)
+        elif self.t.port2 != 'pad':
+            self.plug(self.t.port2)
 
     def ram(self):
         return bytes(self.t.mem[:0x800])
@@ -189,7 +208,14 @@ class Bench:
                 held[a] = b
             elif kind == 'release':
                 held = dict(freeze)
+            elif kind == 'aim':
+                self.plug('zapper')
+                t.aim = None if a is None else (a, b)
             else:
+                if a >> cdl.PP_SHIFT and t.port2 != 'powerpad':
+                    self.plug('powerpad')
+                elif a & cdl.ZAP_TRIGGER and t.port2 != 'zapper':
+                    self.plug('zapper')
                 for _ in range(b):
                     for addr, v in held.items():
                         t.mem[addr] = v
@@ -198,6 +224,29 @@ class Bench:
                     if each:
                         each(n, tok)
         return n
+
+    def plug(self, device):
+        """Port 2 device ('pad', 'powerpad', 'zapper'); the Zapper is
+        given a way to see the picture."""
+        t = self.t
+        t.plug(device)
+        if device == 'zapper' and t.light_probe is None:
+            seen = {}
+
+            def probe(x, y):
+                if not t.mask & 0x18:
+                    # Rendering off: the screen shows the backdrop colour
+                    r, g, b_ = NES_PALETTE[t.vram[0x3f00] & 0x3f]
+                    return 0.299 * r + 0.587 * g + 0.114 * b_ >= 85
+                # The picture as drawn so far this frame, once per frame
+                if seen.get('frame') != t.frames:
+                    seen['frame'] = t.frames
+                    seen['img'] = render(t).convert('L')
+                img = seen['img']
+                w, h = img.size
+                return any(img.getpixel((min(w - 1, max(0, x + dx)), min(h - 1, max(0, y + dy)))) >= 85
+                           for dx in (-2, 0, 2) for dy in (-2, 0, 2))
+            t.light_probe = probe
 
     def save(self, path, script):
         with open(path, 'wb') as f:
@@ -1401,6 +1450,10 @@ def main():
                     help='Game Genie code active for every run of this '
                          'command (repeatable); a state saved under it '
                          'must be loaded with the same --gg')
+    ap.add_argument('--port2', choices=('pad', 'powerpad', 'zapper'), default='pad',
+                    help='what is plugged into port 2 from power-on (a script '
+                         'that presses pp1-pp12, trigger or aim:X,Y plugs the '
+                         'Power Pad or Zapper in by itself)')
     ap.add_argument('--fceux-ram', action='store_true',
                     help="start with FCEUX's power-on RAM pattern instead of "
                          'zeros; needed to replay some .fm2 movies in sync')
@@ -1481,6 +1534,7 @@ def main():
             args.script = hits[0]
             args.addrs = [t for t in toks if t is not hits[0]]
     Bench.fceux_ram = args.fceux_ram
+    Bench.port2 = args.port2
     Bench.always_genie = tuple(args.gg)
     ix = ListingIndex(args.listing) if args.listing else None
     args.fn(args, ix)

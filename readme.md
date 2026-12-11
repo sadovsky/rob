@@ -150,7 +150,9 @@ python3 lab.py game.nes --listing game.json view shot.png "idle*10" --from play.
 ```
 
 - Scripts mix button steps (`right+a*24`), `poke:ADDR=VAL`,
-  `hold:ADDR=VAL ... release` and `movie:run.fm2:LO-HI`.
+  `hold:ADDR=VAL ... release` and `movie:run.fm2:LO-HI`. Port 2 can hold a
+  Power Pad (`pp1`-`pp12`) or a Zapper (`aim:X,Y`, `trigger`), which senses
+  the picture's light as the beam passes.
 - Commands cover RAM changes and diffs, freezing a byte, Game Genie
   patches, who reads or writes an address, calls made in a frame, sprite
   and screen rendering, and merging a scripted run into the execution log

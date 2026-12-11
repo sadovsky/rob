@@ -136,6 +136,14 @@ class EmuError(Exception):
 
 
 MOVIE_RESET = 0x10000      # in a movie step's action: the reset button
+# Other devices on controller port 2, in a frame's action bits:
+ZAP_TRIGGER = 0x20000      # the Zapper's trigger held
+PP_SHIFT = 20              # Power Pad buttons 1-12: bits 20-31
+# The Power Pad's two serial lines ($4017 bits 3 and 4) give its buttons
+# in this order; after them each line reads 1.
+PP_D3 = (2, 1, 5, 9, 6, 10, 11, 7)
+PP_D4 = (4, 3, 12, 8)
+ZAP_LINES = 26             # lines the Zapper's sensor stays lit after the beam
 
 
 # Undocumented opcodes that behave the same on every 2A03 and that a few
@@ -353,6 +361,16 @@ class Tracer:
         self.pad = [0, 0]
         self.pad_shift = [0, 0]
         self.strobe = 0
+        # What is plugged into port 2: 'pad' (a controller), 'powerpad'
+        # or 'zapper'. The Zapper's aim is (x, y) on the picture or None
+        # (pointed away); light_probe(x, y) -> bool says whether the
+        # picture is bright there (set by lab.py, which can draw it).
+        self.port2 = 'pad'
+        self.aim = None
+        self.light_probe = None
+        self.pp = 0              # Power Pad buttons held (bit n-1: button n)
+        self.pp_n = 0            # Power Pad bits read since the strobe
+        self.trigger = False
         self.frames = 0
         self.irq_line = False
         self.irq_latch = self.irq_cnt = 0
@@ -836,8 +854,10 @@ class Tracer:
     def _nt_write_fold(self, va):
         vert = self._reg_vertical()
         if vert is not None and not self.nt_active:
-            if self._nt_mode is not None and vert != self._nt_mode:
-                self._nt_activate(self._nt_mode)
+            # The game has set the mirroring: the hardware folds the four
+            # logical tables onto two, so fold them now (with the mode
+            # earlier writes were made under, if any).
+            self._nt_activate(vert if self._nt_mode is None else self._nt_mode)
             self._nt_mode = vert
         return self._nt_fold(va)
 
@@ -1051,6 +1071,8 @@ class Tracer:
             extra['irq_delay'] = True
         if self.by_lines:
             extra['by_lines'] = True
+        if self.port2 != 'pad':
+            extra['port2'] = (self.port2, self.aim)
         if self.mapper in RAMBO1:
             extra['rambo'] = tuple(self.rambo)
         if self.mapper == FME7 and self.banked:
@@ -1095,6 +1117,7 @@ class Tracer:
             'fc', (False, False, False, self.cyc_total + FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
         self.by_lines = extra.get('by_lines', False)
+        self.port2, self.aim = extra.get('port2', ('pad', None))
         if self.tq:
             self.chr[-0x2000:] = extra.get('tq_ram', bytes(0x2000))
         if len(snap) > 7 and not isinstance(snap[7], dict):
@@ -1120,11 +1143,21 @@ class Tracer:
         self.pad_shift = list(shift)
 
     # ---- one frame --------------------------------------------------
+    def plug(self, device):
+        """Plug a device into port 2: 'pad', 'powerpad' or 'zapper'. The
+        Zapper senses light as the beam passes, so the picture is then run a
+        line at a time (the game sees the same cycle totals)."""
+        self.port2 = device
+        if device == 'zapper':
+            self.by_lines = True
+
     def frame(self, action=0, action2=0):
         """Advance one video frame with the given joypad bitmasks
         (A=1 B=2 SELECT=4 START=8 U=16 D=32 L=64 R=128)."""
         self.pad[0] = action & 0xff
         self.pad[1] = action2 | (action >> 8) & 0xff   # movies carry pad 2 in the high byte
+        self.pp = (action >> PP_SHIFT) & 0xfff
+        self.trigger = bool(action & ZAP_TRIGGER)
         if action & MOVIE_RESET:
             self.soft_reset()
         self.vbl = 1
@@ -1342,6 +1375,20 @@ class Tracer:
                    | (0x10 if self.dmc_left else 0))
             self.fc_irq = False
             return val
+        if addr == 0x4017 and self.port2 == 'powerpad':
+            k = 0 if self.strobe else self.pp_n
+            if not self.strobe:
+                self.pp_n += 1
+            d3 = (self.pp >> (PP_D3[k] - 1)) & 1 if k < 8 else 1
+            d4 = (self.pp >> (PP_D4[k] - 1)) & 1 if k < 4 else 1
+            return 0x40 | d3 << 3 | d4 << 4
+        if addr == 0x4017 and self.port2 == 'zapper':
+            lit = False
+            if self.aim is not None and self.light_probe and self.cur_line >= 0:
+                x, y = self.aim
+                if y <= self.cur_line < y + ZAP_LINES:
+                    lit = self.light_probe(x, y)
+            return 0x40 | (0x10 if self.trigger else 0) | (0 if lit else 0x08)
         if addr == 0x4016 or addr == 0x4017:
             n = addr - 0x4016
             if self.strobe:
@@ -1628,6 +1675,8 @@ class Tracer:
             if self.strobe & 1 and not val & 1:
                 self.pad_shift[0] = self.pad[0]
                 self.pad_shift[1] = self.pad[1]
+            if val & 1:
+                self.pp_n = 0
             self.strobe = val & 1
         elif 0x6000 <= addr < 0x8000:
             if self.wram_wr:
