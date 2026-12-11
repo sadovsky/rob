@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and thirty-six of those were then annotated in depth by experiment with
+Three hundred and thirty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -226,13 +226,13 @@ Guerrilla War, Gun- Nac, Gun.Smoke, Gyruss, Hatris, Home Alone, Hook,
 Hydlide, Ice Climber, Ice Hockey, Ikari Warriors, Ironsword: Wizards &
 Warriors II, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe & Mac,
 Journey to Silius, Joust, Jurassic Park, Kabuki: Quantum Fighter, Karate
-Champ, The Karate Kid, Karnov, Kickle Cubicle, Kid Klown in Night Mayor
-World, Kid Niki: Radical Ninja, King's Knight, King's Quest V, Kirby's
-Adventure, Kiwi Kraze, Klash Ball, Krusty's Fun House, Kung Fu, Kung- Fu
-Heroes, Last Action Hero, Legacy of the Wizard, The Legend of Zelda,
-Legendary Wings, Lemmings, Lethal Weapon, Life Force, The Little Mermaid,
-Little Nemo: The Dream Master, Little Samson, Lode Runner, Low G Man: The
-Low Gravity Man, Lunar Pool, M.C. Kids, M.U.L.E., The Magic of
+Champ, The Karate Kid, Karnov, Kick Master, Kickle Cubicle, Kid Klown in
+Night Mayor World, Kid Niki: Radical Ninja, King's Knight, King's Quest V,
+Kirby's Adventure, Kiwi Kraze, Klash Ball, Krusty's Fun House, Kung Fu,
+Kung- Fu Heroes, Last Action Hero, Legacy of the Wizard, The Legend of
+Zelda, Legendary Wings, Lemmings, Lethal Weapon, Life Force, The Little
+Mermaid, Little Nemo: The Dream Master, Little Samson, Lode Runner, Low G
+Man: The Low Gravity Man, Lunar Pool, M.C. Kids, M.U.L.E., The Magic of
 Scheherazade, Maniac Mansion, Mappy- Land, Marble Madness, Mario Is
 Missing!, Marvel's X-Men, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4,
 Mega Man 5, Mega Man 6, Mendel Palace, Metal Gear, Metal Storm, Metroid,
