@@ -1509,6 +1509,8 @@ class Tracer:
             return ((r[3] & 0x1e) * 0x1000 + a) % n
         if m in (11, 66, 79, 113):
             return (r[9] * 0x2000 + a) % n
+        if m == 34 and self.banked:             # NINA-001: two 4 KB banks
+            return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
         if m == MMC2 and self.banked:
             # Each 4 KB half has two banks; its latch (r[6], r[7]: 0 = FD,
             # 1 = FE) picks one. The PPU flips the latches as it draws
@@ -1756,9 +1758,14 @@ class Tracer:
         elif 0x6000 <= addr < 0x8000:
             if self.wram_wr:
                 self.mem[addr] = val
-            if addr == 0x7ffd and self.mapper == 34 and self.chr:
-                self.mreg[0] = val & 1      # NINA-001
-                self._remap()
+            if 0x7ffd <= addr <= 0x7fff and self.mapper == 34 and self.chr:
+                # NINA-001: $7ffd the 32 KB PRG bank, $7ffe and $7fff the
+                # 4 KB CHR banks at PPU $0000 and $1000.
+                if addr == 0x7ffd:
+                    self.mreg[0] = val & 1
+                    self._remap()
+                else:
+                    self.mreg[addr - 0x7ffd] = val & 0x0f
         elif addr >= 0x8000 and self.banked:
             self._mapper_write(addr, val)
         elif 0x4100 <= addr < 0x6000 and self.mapper in (79, 113):
