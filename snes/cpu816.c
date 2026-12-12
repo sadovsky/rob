@@ -13,6 +13,7 @@
  */
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef uint8_t u8;
@@ -636,3 +637,45 @@ void set_timed(Machine *m, int on) { m->timed = (u8)on; if (on && !m->next_nmi) 
 u32 machine_size(void) { return sizeof(Machine); }
 u32 ram_offset(void) { return (u32)offsetof(Machine, ram); }
 u32 sram_offset(void) { return (u32)offsetof(Machine, sram); }
+
+/* Batch stepping for searches. Each parent is a whole Machine (stride bytes
+ * apart). For every (parent, value) pair: copy the parent, give it the
+ * controller word (also in A when set_a, for a stop site that sits after the
+ * read), run to stop_pc, and report words of work RAM. Nothing is kept, so a
+ * search can look at all children, choose, and then have just the chosen
+ * ones made with batch_make. Runs on all cores when built with OpenMP. */
+void batch_look(const u8 *parents, u32 n, u32 stride, const u16 *values, u32 nv,
+                int32_t stop_pc, u32 limit, int set_a,
+                const u32 *fields, u32 nf, u16 *out, u8 *why) {
+    long total = (long)n * nv;
+#pragma omp parallel
+    {
+        Machine *m = malloc(sizeof(Machine));
+#pragma omp for schedule(dynamic, 8)
+        for (long k = 0; k < total; k++) {
+            u32 i = (u32)(k / nv), j = (u32)(k % nv);
+            memcpy(m, parents + (size_t)i * stride, sizeof(Machine));
+            m->joy1 = values[j];
+            if (set_a) m->a = values[j];
+            why[k] = (u8)run(m, limit, stop_pc, 0);
+            for (u32 f = 0; f < nf; f++) {
+                u32 a = fields[f] & 0x1FFFF;
+                out[(size_t)k * nf + f] = (u16)(m->ram[a] | m->ram[(a + 1) & 0x1FFFF] << 8);
+            }
+        }
+        free(m);
+    }
+}
+
+/* Make the chosen children: pair k is (parent index, controller word). */
+void batch_make(const u8 *parents, u32 stride, const u32 *parent_of, const u16 *value_of, u32 count,
+                int32_t stop_pc, u32 limit, int set_a, u8 *out, u32 out_stride) {
+#pragma omp parallel for schedule(dynamic, 8)
+    for (long k = 0; k < (long)count; k++) {
+        Machine *m = (Machine *)(out + (size_t)k * out_stride);
+        memcpy(m, parents + (size_t)parent_of[k] * stride, sizeof(Machine));
+        m->joy1 = value_of[k];
+        if (set_a) m->a = value_of[k];
+        run(m, limit, stop_pc, 0);
+    }
+}
