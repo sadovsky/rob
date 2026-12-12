@@ -402,6 +402,11 @@ python3 snes/tas.py game.sfc --site 809468 --mesen DIR --values reads.txt --colu
   holding the pad in the state the next read should return. It reports
   the reads that came out wrong; a few per ten thousand still do where
   the game's read timing changes.
+- `snes/retro.py` drives a libretro SNES core from Python: frames, pad,
+  work RAM and states in memory. A plain core with no debugger attached
+  runs several times faster than Mesen with a script loaded, which suits
+  searches that play many short variations; confirm what they find in
+  Mesen, since cores differ in timing and may filter left+right.
 - `snes/cdl.py` reads such logs and compares them with an annotation:
   coverage by routine and bank, and every executed byte the annotation
   reads differently. `analyze.py --cdl` and `disasm.py --cdl` start static
