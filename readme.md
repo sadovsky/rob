@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and twenty-seven of those were then annotated in depth by experiment with
+Four hundred and twenty-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -272,12 +272,12 @@ The Simpsons: Bart vs. the World, Skate or Die!, Ski or Die, Sky Kid, Sky
 Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge,
 Snoopy's Silly Sports Spectacular, Snow Bros., Solar Jetman: Hunt for the
 Golden Warpship, Solomon's Key, Solstice, Spelunker, Spot: The Video Game,
-Spy Hunter, Stadium Events, Star Force, Star Soldier, Star Wars, Star
-Wars: The Empire Strikes Back, StarTropics, Stinger, Street Fighter 2010,
-Strider, Stunt Kids, Super C, Super Dodge Ball, Super Glove Ball, Super
-Mario Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super Pitfall,
-Super Spike V'Ball, Super Sprint, Super Spy Hunter, Swamp Thing, Sword
-Master, Swords and Serpents, Tag Team Wrestling, TaleSpin, Target:
+Spy Hunter, Stadium Events, Star Force, Star Soldier, Star Voyager, Star
+Wars, Star Wars: The Empire Strikes Back, StarTropics, Stinger, Street
+Fighter 2010, Strider, Stunt Kids, Super C, Super Dodge Ball, Super Glove
+Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super
+Pitfall, Super Spike V'Ball, Super Sprint, Super Spy Hunter, Swamp Thing,
+Sword Master, Swords and Serpents, Tag Team Wrestling, TaleSpin, Target:
 Renegade, Tecmo Bowl, Tecmo Super Bowl, Teenage Mutant Ninja Turtles,
 Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage Mutant Ninja
 Turtles: Tournament Fighters, Terra Cresta, Tetris, Tetris 2, Thunder &
