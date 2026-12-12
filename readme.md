@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and seventy-one of those were then annotated in depth by experiment with
+Three hundred and seventy-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -214,11 +214,11 @@ Curse, Challenge of the Dragon, Chiller, Chip 'n Dale Rescue Rangers, Chip
 Demonhead, Cliffhanger, Cobra Triangle, Code Name: Viper, Commando,
 Contra, Contra Force, Cowboy Kid, Crash 'n' the Boys: Street Challenge,
 Crystalis, Cyberball, Darkman, Darkwing Duck, Deadly Towers, Defender II,
-Defender of the Crown, Defenders of Dynatron City, Destiny of an Emperor,
-Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics, Donkey Kong Jr.
-Math, Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
-Sacred Stones, Double Dribble, Dragon Spirit: The New Legend, Dragon
-Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
+Defender of the Crown, Defenders of Dynatron City, Demon Sword, Destiny of
+an Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics, Donkey
+Kong Jr. Math, Double Dragon, Double Dragon II: The Revenge, Double Dragon
+III: The Sacred Stones, Double Dribble, Dragon Spirit: The New Legend,
+Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
 Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu, Elevator Action, F-15
 Strike Eagle, Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat,
 Fester's Quest, Final Fantasy, Fire 'n Ice, Fist of the North Star, Friday
