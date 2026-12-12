@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and nineteen of those were then annotated in depth by experiment with
+Four hundred and twenty of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -222,14 +222,14 @@ Indy Heat, Darkman, Darkwing Duck, Day Dreamin' Davey, Deadly Towers,
 Defender II, Defender of the Crown, Defenders of Dynatron City, Demon
 Sword, Destiny of an Emperor, Dick Tracy, Die Hard, Dig Dug II, Donkey
 Kong Classics, Donkey Kong Jr. Math, Double Dragon, Double Dragon II: The
-Revenge, Double Dragon III: The Sacred Stones, Double Dribble, Dragon
-Spirit: The New Legend, Dragon Warrior, Dragon Warrior II, Dragon Warrior
-III, Dragon Warrior IV, Dragon's Lair, DuckTales, DuckTales 2, Déjà Vu,
-Elevator Action, F-15 Strike Eagle, Family Feud, Fantasy Zone, Faria,
-Faxanadu, Felix the Cat, Fester's Quest, Final Fantasy, Fire 'n Ice, Fist
-of the North Star, Flight of the Intruder, Friday the 13th, G.I. Joe,
-Galaga, Gargoyle's Quest II, Gauntlet, Gauntlet II, Gemfire, Genghis Khan,
-George Foreman's KO Boxing, Ghostbusters, Ghosts 'n Goblins, Goal!,
+Revenge, Double Dragon III: The Sacred Stones, Double Dribble, Dr. Chaos,
+Dragon Spirit: The New Legend, Dragon Warrior, Dragon Warrior II, Dragon
+Warrior III, Dragon Warrior IV, Dragon's Lair, DuckTales, DuckTales 2,
+Déjà Vu, Elevator Action, F-15 Strike Eagle, Family Feud, Fantasy Zone,
+Faria, Faxanadu, Felix the Cat, Fester's Quest, Final Fantasy, Fire 'n
+Ice, Fist of the North Star, Flight of the Intruder, Friday the 13th, G.I.
+Joe, Galaga, Gargoyle's Quest II, Gauntlet, Gauntlet II, Gemfire, Genghis
+Khan, George Foreman's KO Boxing, Ghostbusters, Ghosts 'n Goblins, Goal!,
 Godzilla: Monster of Monsters, Golgo 13: Top Secret Episode, The Goonies
 II, Gotcha! The Sport!, Gradius, The Guardian Legend, Guerrilla War,
 Gun-Nac, Gun.Smoke, Gyruss, Hatris, Heavy Barrel, Home Alone, Hook, Hudson
