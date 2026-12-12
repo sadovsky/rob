@@ -571,6 +571,7 @@ class Tracer:
             self.ctrl_log = [(0, self.ctrl)]
             self.mask_log = [(0, self.mask)]
             self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
+            self.oam_log = [(0, bytes(self.oam))]
             return over
         self.cur_line = line
         self.line_part = 1
@@ -1188,6 +1189,7 @@ class Tracer:
         # The palette at the top of the picture, then after each change
         # made while it is drawn (for lab.py's renderer).
         self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
+        self.oam_log = [(0, bytes(self.oam))]
         mmc5 = self.mapper == MMC5 and self.banked
         # A PPUMASK write is drawn from its own line when the line loop
         # below runs it (an MMC3 IRQ handler starts a line, in the
@@ -1329,6 +1331,7 @@ class Tracer:
         self.ctrl_log = [(0, self.ctrl)]
         self.mask_log = [(0, self.mask)]
         self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
+        self.oam_log = [(0, bytes(self.oam))]
 
     def _by_lines(self, first, budget, over):
         """Run `budget` cycles from scanline `first` a line at a time with
@@ -1692,6 +1695,10 @@ class Tracer:
             if base is not None:
                 page = self.mem[base:base + 256]
                 self.oam[:len(page)] = page
+                # A copy made while the picture is drawn (a split screen
+                # with its own sprites) is used from the next line on.
+                if 0 <= self.cur_line < 239 and hasattr(self, 'oam_log'):
+                    self.oam_log.append((self.cur_line + 1, bytes(self.oam)))
         elif addr == 0x4010:
             self.dmc_period = DMC_PERIOD[val & 15]
             self.dmc_loop = bool(val & 0x40)

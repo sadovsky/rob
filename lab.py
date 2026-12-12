@@ -795,8 +795,16 @@ def render(t, scroll=True, emphasis=True):
     # when its attribute puts it behind the background and the background
     # then covers it (games mask other sprites that way).
     taken = bytearray(256 * 240)
-    for s in range(64):
-        y, n, attr, x = t.oam[s * 4:s * 4 + 4]
+    # Sprite memory copied again while the picture was drawn: each copy
+    # supplies the sprites of the lines from where it was made to the next.
+    olog = [e for e in getattr(t, 'oam_log', None) or [] if e[0] < 240]
+    if len(olog) > 1:
+        bands = [(ln, olog[k + 1][0] if k + 1 < len(olog) else 240, o)
+                 for k, (ln, o) in enumerate(olog)]
+    else:
+        bands = [(0, 240, t.oam)]
+    for s, (lo, hi, oam) in ((s, b) for b in bands for s in range(64)):
+        y, n, attr, x = oam[s * 4:s * 4 + 4]
         if y >= 0xef:
             continue
         c0 = ctrl_y[min(y + 1, 239)]
@@ -815,7 +823,7 @@ def render(t, scroll=True, emphasis=True):
                 px = tile(sp, n, y + 1 + yy, regs, 'spr')
             for xx in range(8):
                 c = px[sy & 7][7 - xx if attr & 0x40 else xx]
-                if c and x + xx < 256 and y + 1 + yy < 240 and shown[y + 1 + yy] & 0x10 \
+                if c and x + xx < 256 and lo <= y + 1 + yy < hi and shown[y + 1 + yy] & 0x10 \
                         and (x + xx >= 8 or shown[y + 1 + yy] & 0x04):
                     at = (y + 1 + yy) * 256 + x + xx
                     if taken[at]:
