@@ -611,6 +611,22 @@ def render(t, scroll=True, emphasis=True):
                            for x in range(8)] for y in range(8)]
         return cache[off]
 
+    # Both tables of a mirrored pair written while the tracer kept them
+    # apart: they are one physical table, holding each byte's latest write.
+    seq = getattr(t, 'nt_seq', None)
+    merged = None
+    if seq is not None and any(seq) and not getattr(t, 'nt_active', False):
+        v = bytearray(v)                     # a copy: the merge is drawn only
+        done = {}
+        def merged(a, b):
+            if (a, b) not in done:
+                ba, bb = 0x2000 + 0x400 * a, 0x2000 + 0x400 * b
+                for i in range(0x400):
+                    if seq[bb - 0x2000 + i] > seq[ba - 0x2000 + i]:
+                        v[ba + i] = v[bb + i]
+                done[(a, b)] = ba
+            return done[(a, b)]
+
     def table(k):
         """Where logical nametable k lives: itself if the game wrote it,
         else its mirror (the tracer keeps the four tables unfolded). With
@@ -618,10 +634,11 @@ def render(t, scroll=True, emphasis=True):
         neither of the pair holds anything in is blank."""
         if vert is not None and mirror_known:
             twin = k ^ 2 if vert else k ^ 1
-            for j in (k, twin):
-                base = 0x2000 + 0x400 * j
-                if any(v[base:base + 0x3c0]):
-                    return base
+            held = [j for j in (k, twin) if any(v[0x2000 + 0x400 * j:0x23c0 + 0x400 * j])]
+            if len(held) == 2 and merged is not None:
+                return merged(min(k, twin), max(k, twin))
+            for j in held:
+                return 0x2000 + 0x400 * j
             return 0x2000 + 0x400 * k
         order = [k, k ^ 2, k ^ 1] if vert else [k, k ^ 1, k ^ 2]
         for j in order + [0]:

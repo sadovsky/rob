@@ -311,6 +311,11 @@ class Tracer:
             self.fold = 0x8000 - len(prg)   # 16 KB PRG: low mirror -> high
         self.switched = False
         self.vram = bytearray(0x4000)
+        # While the four logical nametables are kept apart, when each byte
+        # was last written: under fixed mirroring two of them are one
+        # physical table, and the latest write is what it holds.
+        self.nt_seq = [0] * 0x1000
+        self.nt_clock = 0
         self.chr = bytes(chr_rom)
         # TQROM (mapper 119) has 8 KB of CHR RAM besides its CHR ROM: a
         # bank number with bit 6 set picks RAM. Kept after the ROM in chr.
@@ -1074,6 +1079,9 @@ class Tracer:
         if self.dmc_irq or self.dmc_irq_en:
             extra.update(dmc_irq=self.dmc_irq, dmc_irq_en=self.dmc_irq_en)
         extra['cyc_total'] = self.cyc_total
+        if self.nt_clock and not self.nt_active:
+            import array
+            extra['nt_seq'] = array.array('I', self.nt_seq).tobytes()
         if self.dmc_addr != 0xc000:
             extra['dmc_addr'] = self.dmc_addr
         extra['fc'] = (self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next)
@@ -1122,6 +1130,12 @@ class Tracer:
         self.dmc_irq = extra.get('dmc_irq', False)
         self.dmc_irq_en = extra.get('dmc_irq_en', False)
         self.cyc_total = extra.get('cyc_total', 0)
+        if 'nt_seq' in extra and not self.nt_active:
+            import array
+            self.nt_seq = list(array.array('I', extra['nt_seq']))
+        else:
+            self.nt_seq = [0] * 0x1000
+        self.nt_clock = max(self.nt_seq)
         self.dmc_addr = extra.get('dmc_addr', 0xc000)
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
             'fc', (False, False, False, self.cyc_total + FC_FIRST))
@@ -1679,6 +1693,9 @@ class Tracer:
                 va = self.vaddr & 0x3fff
                 if 0x2000 <= va < 0x3f00:
                     va = self._nt_write_fold(va)
+                    if va < 0x3000 and not self.nt_active:
+                        self.nt_clock += 1
+                        self.nt_seq[va - 0x2000] = self.nt_clock
                 if va >= 0x3f00:
                     va = _pal(va)
                 if va < 0x2000 and self.tq:
