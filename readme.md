@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and seventy-nine of those were then annotated in depth by experiment with
+Three hundred and eighty of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -231,10 +231,10 @@ Alone, Hook, Hydlide, Ice Climber, Ice Hockey, Ikari Warriors, Image
 Fight, Ironsword: Wizards & Warriors II, Jackal, Jackie Chan's Action Kung
 Fu, Jaws, Joe & Mac, Journey to Silius, Joust, Jurassic Park, Kabuki:
 Quantum Fighter, Karate Champ, The Karate Kid, Karnov, Kick Master, Kickle
-Cubicle, Kid Klown in Night Mayor World, Kid Niki: Radical Ninja, King's
-Knight, King's Quest V, Kirby's Adventure, Kiwi Kraze, Klash Ball,
-Krusty's Fun House, Kung Fu, Kung-Fu Heroes, L'Empereur, Last Action Hero,
-Legacy of the Wizard, Legend of the Ghost Lion, The Legend of Zelda,
+Cubicle, Kid Klown in Night Mayor World, Kid Kool, Kid Niki: Radical
+Ninja, King's Knight, King's Quest V, Kirby's Adventure, Kiwi Kraze, Klash
+Ball, Krusty's Fun House, Kung Fu, Kung-Fu Heroes, L'Empereur, Last Action
+Hero, Legacy of the Wizard, Legend of the Ghost Lion, The Legend of Zelda,
 Legendary Wings, Lemmings, Lethal Weapon, Life Force, The Little Mermaid,
 Little Nemo: The Dream Master, Little Samson, Lode Runner, Low G Man: The
 Low Gravity Man, Lunar Pool, M.C. Kids, M.U.L.E., M.U.S.C.L.E.: Tag Team
