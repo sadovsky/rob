@@ -408,6 +408,13 @@ python3 snes/tas.py game.sfc --site 809468 --mesen DIR --values reads.txt --colu
   runs several times faster than Mesen with a script loaded, which suits
   searches that play many short variations; confirm what they find in
   Mesen, since cores differ in timing and may filter left+right.
+- `snes/cpu816.py` with `snes/cpu816.c` runs a LoROM game's own code
+  without emulating the console: an exact 65C816, work RAM, the ROM and
+  the few hardware registers game logic depends on (multiply and divide,
+  the work RAM port, the controller, an echoing sound port), with NMI
+  and the H/V timer interrupt delivered by a rough clock. It is for
+  playing game logic thousands of times a second; calibrate it against a
+  real emulator's recording and confirm there whatever it finds.
 - `snes/cdl.py` reads such logs and compares them with an annotation:
   coverage by routine and bank, and every executed byte the annotation
   reads differently. `analyze.py --cdl` and `disasm.py --cdl` start static
