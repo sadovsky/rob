@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and seventy-two of those were then annotated in depth by experiment with
+Four hundred and seventy-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -257,11 +257,11 @@ Break, The Magic of Scheherazade, Magician, MagMax, Major League Baseball,
 Maniac Mansion, Mappy-Land, Marble Madness, Mario Is Missing!, Marvel's
 X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4,
 Mega Man 5, Mega Man 6, Menace Beach, Mendel Palace, Metal Gear, Metal
-Storm, Metroid, Mickey Mousecapade, Mickey's Safari in Letterland, Micro
-Machines, Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike
-Tyson's Punch-Out!!, Millipede, Milon's Secret Castle, Mission:
-Impossible, Monster in My Pocket, Monster Party, Ms. Pac-Man, Mystery
-Quest, NARC, NES Open Tournament Golf, NES Play Action Football,
+Mech, Metal Storm, Metroid, Mickey Mousecapade, Mickey's Safari in
+Letterland, Micro Machines, Might and Magic, Mighty Bomb Jack, Mighty
+Final Fight, Mike Tyson's Punch-Out!!, Millipede, Milon's Secret Castle,
+Mission: Impossible, Monster in My Pocket, Monster Party, Ms. Pac-Man,
+Mystery Quest, NARC, NES Open Tournament Golf, NES Play Action Football,
 Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
 III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition, North & South,
 Operation Wolf, P'radikus Conflict, Pac-Man, Pac-Mania, Palamedes, Panic
