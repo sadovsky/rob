@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Three hundred and eighty-six of those were then annotated in depth by experiment with
+Three hundred and eighty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -205,14 +205,14 @@ Battle of Olympus, Battletoads, Battletoads & Double Dragon, Best of the
 Best: Championship Karate, Bible Adventures, Bill & Ted's Excellent Video
 Game Adventure, Bionic Commando, Blades of Steel, Blaster Master,
 Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His
-Blob, Bram Stoker's Dracula, Bubble Bobble, Bubble Bobble Part 2, Bucky
-O'Hare, The Bugs Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter,
-BurgerTime, Cabal, Caesar's Palace, California Games, Captain America and
-the Avengers, Captain Planet and the Planeteers, Castelian, Castlequest,
-Castlevania, Castlevania II: Simon's Quest, Castlevania III: Dracula's
-Curse, Caveman Games, Challenge of the Dragon, Championship Bowling,
-Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2,
-Circus Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra
+Blob, Bram Stoker's Dracula, BreakThru, Bubble Bobble, Bubble Bobble Part
+2, Bucky O'Hare, The Bugs Bunny Crazy Castle, Bump 'n' Jump, Burai
+Fighter, BurgerTime, Cabal, Caesar's Palace, California Games, Captain
+America and the Avengers, Captain Planet and the Planeteers, Castelian,
+Castlequest, Castlevania, Castlevania II: Simon's Quest, Castlevania III:
+Dracula's Curse, Caveman Games, Challenge of the Dragon, Championship
+Bowling, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers
+2, Circus Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra
 Triangle, Code Name: Viper, Commando, Conquest of the Crystal Palace,
 Contra, Contra Force, Cowboy Kid, Crash 'n' the Boys: Street Challenge,
 Crystalis, Cyberball, Darkman, Darkwing Duck, Deadly Towers, Defender II,
