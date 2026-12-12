@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and thirty-one of those were then annotated in depth by experiment with
+Four hundred and thirty-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -204,9 +204,9 @@ Street Brawler, Bandit Kings of Ancient China, Barker Bill's Trick
 Shooting, Baseball Simulator 1.000, Baseball Stars, Baseball Stars II,
 Bases Loaded, Batman, Batman: Return of the Joker, Battle Chess, The
 Battle of Olympus, Battletoads, Battletoads & Double Dragon, Best of the
-Best: Championship Karate, Bible Adventures, Big Nose the Caveman,
-Bigfoot, Bill & Ted's Excellent Video Game Adventure, Bionic Commando,
-Blades of Steel, Blaster Master, Bomberman, Bomberman II, Bonk's
+Best: Championship Karate, Bible Adventures, Big Nose Freaks Out, Big Nose
+the Caveman, Bigfoot, Bill & Ted's Excellent Video Game Adventure, Bionic
+Commando, Blades of Steel, Blaster Master, Bomberman, Bomberman II, Bonk's
 Adventure, Boulder Dash, A Boy and His Blob, Bram Stoker's Dracula,
 BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky O'Hare, The Bugs
 Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal,
