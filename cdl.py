@@ -245,6 +245,12 @@ def _pal(va):
 
 FC_FIRST = 29829          # cycles from a $4017 write to the first frame IRQ
 FC_PERIOD = 29830         # and between them (NTSC, 4-step mode)
+# The frame loop starts at the top of vblank, but on the console the first
+# vblank comes about this many cycles after power-on, while the frame
+# counter starts counting at power-on: its first IRQ falls this much
+# earlier in our frames (a game's wait for the second vblank then ends
+# after it, as on the console, not before).
+FC_POWERON_VBL = 27384
 
 
 class Tracer:
@@ -410,7 +416,7 @@ class Tracer:
         self.fc_mode5 = False
         self.fc_inhibit = False
         self.fc_irq = False
-        self.fc_next = FC_FIRST
+        self.fc_next = FC_FIRST - FC_POWERON_VBL
         self._irq_delay = False     # a CLI/PLP's one-instruction delay pending
         # A board with no IRQ and sprite 0 off-screen runs its picture in
         # one slice. If the game writes PPU registers or switches banks in
