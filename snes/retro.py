@@ -19,6 +19,7 @@ reads rather than frames has to watch a counter the game keeps in RAM.
 """
 import argparse
 import ctypes
+import struct
 import sys
 import time
 
@@ -49,8 +50,14 @@ class Core:
         self.frames = 0
         self._dir = ctypes.c_char_p(b".")
 
+        self.video = None        # set to f(bytes, width, height, pitch) to receive each frame
+        self.audio = None        # set to f(bytes) to receive sound: 16-bit stereo samples
+        self.pixel_format = 0    # 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565 (as libretro numbers them)
+        self._last = None
+
         def env(cmd, data):
             if cmd == ENV_SET_PIXEL_FORMAT:
+                self.pixel_format = ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0]
                 return True
             if cmd == ENV_GET_CAN_DUPE:
                 ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = True
@@ -69,8 +76,20 @@ class Core:
             return 0
 
         # keep the callback objects alive for as long as the core is
-        self._cbs = (ENV_CB(env), VIDEO_CB(lambda *a: None), AUDIO_CB(lambda *a: None),
-                     AUDIO_BATCH_CB(lambda data, frames: frames), POLL_CB(lambda: None), STATE_CB(state))
+        def video(data, width, height, pitch):
+            if self.video:
+                if data:                       # no data: the frame is the same as the last
+                    self._last = (ctypes.string_at(data, pitch * height), width, height, pitch)
+                if self._last:
+                    self.video(*self._last)
+
+        def audio_batch(data, frames):
+            if self.audio:
+                self.audio(ctypes.string_at(data, frames * 4))
+            return frames
+
+        self._cbs = (ENV_CB(env), VIDEO_CB(video), AUDIO_CB(lambda *a: None),
+                     AUDIO_BATCH_CB(audio_batch), POLL_CB(lambda: None), STATE_CB(state))
         lib.retro_set_environment(self._cbs[0])
         lib.retro_set_video_refresh(self._cbs[1])
         lib.retro_set_audio_sample(self._cbs[2])
@@ -96,6 +115,13 @@ class Core:
         self.state_size = lib.retro_serialize_size()
         size = lib.retro_get_memory_size(MEMORY_SYSTEM_RAM)
         self.ram = (ctypes.c_uint8 * size).from_address(lib.retro_get_memory_data(MEMORY_SYSTEM_RAM))
+
+    def av_info(self):
+        """(frames a second, sound samples a second) as the core reports them."""
+        buf = (ctypes.c_uint8 * 64)()
+        self.lib.retro_get_system_av_info(buf)
+        fps, rate = struct.unpack_from("<dd", bytes(buf), 24)     # after 5 ints + padding
+        return fps, rate
 
     def run(self, pad=0, frames=1):
         """Hold `pad` and run this many video frames."""
