@@ -180,6 +180,47 @@ python3 propagate.py ../dissassembly/NES --sources SLUG [SLUG ...] --verbose
 python3 propagate.py ../dissassembly/NES --sources ... --write
 ```
 
+## Genesis / Mega Drive (`genesis/`)
+
+A second set of tools for 68000 games, built around the Genesis Plus GX
+libretro core rather than a tracer of our own:
+
+```
+genesis/build_core.sh                        # clone and build the plain and the hooked core
+python3 genesis/retro.py game.md --trace     # speed check; the Core class is the API
+python3 genesis/lab.py game.md cover "movie:run.gmv" --trace game.trace.json
+python3 genesis/disasm.py game.md --trace game.trace.json --labels game.labels.json \
+        --json game.json --text game.txt
+python3 genesis/disasm.py --listing game.json show 0010B4 -n 40
+python3 genesis/lab.py game.md --listing game.json who FF2008:2 "A*2 idle*30" --from x.state
+```
+
+- `retro.py` drives the core from Python: frames, 3- or 6-button pads, work
+  RAM by bus address, states in memory or on disk, pictures as PNG. With
+  `trace=True` it loads the hooked core and `trace.c`, which records which
+  ROM bytes ran, which were read as data and by which instruction, where
+  indirect jumps landed, per-address execution counts, and reads, writes and
+  executions inside watched ranges (with D0-D7/A0-A7 for executions).
+  `gpgx-hook.patch` is the whole change to the core: PC-relative reads are
+  reported to the hook, and three small exports give registers and memory
+  areas. Both cores run at about 2,400 frames a second.
+- `m68k.py` decodes the plain 68000. `disasm.py` builds the listing: code
+  that ran, code reachable from it and from the vectors, jump tables
+  (`jmp T(pc,dn)` with word offsets or rows of branches), guesses after
+  routine ends (marked `?`), `trap #n` calls with an inline argument word
+  (found from the trace; a labels file can name the table of routines a trap
+  goes through), cross-references for absolute and PC-relative operands.
+- `lab.py` is the bench: `run`, `strip` (tiled pictures of a script),
+  `changes`, `settle`, `who`, `bp`, `calls`, `cover`, `dump`, `search`, with
+  scripts of button steps, pokes, held values and movies.
+- `movie.py` reads Gens `.gmv` and BizHawk `.bk2` and writes both.
+- `search.py`: breadth-first search over input with states merged by RAM
+  (small menus only), and `chain`, which shortens a stretch of dialogue or
+  cutscene event by event on all cores.
+
+First used on Shining in the Darkness; nothing here has been run on another
+game yet, and there is no HTML output for Genesis listings.
+
 ## Tested on
 
 The pipeline has produced a listing for 755 commercial NES titles (the
@@ -187,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and seventy-eight of those were then annotated in depth by experiment with
+Four hundred and seventy-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -261,51 +302,51 @@ Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man
 Metroid, Mickey Mousecapade, Mickey's Safari in Letterland, Micro
 Machines, Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike
 Tyson's Punch-Out!!, Millipede, Milon's Secret Castle, Mission:
-Impossible, Monster in My Pocket, Monster Party, Ms. Pac-Man, Mystery
-Quest, NARC, NES Open Tournament Golf, NES Play Action Football, NFL
-Football, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II,
-Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition,
-North & South, Operation Wolf, P'radikus Conflict, Pac-Man, Pac-Mania,
-Palamedes, Panic Restaurant, Paperboy, Paperboy 2, Phantom Fighter,
-Pictionary, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon, Power
-Blade, Power Blade 2, Power Punch II, Predator, Prince of Persia, Princess
-Tomato in the Salad Kingdom, Pro Wrestling, Punch-Out!!, Puzznic, Q*bert,
-Qix, R.B.I. Baseball, R.C. Pro-Am, R.C. Pro-Am II, Rad Racer, Rad Racer
-II, Raid 2020, Raid on Bungeling Bay, Rally Bike, Rambo, Rampage, Rampart,
-Renegade, Ring King, River City Ransom, Road Runner, RoadBlasters, RoboCop
-2, RoboCop 3, Rocket Ranger, The Rocketeer, Rockin' Kats, Rollerball,
-Rolling Thunder, Romance of the Three Kingdoms, Romance of the Three
-Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross, Shadow of the
-Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent Service,
-Silver Surfer, The Simpsons: Bart vs. the Space Mutants, The Simpsons:
-Bart vs. the World, Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom,
-Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports
-Spectacular, Snow Bros., Solar Jetman: Hunt for the Golden Warpship,
-Solomon's Key, Solstice, Spelunker, Spot: The Video Game, Spy Hunter,
-Sqoon, Stadium Events, Star Force, Star Soldier, Star Voyager, Star Wars,
-Star Wars: The Empire Strikes Back, Starship Hector, StarTropics, Stinger,
-Street Fighter 2010, Strider, Stunt Kids, Super C, Super Cars, Super Dodge
-Ball, Super Glove Ball, Super Mario Bros., Super Mario Bros. 2, Super
-Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
-Hunter, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
-Wrestling, TaleSpin, Target: Renegade, Tecmo Bowl, Tecmo NBA Basketball,
-Tecmo Super Bowl, Tecmo World Wrestling, Teenage Mutant Ninja Turtles,
-Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage Mutant Ninja
-Turtles: Tournament Fighters, Terra Cresta, Tetris, Tetris 2, Thunder &
-Lightning, Thundercade, Tiger-Heli, Time Lord, Times of Lore, Tiny Toon
-Adventures, Tiny Toon Adventures 2: Trouble in Wackyland, TMNT III: The
-Manhattan Project, To the Earth, Toki, Tombs & Treasure, Top Gun, Top Gun:
-The Second Mission, Total Recall, Totally Rad, Toxic Crusaders, Track &
-Field, Track & Field II, Treasure Master, Trog!, Trojan, Twin Cobra,
-Ultima: Exodus, Uncharted Waters, Uninvited, Vegas Dream, Vice: Project
-Doom, Vindicators, Volleyball, The Wall Street Kid, Wally Bear and the NO!
-Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's World, Widget, Wild
-Gunman, Willow, Winter Games, Wizardry: Proving Grounds of the Mad
-Overlord, Wizards & Warriors, Wizards & Warriors III, World Champ, World
-Class Track Meet, World Games, Wrath of the Black Manta, WWF King of the
-Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz, Yo! Noid,
-Yoshi, Yoshi's Cookie, Zanac, Zelda II: The Adventure of Link, Zoda's
-Revenge: StarTropics II, Zombie Nation.
+Impossible, Monster in My Pocket, Monster Party, Monster Truck Rally, Ms.
+Pac-Man, Mystery Quest, NARC, NES Open Tournament Golf, NES Play Action
+Football, NFL Football, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja
+Gaiden II, Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Nobunaga's
+Ambition, North & South, Operation Wolf, P'radikus Conflict, Pac-Man,
+Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2, Phantom
+Fighter, Pictionary, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon,
+Power Blade, Power Blade 2, Power Punch II, Predator, Prince of Persia,
+Princess Tomato in the Salad Kingdom, Pro Wrestling, Punch-Out!!, Puzznic,
+Q*bert, Qix, R.B.I. Baseball, R.C. Pro-Am, R.C. Pro-Am II, Rad Racer, Rad
+Racer II, Raid 2020, Raid on Bungeling Bay, Rally Bike, Rambo, Rampage,
+Rampart, Renegade, Ring King, River City Ransom, Road Runner,
+RoadBlasters, RoboCop 2, RoboCop 3, Rocket Ranger, The Rocketeer, Rockin'
+Kats, Rollerball, Rolling Thunder, Romance of the Three Kingdoms, Romance
+of the Three Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross,
+Shadow of the Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent
+Service, Silver Surfer, The Simpsons: Bart vs. the Space Mutants, The
+Simpsons: Bart vs. the World, Skate or Die!, Ski or Die, Sky Kid, Sky
+Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge,
+Snoopy's Silly Sports Spectacular, Snow Bros., Solar Jetman: Hunt for the
+Golden Warpship, Solomon's Key, Solstice, Spelunker, Spot: The Video Game,
+Spy Hunter, Sqoon, Stadium Events, Star Force, Star Soldier, Star Voyager,
+Star Wars, Star Wars: The Empire Strikes Back, Starship Hector,
+StarTropics, Stinger, Street Fighter 2010, Strider, Stunt Kids, Super C,
+Super Cars, Super Dodge Ball, Super Glove Ball, Super Mario Bros., Super
+Mario Bros. 2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball,
+Super Sprint, Super Spy Hunter, Swamp Thing, Sword Master, Swords and
+Serpents, Tag Team Wrestling, TaleSpin, Target: Renegade, Tecmo Bowl,
+Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage
+Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game,
+Teenage Mutant Ninja Turtles: Tournament Fighters, Terra Cresta, Tetris,
+Tetris 2, Thunder & Lightning, Thundercade, Tiger-Heli, Time Lord, Times
+of Lore, Tiny Toon Adventures, Tiny Toon Adventures 2: Trouble in
+Wackyland, TMNT III: The Manhattan Project, To the Earth, Toki, Tombs &
+Treasure, Top Gun, Top Gun: The Second Mission, Total Recall, Totally Rad,
+Toxic Crusaders, Track & Field, Track & Field II, Treasure Master, Trog!,
+Trojan, Twin Cobra, Ultima: Exodus, Uncharted Waters, Uninvited, Vegas
+Dream, Vice: Project Doom, Vindicators, Volleyball, The Wall Street Kid,
+Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's
+World, Widget, Wild Gunman, Willow, Winter Games, Wizardry: Proving
+Grounds of the Mad Overlord, Wizards & Warriors, Wizards & Warriors III,
+World Champ, World Class Track Meet, World Games, Wrath of the Black
+Manta, WWF King of the Ring, WWF Steel Cage Challenge, Xenophobe, Xevious,
+Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie, Zanac, Zelda II: The Adventure of
+Link, Zoda's Revenge: StarTropics II, Zombie Nation.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
