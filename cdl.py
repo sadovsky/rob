@@ -91,6 +91,7 @@ for _op, (_mn, _md) in disasm.OPCODES.items():
 # NTSC frame, in CPU cycles, measured from the start of VBlank.
 FRAME_CYCLES = 29781
 VBLANK_END = 2273          # 20 scanlines of VBlank
+PRE_RENDER = 93           # CPU cycles of the pre-render line before dot 280
 # The CPU takes the NMI only at an instruction boundary a few cycles after
 # the PPU raises the VBlank flag; a $2002 read in between sees the flag.
 # That window (4 cycles, as in FCEUmm) is how a loop polling $2002 with
@@ -358,6 +359,14 @@ class Tracer:
         self.pc = m[0xfffc] | (m[0xfffd] << 8)
         self.ctrl = self.mask = 0
         self.vbl = self.s0 = 0
+        # Sprite overflow ($2002 bit 5): the cycle it is raised at in this
+        # frame (None: not this frame), whether the last frame raised it
+        # (it stays up until the pre-render line), the cycle the pre-render
+        # line clears it at, and the cycle of the $2002 read in a slice.
+        self._ovf_cyc = None
+        self._ovf_last = False
+        self._ovf_clear = 0
+        self._rcyc = 0
         self.nmi = False
         self.latch = 0
         self.vaddr = 0
@@ -1185,10 +1194,14 @@ class Tracer:
         if action & MOVIE_RESET:
             self.soft_reset()
         self.vbl = 1
+        self._ovf_last = self._ovf_cyc is not None
+        self._ovf_cyc = None
+        self._ovf_clear = self.cyc_total + VBLANK_END
         over = self._exec(NMI_DELAY)
         if self.ctrl & 0x80:
             self.nmi = True
         over = self._exec(VBLANK_END - NMI_DELAY + over)
+        self._ovf_cyc = self._overflow_cycle()
         if self.mapper in RAMBO1 and self.banked:
             self._rambo_clock(None, VBLANK_END)   # cycle mode counts in vblank too
             self._rambo_clock(-1, 0)              # the pre-render line
@@ -1245,8 +1258,8 @@ class Tracer:
                     # still sets up this frame (the PPU copies the vertical
                     # scroll then), so the frame's starting values are
                     # taken from there.
-                    over = self._exec(93 + over)
-                    n -= 93
+                    over = self._exec(PRE_RENDER + over)
+                    n -= PRE_RENDER
                     self._frame_top()
                 self.cur_line = line
                 mmc3 = not mmc5 and not (self.mapper in RAMBO1 and self.banked) \
@@ -1285,15 +1298,20 @@ class Tracer:
         # 0) the whole picture. The totals are the same, so the game sees
         # no difference.
         cnrom = not self.banked and len(self.chr) > 0x2000
-        self.scroll_log = [(0, self.scx, self.scy,
-                            self.sc_nt, self.ctrl)]
+        # The pre-render line: what is written before dot 280 still sets
+        # up this frame (the PPU copies the vertical scroll then), so the
+        # frame's starting values are taken from there, as on the MMC3
+        # path above.
+        over = self._exec(PRE_RENDER + over)
+        self._frame_top()
+        rest = SCANLINE - PRE_RENDER
         if y0 < 239:
             # Rendering is tested when the beam gets there, not at the top
             # of the frame: some games switch it on after their NMI work.
             hit = int(VBLANK_END + SCANLINE * (y0 + 3))
             # (and banks or scroll set before the hit, early in the
             # picture, are logged at their line too)
-            over = self._by_lines(0, hit - VBLANK_END, over)
+            over = self._by_lines(0, hit - VBLANK_END - PRE_RENDER, over, rest)
             if self.mask & 0x18:
                 self.s0 = 1
             # A sprite-0 split: run the rest of the picture a line at a
@@ -1329,19 +1347,40 @@ class Tracer:
             self._mask_next = 1
             self.cur_line = -1
             self.line_part = 0
-            if len(self.scroll_log) == 1:
-                self.scroll_log = []
+            # (a log with only the top entry is kept: the picture was drawn
+            # with that scroll, whatever $2005/$2006 writes made with
+            # rendering off after the hit left in the registers)
+            self._drop_unshown_scroll()
             over = self._exec(left + over)
         elif cnrom or self.by_lines:
-            over = self._by_lines(0, FRAME_CYCLES - VBLANK_END, over)
-            if len(self.scroll_log) == 1:
-                self.scroll_log = []
+            over = self._by_lines(0, FRAME_CYCLES - VBLANK_END - PRE_RENDER, over, rest)
+            self._drop_unshown_scroll()
         else:
             self.scroll_log = []
             self._pic = True
-            over = self._exec(FRAME_CYCLES - VBLANK_END + over)
+            over = self._exec(FRAME_CYCLES - VBLANK_END - PRE_RENDER + over)
             self._pic = False
         self.frames += 1
+
+    def _overflow_cycle(self):
+        """The cycle at which this frame's sprite evaluation finds a ninth
+        sprite on one line (with the sprites now in OAM and rendering on),
+        or None. Evaluation for a line runs in the middle of the line
+        before it. (The hardware's faulty search after the eighth sprite,
+        which can miss or invent an overflow, is not modelled.)"""
+        if not self.mask & 0x18:
+            return None
+        h = 16 if self.ctrl & 0x20 else 8
+        count = [0] * 240
+        oam = self.oam
+        for i in range(0, 256, 4):
+            y = oam[i]
+            for ln in range(y, min(y + h, 240)):
+                count[ln] += 1
+        for ln in range(240):
+            if count[ln] > 8:
+                return self.cyc_total + int(SCANLINE * (ln + 1.5))
+        return None
 
     def _frame_top(self):
         """Take the scroll, banks, PPUMASK and palette as the picture's
@@ -1353,17 +1392,27 @@ class Tracer:
         self.pal_log = [(0, bytes(self.vram[0x3f00:0x3f20]))]
         self.oam_log = [(0, bytes(self.oam))]
 
-    def _by_lines(self, first, budget, over):
+    def _drop_unshown_scroll(self):
+        """A picture drawn with rendering off throughout shows nothing;
+        lab.py still draws its tables, with the scroll the game set last
+        (an empty log), as it always has."""
+        if len(self.scroll_log) == 1 and not any(m & 0x18 for _, m in self.mask_log):
+            self.scroll_log = []
+
+    def _by_lines(self, first, budget, over, first_len=None):
         """Run `budget` cycles from scanline `first` a line at a time with
         cur_line set (so register writes are logged at their line), the
-        rest in one slice. Returns the overshoot, as _exec does."""
+        rest in one slice; the first line is `first_len` cycles long when
+        part of it has run already. Returns the overshoot, as _exec does."""
         n = int(SCANLINE)
+        k = n if first_len is None else int(first_len)
         line = first
-        while budget > n and line < 240:
+        while budget > k and line < 240:
             self.cur_line = line
-            over = self._exec(n + over)
-            budget -= n
+            over = self._exec(k + over)
+            budget -= k
             line += 1
+            k = n
         self.cur_line = -1
         return self._exec(budget + over)
 
@@ -1373,6 +1422,10 @@ class Tracer:
             r = addr & 7
             if r == 2:
                 val = (self.vbl << 7) | (self.s0 << 6)
+                now = self.cyc_total + self._rcyc
+                if (self._ovf_last if now < self._ovf_clear else
+                        self._ovf_cyc is not None and now >= self._ovf_cyc):
+                    val |= 0x20
                 self.vbl = 0
                 self.latch = 0
                 self._t_pending = False     # the address latch is reset too
@@ -1974,6 +2027,7 @@ class Tracer:
                         else:
                             if ea >= 0x4018:
                                 self.bus = ea >> 8   # open bus (ignores a page carry)
+                            self._rcyc = cyc
                             val = io_read(ea)
                 out = None
                 if name == 'lax':
@@ -2168,6 +2222,7 @@ class Tracer:
                         if ea >= 0x4018:         # for open bus: operand high byte
                             self.bus = ((ea - x if mode == M_ABX else ea - y
                                          if mode == M_ABY or mode == M_INY else ea) >> 8) & 0xff
+                        self._rcyc = cyc
                         val = io_read(ea)
 
             # -- operation --
