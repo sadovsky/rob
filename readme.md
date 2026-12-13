@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and eighty of those were then annotated in depth by experiment with
+Four hundred and eighty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -300,41 +300,42 @@ MagMax, Major League Baseball, Maniac Mansion, Mappy-Land, Marble Madness,
 Mario Is Missing!, Marvel's X-Men, Mechanized Attack, Mega Man, Mega Man
 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Menace Beach, Mendel
 Palace, Metal Gear, Metal Mech, Metal Storm, Metroid, Mickey Mousecapade,
-Mickey's Safari in Letterland, Micro Machines, Might and Magic, Mighty
-Bomb Jack, Mighty Final Fight, Mike Tyson's Punch-Out!!, Millipede,
-Milon's Secret Castle, Mission: Impossible, Monster in My Pocket, Monster
-Party, Monster Truck Rally, Ms. Pac-Man, Mystery Quest, NARC, NES Open
-Tournament Golf, NES Play Action Football, NFL Football, Nightshade, Ninja
-Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Ninja Kid,
-Nintendo World Cup, Nobunaga's Ambition, North & South, Operation Wolf,
-P'radikus Conflict, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
-Paperboy, Paperboy 2, Phantom Fighter, Pictionary, Pinball Quest, Pinbot,
-Pipe Dream, Pirates!, Platoon, Power Blade, Power Blade 2, Power Punch II,
-Predator, Prince of Persia, Princess Tomato in the Salad Kingdom, Pro
-Wrestling, Punch-Out!!, Puzznic, Q*bert, Qix, R.B.I. Baseball, R.C.
-Pro-Am, R.C. Pro-Am II, Rad Racer, Rad Racer II, Raid 2020, Raid on
-Bungeling Bay, Rally Bike, Rambo, Rampage, Rampart, Renegade, Ring King,
-River City Ransom, Road Runner, RoadBlasters, RoboCop 2, RoboCop 3, Rocket
-Ranger, The Rocketeer, Rockin' Kats, Rollerball, Rolling Thunder, Romance
-of the Three Kingdoms, Romance of the Three Kingdoms II, Rush'n Attack,
-Rygar, Section Z, Seicross, Shadow of the Ninja, Shadowgate, Shatterhand,
-Shinobi, Side Pocket, Silent Service, Silver Surfer, The Simpsons: Bart
-vs. the Space Mutants, The Simpsons: Bart vs. the World, Skate or Die!,
-Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll,
-Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow Bros., Solar
-Jetman: Hunt for the Golden Warpship, Solomon's Key, Solstice, Spelunker,
-Spot: The Video Game, Spy Hunter, Sqoon, Stadium Events, Star Force, Star
-Soldier, Star Voyager, Star Wars, Star Wars: The Empire Strikes Back,
-Starship Hector, StarTropics, Stinger, Street Fighter 2010, Strider, Stunt
-Kids, Super C, Super Cars, Super Dodge Ball, Super Glove Ball, Super Mario
-Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super Pitfall, Super
-Spike V'Ball, Super Sprint, Super Spy Hunter, Swamp Thing, Sword Master,
-Swords and Serpents, Tag Team Wrestling, TaleSpin, Target: Renegade, Tecmo
-Bowl, Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling,
-Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade
-Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Terra Cresta,
-Tetris, Tetris 2, Thunder & Lightning, Thundercade, Tiger-Heli, Time Lord,
-Times of Lore, Tiny Toon Adventures, Tiny Toon Adventures 2: Trouble in
+Mickey's Adventures in Numberland, Mickey's Safari in Letterland, Micro
+Machines, Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike
+Tyson's Punch-Out!!, Millipede, Milon's Secret Castle, Mission:
+Impossible, Monster in My Pocket, Monster Party, Monster Truck Rally, Ms.
+Pac-Man, Mystery Quest, NARC, NES Open Tournament Golf, NES Play Action
+Football, NFL Football, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja
+Gaiden II, Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Nobunaga's
+Ambition, North & South, Operation Wolf, P'radikus Conflict, Pac-Man,
+Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2, Phantom
+Fighter, Pictionary, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon,
+Power Blade, Power Blade 2, Power Punch II, Predator, Prince of Persia,
+Princess Tomato in the Salad Kingdom, Pro Wrestling, Punch-Out!!, Puzznic,
+Q*bert, Qix, R.B.I. Baseball, R.C. Pro-Am, R.C. Pro-Am II, Rad Racer, Rad
+Racer II, Raid 2020, Raid on Bungeling Bay, Rally Bike, Rambo, Rampage,
+Rampart, Renegade, Ring King, River City Ransom, Road Runner,
+RoadBlasters, RoboCop 2, RoboCop 3, Rocket Ranger, The Rocketeer, Rockin'
+Kats, Rollerball, Rolling Thunder, Romance of the Three Kingdoms, Romance
+of the Three Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross,
+Shadow of the Ninja, Shadowgate, Shatterhand, Shinobi, Side Pocket, Silent
+Service, Silver Surfer, The Simpsons: Bart vs. the Space Mutants, The
+Simpsons: Bart vs. the World, Skate or Die!, Ski or Die, Sky Kid, Sky
+Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's Revenge,
+Snoopy's Silly Sports Spectacular, Snow Bros., Solar Jetman: Hunt for the
+Golden Warpship, Solomon's Key, Solstice, Spelunker, Spot: The Video Game,
+Spy Hunter, Sqoon, Stadium Events, Star Force, Star Soldier, Star Voyager,
+Star Wars, Star Wars: The Empire Strikes Back, Starship Hector,
+StarTropics, Stinger, Street Fighter 2010, Strider, Stunt Kids, Super C,
+Super Cars, Super Dodge Ball, Super Glove Ball, Super Mario Bros., Super
+Mario Bros. 2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball,
+Super Sprint, Super Spy Hunter, Swamp Thing, Sword Master, Swords and
+Serpents, Tag Team Wrestling, TaleSpin, Target: Renegade, Tecmo Bowl,
+Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage
+Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game,
+Teenage Mutant Ninja Turtles: Tournament Fighters, Terra Cresta, Tetris,
+Tetris 2, Thunder & Lightning, Thundercade, Tiger-Heli, Time Lord, Times
+of Lore, Tiny Toon Adventures, Tiny Toon Adventures 2: Trouble in
 Wackyland, TMNT III: The Manhattan Project, To the Earth, Toki, Tombs &
 Treasure, Top Gun, Top Gun: The Second Mission, Total Recall, Totally Rad,
 Toxic Crusaders, Track & Field, Track & Field II, Treasure Master, Trog!,
