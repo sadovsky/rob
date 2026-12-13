@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and seventy-six of those were then annotated in depth by experiment with
+Four hundred and seventy-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -270,8 +270,8 @@ Phantom Fighter, Pictionary, Pinball Quest, Pinbot, Pipe Dream, Pirates!,
 Platoon, Power Blade, Power Blade 2, Power Punch II, Predator, Prince of
 Persia, Princess Tomato in the Salad Kingdom, Pro Wrestling, Punch-Out!!,
 Puzznic, Q*bert, Qix, R.B.I. Baseball, R.C. Pro-Am, R.C. Pro-Am II, Rad
-Racer, Rad Racer II, Raid on Bungeling Bay, Rally Bike, Rambo, Rampage,
-Rampart, Renegade, Ring King, River City Ransom, Road Runner,
+Racer, Rad Racer II, Raid 2020, Raid on Bungeling Bay, Rally Bike, Rambo,
+Rampage, Rampart, Renegade, Ring King, River City Ransom, Road Runner,
 RoadBlasters, RoboCop 2, RoboCop 3, Rocket Ranger, The Rocketeer, Rockin'
 Kats, Rollerball, Rolling Thunder, Romance of the Three Kingdoms, Romance
 of the Three Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross,
