@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred of those were then annotated in depth by experiment with
+Five hundred and one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -298,19 +298,19 @@ Wrestling, Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II:
 The Arcade Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Terra
 Cresta, Tetris, Tetris 2, Thunder & Lightning, Thundercade, Tiger-Heli,
 Time Lord, Times of Lore, Tiny Toon Adventures, Tiny Toon Adventures 2:
-Trouble in Wackyland, TMNT III: The Manhattan Project, To the Earth, Toki,
-Tombs & Treasure, Top Gun, Top Gun: The Second Mission, Total Recall,
-Totally Rad, Toxic Crusaders, Track & Field, Track & Field II, Treasure
-Master, Trog!, Trojan, Twin Cobra, Twin Eagle, Ultima: Exodus, The
-Ultimate Stuntman, Uncharted Waters, Uninvited, Vegas Dream, Vice: Project
-Doom, Vindicators, Volleyball, The Wall Street Kid, Wally Bear and the NO!
-Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's World, Widget, Wild
-Gunman, Willow, Winter Games, Wizardry: Proving Grounds of the Mad
-Overlord, Wizards & Warriors, Wizards & Warriors III, World Champ, World
-Class Track Meet, World Games, Wrath of the Black Manta, WWF King of the
-Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz, Yo! Noid,
-Yoshi, Yoshi's Cookie, Zanac, Zelda II: The Adventure of Link, Zoda's
-Revenge: StarTropics II, Zombie Nation.
+Trouble in Wackyland, Tiny Toon Adventures Cartoon Workshop, TMNT III: The
+Manhattan Project, To the Earth, Toki, Tombs & Treasure, Top Gun, Top Gun:
+The Second Mission, Total Recall, Totally Rad, Toxic Crusaders, Track &
+Field, Track & Field II, Treasure Master, Trog!, Trojan, Twin Cobra, Twin
+Eagle, Ultima: Exodus, The Ultimate Stuntman, Uncharted Waters, Uninvited,
+Vegas Dream, Vice: Project Doom, Vindicators, Volleyball, The Wall Street
+Kid, Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey,
+Wayne's World, Widget, Wild Gunman, Willow, Winter Games, Wizardry:
+Proving Grounds of the Mad Overlord, Wizards & Warriors, Wizards &
+Warriors III, World Champ, World Class Track Meet, World Games, Wrath of
+the Black Manta, WWF King of the Ring, WWF Steel Cage Challenge,
+Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie, Zanac, Zelda
+II: The Adventure of Link, Zoda's Revenge: StarTropics II, Zombie Nation.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
