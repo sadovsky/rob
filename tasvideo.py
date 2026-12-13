@@ -31,6 +31,13 @@ Options:
   --crf N             x264 quality (default 16; lower is better)
   --threads N         x264 threads (default 4: the machine is shared)
   --start N --frames N  render only part (for previews)
+  --overlay FILE      a Python file that draws extra things over each frame.
+                      It defines Overlay(opts) with update(frame, ram, pad,
+                      done) (called for every frame from power-on) and
+                      draw(img, panel_x, panel_w) (called for rendered
+                      frames; img is the 1920x1080 RGB frame before
+                      scaling). Repeatable.
+  --overlay-opt K=V   a setting passed to the overlays in opts (repeatable)
 """
 import argparse, ctypes as C, os, struct, subprocess, sys, tempfile, wave, zipfile
 import numpy as np
@@ -290,7 +297,18 @@ def main():
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--frames", type=int)
+    ap.add_argument("--overlay", action="append", default=[])
+    ap.add_argument("--overlay-opt", action="append", default=[])
     a = ap.parse_args()
+    opts = dict(o.partition("=")[::2] for o in a.overlay_opt)
+    overlays = []
+    for path in a.overlay:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("overlay%d" % len(overlays), path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+        spec.loader.exec_module(mod)
+        overlays.append(mod.Overlay(opts))
 
     pads = read_movie(a.movie)
     while pads and not pads[-1]:
@@ -342,6 +360,8 @@ def main():
     ni, note = 0, ""
     for i in range(last):
         core.step(pads[i] if i < total else 0)
+        for o in overlays:                              # overlays see every frame from power-on
+            o.update(i, core.ram, pads[i] if i < total else 0, i + 1 >= total)
         if i < first:
             continue
         if audio_start is None:
@@ -351,6 +371,8 @@ def main():
             note = notes[ni][1]; ni += 1
         img = bg.copy()
         panel.draw(img, i + 1, total, fps, pads[i] if i < total else 0, core.ram, note)
+        for o in overlays:
+            o.draw(img, panel.x, panel.w)
         arr = np.array(img)
         if core.frame is not None:
             arr[gy:gy + gh, gx:gx + gw] = core.frame[rows][:, cols]
