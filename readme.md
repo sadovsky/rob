@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and eighty-seven of those were then annotated in depth by experiment with
+Four hundred and eighty-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -239,12 +239,12 @@ Foreman's KO Boxing, Ghostbusters, Ghosts 'n Goblins, Ghoul School, Goal!,
 Godzilla: Monster of Monsters, Golgo 13: Top Secret Episode, The Goonies
 II, Gotcha! The Sport!, Gradius, The Guardian Legend, Guerrilla War,
 Gun-Nac, Gun.Smoke, Gyruss, Harlem Globetrotters, Hatris, Heavy Barrel,
-High Speed, Home Alone, Hook, Hudson Hawk, Hydlide, Ice Climber, Ice
-Hockey, Ikari Warriors, Image Fight, Impossible Mission II, Indiana Jones
-and the Temple of Doom, Indiana Jones and the Temple of Doom (Tengen),
-Infiltrator, Iron Tank, Ironsword: Wizards & Warriors II, Isolated
-Warrior, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe & Mac, John
-Elway's Quarterback, Journey to Silius, Joust, Jurassic Park, Kabuki:
+High Speed, Hollywood Squares, Home Alone, Hook, Hudson Hawk, Hydlide, Ice
+Climber, Ice Hockey, Ikari Warriors, Image Fight, Impossible Mission II,
+Indiana Jones and the Temple of Doom, Indiana Jones and the Temple of Doom
+(Tengen), Infiltrator, Iron Tank, Ironsword: Wizards & Warriors II,
+Isolated Warrior, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe & Mac,
+John Elway's Quarterback, Journey to Silius, Joust, Jurassic Park, Kabuki:
 Quantum Fighter, Karate Champ, The Karate Kid, Karnov, Kick Master, Kickle
 Cubicle, Kid Klown in Night Mayor World, Kid Kool, Kid Niki: Radical
 Ninja, King's Knight, King's Quest V, Kings of the Beach, Kirby's
