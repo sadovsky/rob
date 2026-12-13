@@ -1,0 +1,91 @@
+diff --git a/core/debug/cpuhook.c b/core/debug/cpuhook.c
+index 1e58835..5fdbe9f 100644
+--- a/core/debug/cpuhook.c
++++ b/core/debug/cpuhook.c
+@@ -50,4 +50,35 @@ void set_cpu_hook(void(*hook)(hook_type_t type, int width, unsigned int address,
+ 	cpu_hook = hook;
+ }
+ 
+-#endif /* HOOK_CPU */
+\ No newline at end of file
++/* rob: registers and memory areas for an outside debugger */
++#include "shared.h"
++void rob_m68k_regs(unsigned int *out)
++{
++  int i;
++  for (i = 0; i < 16; i++) out[i] = m68k.dar[i];
++  out[16] = m68k.pc;
++  out[17] = m68k_get_reg(M68K_REG_SR);
++}
++
++void rob_m68k_set_reg(int i, unsigned int v)
++{
++  if (i < 16) m68k.dar[i] = v;
++}
++
++void *rob_ptr(int which)
++{
++  switch (which)
++  {
++    case 0: return work_ram;
++    case 1: return vram;
++    case 2: return cram;
++    case 3: return vsram;
++    case 4: return reg;
++    case 5: return zram;
++    case 6: return sram.sram;
++    case 7: return cart.rom;
++  }
++  return 0;
++}
++
++#endif /* HOOK_CPU */
+\ No newline at end of file
+diff --git a/core/debug/cpuhook.h b/core/debug/cpuhook.h
+index 1fea3ec..a890266 100644
+--- a/core/debug/cpuhook.h
++++ b/core/debug/cpuhook.h
+@@ -80,7 +80,7 @@ typedef enum {
+ 
+ /* CPU hook is called on read, write, and execute.
+  */
+-void (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int value);
++extern void (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int value);
+ 
+ /* Use set_cpu_hook() to assign a callback that can process the data provided
+  * by cpu_hook().
+diff --git a/core/m68k/m68kcpu.h b/core/m68k/m68kcpu.h
+index 3bf06e8..5591961 100644
+--- a/core/m68k/m68kcpu.h
++++ b/core/m68k/m68kcpu.h
+@@ -538,9 +538,19 @@
+ #define m68ki_read_imm_8() MASK_OUT_ABOVE_8(m68ki_read_imm_16())
+ 
+ /* Map PC-relative reads */
++#ifdef HOOK_CPU
++/* rob: report PC-relative data reads to the hook as well */
++static inline unsigned int rob_pcrel_8(unsigned int a)  { unsigned int v = m68k_read_pcrelative_8(a);  if (cpu_hook) cpu_hook(HOOK_M68K_R, 1, a, v); return v; }
++static inline unsigned int rob_pcrel_16(unsigned int a) { unsigned int v = m68k_read_pcrelative_16(a); if (cpu_hook) cpu_hook(HOOK_M68K_R, 2, a, v); return v; }
++static inline unsigned int rob_pcrel_32(unsigned int a) { unsigned int v = m68k_read_pcrelative_32(a); if (cpu_hook) cpu_hook(HOOK_M68K_R, 4, a, v); return v; }
++#define m68ki_read_pcrel_8(A) rob_pcrel_8(A)
++#define m68ki_read_pcrel_16(A) rob_pcrel_16(A)
++#define m68ki_read_pcrel_32(A) rob_pcrel_32(A)
++#else
+ #define m68ki_read_pcrel_8(A) m68k_read_pcrelative_8(A)
+ #define m68ki_read_pcrel_16(A) m68k_read_pcrelative_16(A)
+ #define m68ki_read_pcrel_32(A) m68k_read_pcrelative_32(A)
++#endif
+ 
+ 
+ /* ======================================================================== */
+diff --git a/libretro/link.T b/libretro/link.T
+index b0c262d..8bedfee 100644
+--- a/libretro/link.T
++++ b/libretro/link.T
+@@ -1,5 +1,5 @@
+ {
+-   global: retro_*;
++   global: retro_*; set_cpu_hook; rob_*;
+    local: *;
+ };
+ 
