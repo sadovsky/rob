@@ -187,7 +187,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Four hundred and ninety-four of those were then annotated in depth by experiment with
+Four hundred and ninety-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -272,14 +272,14 @@ Operation Wolf, P'radikus Conflict, Pac-Man, Pac-Mania, Palamedes, Panic
 Restaurant, Paperboy, Paperboy 2, Phantom Fighter, Pictionary, Pinball
 Quest, Pinbot, Pipe Dream, Pirates!, Platoon, Power Blade, Power Blade 2,
 Power Punch II, Predator, Prince of Persia, Princess Tomato in the Salad
-Kingdom, Pro Wrestling, Punch-Out!!, Puzznic, Q*bert, Qix, R.B.I.
-Baseball, R.B.I. Baseball 2, R.B.I. Baseball 3, R.C. Pro-Am, R.C. Pro-Am
-II, Race America, Rad Racer, Rad Racer II, Raid 2020, Raid on Bungeling
-Bay, Rally Bike, Rambo, Rampage, Rampart, Renegade, Ring King, River City
-Ransom, Road Runner, RoadBlasters, RoboCop 2, RoboCop 3, Rocket Ranger,
-The Rocketeer, Rockin' Kats, Rollerball, Rolling Thunder, Romance of the
-Three Kingdoms, Romance of the Three Kingdoms II, Rush'n Attack, Rygar,
-Section Z, Seicross, Shadow of the Ninja, Shadowgate, Shatterhand,
+Kingdom, Pro Sport Hockey, Pro Wrestling, Punch-Out!!, Puzznic, Q*bert,
+Qix, R.B.I. Baseball, R.B.I. Baseball 2, R.B.I. Baseball 3, R.C. Pro-Am,
+R.C. Pro-Am II, Race America, Rad Racer, Rad Racer II, Raid 2020, Raid on
+Bungeling Bay, Rally Bike, Rambo, Rampage, Rampart, Renegade, Ring King,
+River City Ransom, Road Runner, RoadBlasters, RoboCop 2, RoboCop 3, Rocket
+Ranger, The Rocketeer, Rockin' Kats, Rollerball, Rolling Thunder, Romance
+of the Three Kingdoms, Romance of the Three Kingdoms II, Rush'n Attack,
+Rygar, Section Z, Seicross, Shadow of the Ninja, Shadowgate, Shatterhand,
 Shinobi, Shooting Range, Side Pocket, Silent Service, Silkworm, Silver
 Surfer, The Simpsons: Bart vs. the Space Mutants, The Simpsons: Bart vs.
 the World, Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash
