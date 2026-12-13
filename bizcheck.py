@@ -18,6 +18,7 @@ see (default ~/big/tools/bizcheck/<movie name>).
 import os, subprocess, sys, time, zipfile, argparse, shutil
 
 LUA = r'''-- written by bizcheck.py
+client.SetSoundOn(false)  -- silent: these runs happen in the background
 local here = "%(here)s"
 local EXTRA = %(extra)d
 local out = io.open(here .. "report.txt", "w")
