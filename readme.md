@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and sixteen of those were then annotated in depth by experiment with
+Five hundred and seventeen of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -324,19 +324,19 @@ King, River City Ransom, Road Runner, RoadBlasters, RoboCop 2, RoboCop 3,
 Robodemons, Rock 'n Ball, Rocket Ranger, The Rocketeer, Rockin' Kats,
 Rollerball, Rolling Thunder, Romance of the Three Kingdoms, Romance of the
 Three Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross, Shadow of
-the Ninja, Shadowgate, Shatterhand, Shinobi, Shooting Range, Side Pocket,
-Silent Service, Silkworm, Silver Surfer, The Simpsons: Bart vs. the Space
-Mutants, The Simpsons: Bart vs. the World, Skate or Die!, Ski or Die, Sky
-Kid, Sky Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's
-Revenge, Snoopy's Silly Sports Spectacular, Snow Bros., Solar Jetman: Hunt
-for the Golden Warpship, Solomon's Key, Solstice, Space Shuttle Project,
-Spelunker, Spot: The Video Game, Spy Hunter, Sqoon, Stadium Events, Star
-Force, Star Soldier, Star Voyager, Star Wars, Star Wars: The Empire
-Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger, Street
-Fighter 2010, Strider, Stunt Kids, Super C, Super Cars, Super Dodge Ball,
-Super Glove Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario
-Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
-Hunter, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
+the Ninja, Shadowgate, Shatterhand, Shinobi, Shockwave, Shooting Range,
+Side Pocket, Silent Service, Silkworm, Silver Surfer, The Simpsons: Bart
+vs. the Space Mutants, The Simpsons: Bart vs. the World, Skate or Die!,
+Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll,
+Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow Bros., Solar
+Jetman: Hunt for the Golden Warpship, Solomon's Key, Solstice, Space
+Shuttle Project, Spelunker, Spot: The Video Game, Spy Hunter, Sqoon,
+Stadium Events, Star Force, Star Soldier, Star Voyager, Star Wars, Star
+Wars: The Empire Strikes Back, Starship Hector, StarTropics, Stealth ATF,
+Stinger, Street Fighter 2010, Strider, Stunt Kids, Super C, Super Cars,
+Super Dodge Ball, Super Glove Ball, Super Mario Bros., Super Mario Bros.
+2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint,
+Super Spy Hunter, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
 Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball, Tecmo Bowl, Tecmo
 NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage Mutant
 Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage
