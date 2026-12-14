@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and forty of those were then annotated in depth by experiment with
+Five hundred and forty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -238,44 +238,45 @@ Adventure Island, Adventure Island 3, Adventure Island II, Adventures in
 the Magic Kingdom, The Adventures of Bayou Billy, The Adventures of
 Captain Comic, Adventures of Dino Riki, The Adventures of Gilligan's
 Island, Adventures of Lolo, Adventures of Lolo 2, Adventures of Lolo 3,
-Air Fortress, Airwolf, Alfred Chicken, Alien 3, Alien Syndrome, All-Pro
-Basketball, Alpha Mission, Amagon, American Gladiators, Anticipation, Arch
-Rivals, Archon, Arkanoid, Arkista's Ring, Astyanax, Athena, Baby Boomer,
-Bad Dudes, Bad News Baseball, Bad Street Brawler, Bandit Kings of Ancient
-China, Barker Bill's Trick Shooting, Baseball Simulator 1.000, Baseball
-Stars, Baseball Stars II, Bases Loaded, Bases Loaded 3, Bases Loaded 4,
-Bases Loaded II, Batman, Batman: Return of the Joker, Battle Chess, The
-Battle of Olympus, Battle Tank, Battletoads, Battletoads & Double Dragon,
-Bee 52, Best of the Best: Championship Karate, Bible Adventures, Big Nose
-Freaks Out, Big Nose the Caveman, Bigfoot, Bill & Ted's Excellent Video
-Game Adventure, Bill Elliott's NASCAR Challenge, Bionic Commando, Blades
-of Steel, Blaster Master, Bo Jackson Baseball, Bomberman, Bomberman II,
-Bonk's Adventure, Boulder Dash, A Boy and His Blob, Bram Stoker's Dracula,
-BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky O'Hare, The Bugs
-Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal,
-Caesar's Palace, California Games, Capcom's Gold Medal Challenge '92,
-Captain America and the Avengers, Captain Planet and the Planeteers,
-Captain SkyHawk, Casino Kid, Casino Kid 2, Castelian, Castle of Deceit,
-Castle of Dragon, Castlequest, Castlevania, Castlevania II: Simon's Quest,
-Castlevania III: Dracula's Curse, Caveman Games, Challenge of the Dragon,
-Championship Bowling, Championship Pool, Chiller, Chip 'n Dale Rescue
-Rangers, Chip 'n Dale Rescue Rangers 2, Chubby Cherub, Circus Caper,
-Circus Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra
-Triangle, Code Name: Viper, Commando, Conflict, Conquest of the Crystal
-Palace, Contra, Contra Force, Cool World, Cowboy Kid, Crash 'n' the Boys:
-Street Challenge, Crystal Mines, Crystalis, Cyberball, Dance Aerobics,
-Danny Sullivan's Indy Heat, Darkman, Darkwing Duck, Dash Galaxy in the
-Alien Asylum, Day Dreamin' Davey, Deadly Towers, Deathbots, Defender II,
-Defender of the Crown, Defenders of Dynatron City, Demon Sword, Desert
-Commander, Destination Earthstar, Destiny of an Emperor, Dick Tracy, Die
-Hard, Dig Dug II, Donkey Kong Classics, Donkey Kong Jr. Math, Double Dare,
-Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
-Sacred Stones, Double Dribble, Double Strike, Dr. Chaos, Dragon Fighter,
-Dragon Spirit: The New Legend, Dragon Warrior, Dragon Warrior II, Dragon
-Warrior III, Dragon Warrior IV, Dragon's Lair, DuckTales, DuckTales 2,
-Dudes With Attitude, Dusty Diamond's All-Star Softball, Déjà Vu, Elevator
-Action, Eliminator Boat Duel, F-15 City War, F-15 Strike Eagle, Family
-Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final
+The Adventures of Rad Gravity, Air Fortress, Airwolf, Alfred Chicken,
+Alien 3, Alien Syndrome, All-Pro Basketball, Alpha Mission, Amagon,
+American Gladiators, Anticipation, Arch Rivals, Archon, Arkanoid,
+Arkista's Ring, Astyanax, Athena, Baby Boomer, Bad Dudes, Bad News
+Baseball, Bad Street Brawler, Bandit Kings of Ancient China, Barker Bill's
+Trick Shooting, Baseball Simulator 1.000, Baseball Stars, Baseball Stars
+II, Bases Loaded, Bases Loaded 3, Bases Loaded 4, Bases Loaded II, Batman,
+Batman: Return of the Joker, Battle Chess, The Battle of Olympus, Battle
+Tank, Battletoads, Battletoads & Double Dragon, Bee 52, Best of the Best:
+Championship Karate, Bible Adventures, Big Nose Freaks Out, Big Nose the
+Caveman, Bigfoot, Bill & Ted's Excellent Video Game Adventure, Bill
+Elliott's NASCAR Challenge, Bionic Commando, Blades of Steel, Blaster
+Master, Bo Jackson Baseball, Bomberman, Bomberman II, Bonk's Adventure,
+Boulder Dash, A Boy and His Blob, Bram Stoker's Dracula, BreakThru, Bubble
+Bobble, Bubble Bobble Part 2, Bucky O'Hare, The Bugs Bunny Crazy Castle,
+Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal, Caesar's Palace,
+California Games, Capcom's Gold Medal Challenge '92, Captain America and
+the Avengers, Captain Planet and the Planeteers, Captain SkyHawk, Casino
+Kid, Casino Kid 2, Castelian, Castle of Deceit, Castle of Dragon,
+Castlequest, Castlevania, Castlevania II: Simon's Quest, Castlevania III:
+Dracula's Curse, Caveman Games, Challenge of the Dragon, Championship
+Bowling, Championship Pool, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n
+Dale Rescue Rangers 2, Chubby Cherub, Circus Caper, Circus Charlie, City
+Connection, Clash at Demonhead, Cliffhanger, Cobra Triangle, Code Name:
+Viper, Commando, Conflict, Conquest of the Crystal Palace, Contra, Contra
+Force, Cool World, Cowboy Kid, Crash 'n' the Boys: Street Challenge,
+Crystal Mines, Crystalis, Cyberball, Dance Aerobics, Danny Sullivan's Indy
+Heat, Darkman, Darkwing Duck, Dash Galaxy in the Alien Asylum, Day
+Dreamin' Davey, Deadly Towers, Deathbots, Defender II, Defender of the
+Crown, Defenders of Dynatron City, Demon Sword, Desert Commander,
+Destination Earthstar, Destiny of an Emperor, Dick Tracy, Die Hard, Dig
+Dug II, Donkey Kong Classics, Donkey Kong Jr. Math, Double Dare, Double
+Dragon, Double Dragon II: The Revenge, Double Dragon III: The Sacred
+Stones, Double Dribble, Double Strike, Dr. Chaos, Dragon Fighter, Dragon
+Spirit: The New Legend, Dragon Warrior, Dragon Warrior II, Dragon Warrior
+III, Dragon Warrior IV, Dragon's Lair, DuckTales, DuckTales 2, Dudes With
+Attitude, Dusty Diamond's All-Star Softball, Déjà Vu, Elevator Action,
+Eliminator Boat Duel, F-15 City War, F-15 Strike Eagle, Family Feud,
+Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final
 Fantasy, Fire 'n Ice, Fist of the North Star, Flight of the Intruder,
 Flying Warriors, Friday the 13th, Fun House, G.I. Joe, Galaga, Galaxy
 5000, Gargoyle's Quest II, Gauntlet, Gauntlet II, Gemfire, Genghis Khan,
