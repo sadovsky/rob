@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and fifty of those were then annotated in depth by experiment with
+Five hundred and fifty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -314,32 +314,32 @@ Safari in Letterland, Micro Machines, Might and Magic, Mighty Bomb Jack,
 Mighty Final Fight, Mike Tyson's Punch-Out!!, Millipede, Milon's Secret
 Castle, Mission Cobra, Mission: Impossible, Monster in My Pocket, Monster
 Party, Monster Truck Rally, Moon Ranger, Motor City Patrol, Ms. Pac-Man,
-Mystery Quest, NARC, NES Open Tournament Golf, NES Play Action Football,
-NFL Football, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II,
-Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition,
-North & South, Operation Secret Storm, Operation Wolf, P'radikus Conflict,
-Pac-Man, Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
-Phantom Fighter, Pictionary, Pinball Quest, Pinbot, Pipe Dream, Pirates!,
-Platoon, Power Blade, Power Blade 2, Power Punch II, Predator, Prince of
-Persia, Princess Tomato in the Salad Kingdom, Pro Sport Hockey, Pro
-Wrestling, Punch-Out!!, Puzznic, Q*bert, Qix, R.B.I. Baseball, R.B.I.
-Baseball 2, R.B.I. Baseball 3, R.C. Pro-Am, R.C. Pro-Am II, Race America,
-Racket Attack, Rad Racer, Rad Racer II, Raid 2020, Raid on Bungeling Bay,
-Rainbow Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo, Rampage,
-Rampart, Renegade, Ring King, River City Ransom, Road Runner,
-RoadBlasters, Robo Warrior, RoboCop 2, RoboCop 3, Robodemons, Rock 'n
-Ball, Rocket Ranger, The Rocketeer, Rockin' Kats, Rollerball, Rollerblade
-Racer, Rolling Thunder, Romance of the Three Kingdoms, Romance of the
-Three Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross, Shadow of
-the Ninja, Shadowgate, Shatterhand, Shinobi, Shockwave, Shooting Range,
-Side Pocket, Silent Assault, Silent Service, Silkworm, Silver Surfer, The
-Simpsons: Bart vs. the Space Mutants, The Simpsons: Bart vs. the World,
-Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., Snake
-Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow
-Bros., Solar Jetman: Hunt for the Golden Warpship, Solomon's Key,
-Solstice, Space Shuttle Project, Spelunker, Spot: The Video Game, Spy
-Hunter, Sqoon, Stadium Events, Star Force, Star Soldier, Star Voyager,
-Star Wars, Star Wars: The Empire Strikes Back, Starship Hector,
+The Mutant Virus, Mystery Quest, NARC, NES Open Tournament Golf, NES Play
+Action Football, NFL Football, Nightshade, Ninja Crusaders, Ninja Gaiden,
+Ninja Gaiden II, Ninja Gaiden III, Ninja Kid, Nintendo World Cup,
+Nobunaga's Ambition, North & South, Operation Secret Storm, Operation
+Wolf, P'radikus Conflict, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
+Paperboy, Paperboy 2, Phantom Fighter, Pictionary, Pinball Quest, Pinbot,
+Pipe Dream, Pirates!, Platoon, Power Blade, Power Blade 2, Power Punch II,
+Predator, Prince of Persia, Princess Tomato in the Salad Kingdom, Pro
+Sport Hockey, Pro Wrestling, Punch-Out!!, Puzznic, Q*bert, Qix, R.B.I.
+Baseball, R.B.I. Baseball 2, R.B.I. Baseball 3, R.C. Pro-Am, R.C. Pro-Am
+II, Race America, Racket Attack, Rad Racer, Rad Racer II, Raid 2020, Raid
+on Bungeling Bay, Rainbow Islands: The Story of Bubble Bobble 2, Rally
+Bike, Rambo, Rampage, Rampart, Renegade, Ring King, River City Ransom,
+Road Runner, RoadBlasters, Robo Warrior, RoboCop 2, RoboCop 3, Robodemons,
+Rock 'n Ball, Rocket Ranger, The Rocketeer, Rockin' Kats, Rollerball,
+Rollerblade Racer, Rolling Thunder, Romance of the Three Kingdoms, Romance
+of the Three Kingdoms II, Rush'n Attack, Rygar, Section Z, Seicross,
+Shadow of the Ninja, Shadowgate, Shatterhand, Shinobi, Shockwave, Shooting
+Range, Side Pocket, Silent Assault, Silent Service, Silkworm, Silver
+Surfer, The Simpsons: Bart vs. the Space Mutants, The Simpsons: Bart vs.
+the World, Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash
+T.V., Snake Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports
+Spectacular, Snow Bros., Solar Jetman: Hunt for the Golden Warpship,
+Solomon's Key, Solstice, Space Shuttle Project, Spelunker, Spot: The Video
+Game, Spy Hunter, Sqoon, Stadium Events, Star Force, Star Soldier, Star
+Voyager, Star Wars, Star Wars: The Empire Strikes Back, Starship Hector,
 StarTropics, Stealth ATF, Stinger, Street Fighter 2010, Strider, Stunt
 Kids, Super C, Super Cars, Super Dodge Ball, Super Glove Ball, Super Mario
 Bros., Super Mario Bros. 2, Super Mario Bros. 3, Super Pitfall, Super
