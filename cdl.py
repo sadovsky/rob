@@ -98,10 +98,14 @@ PRE_RENDER = 93           # CPU cycles of the pre-render line before dot 280
 # NMI on ever sees VBlank when the NMI handler outlasts VBlank or reads
 # $2002 itself: it wins in some frames and not others.
 NMI_DELAY = 4
+NO_HIT = 1 << 62
 SCANLINE = 113.667
 # The MMC3 counter is clocked at dot 260 of a line, when the PPU fetches
 # sprite patterns from $1000: this many CPU cycles into the line.
 MMC3_CLOCK = 87
+# A store that starts this many CPU cycles into a line writes (on its last
+# cycle, 3 later) after dot 256, where the PPU steps to the next row.
+DOT256 = 83
 # CPU cycles between two sample-byte fetches of the DMC channel, by the
 # rate in $4010 (NTSC); each fetch halts the CPU for DMC_STEAL cycles.
 DMC_PERIOD = [8 * n for n in (428, 380, 340, 320, 286, 254, 226, 214,
@@ -359,10 +363,15 @@ class Tracer:
         self.pc = m[0xfffc] | (m[0xfffd] << 8)
         self.ctrl = self.mask = 0
         self.vbl = self.s0 = 0
+        # Sprite-0 hit ($2002 bit 6): the cycle it comes at in this frame
+        # (NO_HIT: not yet found). s0 holds it from the end of the picture
+        # until the pre-render line clears it.
+        self._s0_cyc = NO_HIT
         # Sprite overflow ($2002 bit 5): the cycle it is raised at in this
         # frame (None: not this frame), whether the last frame raised it
         # (it stays up until the pre-render line), the cycle the pre-render
-        # line clears it at, and the cycle of the $2002 read in a slice.
+        # line clears it at, and the cycle in the slice of the register
+        # access being run (the end of its instruction).
         self._ovf_cyc = None
         self._ovf_last = False
         self._ovf_clear = 0
@@ -407,6 +416,10 @@ class Tracer:
         self.f7_pending = None      # a counter command written, not yet applied
         self._bank_next = 0         # a bank switch now shows from the next line
         self.line_part = 0            # part of the scanline being run (_f7_line)
+        # The scanline loop's line l draws screen line l - 1. The cycle of
+        # that line's dot 256 (None: not in that loop) tells whether a
+        # scroll or PPUCTRL write comes before or after the row step.
+        self._row_end = None
         self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
         self.dmc_len = 1
         self.dmc_addr = 0xc000                # sample start ($4012)
@@ -1174,6 +1187,7 @@ class Tracer:
                 self.mreg[8] = self.cnrom_bank >> 13
         self.oam[:] = oam
         self.pad_shift = list(shift)
+        self._s0_cyc = NO_HIT
 
     # ---- one frame --------------------------------------------------
     def plug(self, device):
@@ -1207,6 +1221,7 @@ class Tracer:
             self._rambo_clock(-1, 0)              # the pre-render line
         self.vbl = 0
         self.s0 = 0
+        self._s0_cyc = NO_HIT
         if self._nt_mode is not None and not self.nt_active and self.mask & 0x18:
             # Drawn under another mirroring than the tables were written in.
             if self._reg_vertical() not in (None, self._nt_mode):
@@ -1238,20 +1253,24 @@ class Tracer:
             # at the right point in the frame. (MMC2 has no IRQ; its games
             # split the screen on sprite 0 and switch CHR banks there, so
             # the lines are kept to log where.)
-            # The hit flag is up from the line of sprite 0's first opaque
-            # row (counted from the top of the line after it).
-            hit = y0 + self._s0_row() if y0 < 239 else -1
+            # The sprite-0 hit is looked for at the start of each line
+            # sprite 0 is on (line l draws screen line l - 1), with the PPU
+            # as it is then, and comes at its pixel part of the way along.
+            s0_last = min(y0 + (16 if self.ctrl & 0x20 else 8), 239) + 1 if y0 < 239 else -1
             acc = 0.0
+            late_irq = False
             if mmc5:
                 self._mmc5_line(-1)
             for line in range(241):
                 acc += SCANLINE
                 n = int(acc)
                 acc -= n
+                if y0 + 1 < line <= s0_last and self._s0_cyc == NO_HIT:
+                    x = self._s0_hit_x(line - 1)
+                    if x is not None:
+                        self._s0_cyc = self.cyc_total + over + (x + 2) // 3
                 if f7:
                     over = self._f7_line(line - 1, n, over)
-                    if line == hit and self.mask & 0x18:
-                        self.s0 = 1
                     continue
                 if line == 0 and not mmc5:
                     # The pre-render line: what is written before dot 280
@@ -1264,6 +1283,15 @@ class Tracer:
                 self.cur_line = line
                 mmc3 = not mmc5 and not (self.mapper in RAMBO1 and self.banked) \
                     and self.mapper != MMC2
+                if self.irq_en and self.mapper in RAMBO1:
+                    late_irq = True
+                if line and not mmc5:
+                    # (the MMC3's IRQ reaches the CPU a few cycles later
+                    # than it is taken here; RAMBO-1's is taken here a good
+                    # part of a line late, so with it in use a write's place
+                    # in the line says nothing)
+                    self._row_end = None if late_irq else \
+                        self.cyc_total + over + DOT256 + (0 if mmc3 else 3)
                 if mmc3:
                     # The counter is clocked partway through the line (at
                     # once in what is left of the pre-render line, which
@@ -1275,8 +1303,6 @@ class Tracer:
                     over = self._exec(n - k + over)
                 else:
                     over = self._exec(n + over)
-                if line == hit and self.mask & 0x18:
-                    self.s0 = 1
                 if mmc5:
                     if line < 240:
                         self._mmc5_line(line)
@@ -1285,10 +1311,13 @@ class Tracer:
                 elif self.mapper in RAMBO1 and self.banked:
                     self._rambo_clock(line, n)
             self.cur_line = -1
+            self._row_end = None
             n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
             self._exec(n + over)
             if self.mapper in RAMBO1 and self.banked:
                 self._rambo_clock(None, n)
+            if self._s0_cyc != NO_HIT:
+                self.s0 = 1
             self.frames += 1
             return
         # Bank and scroll writes made while the picture is drawn are logged
@@ -1305,40 +1334,61 @@ class Tracer:
         over = self._exec(PRE_RENDER + over)
         self._frame_top()
         rest = SCANLINE - PRE_RENDER
+        hit = None
         if y0 < 239:
-            # Rendering is tested when the beam gets there, not at the top
-            # of the frame: some games switch it on after their NMI work.
-            hit = int(VBLANK_END + SCANLINE * (y0 + 3))
-            # (and banks or scroll set before the hit, early in the
-            # picture, are logged at their line too)
-            over = self._by_lines(0, hit - VBLANK_END - PRE_RENDER, over, rest)
-            if self.mask & 0x18:
-                self.s0 = 1
+            # Up to the sprite-0 hit a line at a time (banks or scroll set
+            # early in the picture are logged at their line; line l draws
+            # screen line l - 1). At the start of each line sprite 0 is on
+            # the hit is looked for with the PPU as it is then (some games
+            # switch rendering on after their NMI work): it comes at the
+            # first pixel where sprite 0 and the background are both
+            # opaque, part of the way along the line.
+            s0_last = min(y0 + (16 if self.ctrl & 0x20 else 8), 239)
+            n = int(SCANLINE)
+            k = int(rest)
+            line = used = 0
+            while True:
+                sl = line - 1
+                if hit is None and sl > y0:
+                    if sl > s0_last:
+                        break
+                    x = self._s0_hit_x(sl)
+                    if x is not None:
+                        at = (x + 2) // 3
+                        hit = int(VBLANK_END + SCANLINE * (sl + 1)) + at
+                        hit_line = sl
+                        self._s0_cyc = (self.cyc_total + over
+                                        + hit - VBLANK_END - PRE_RENDER - used)
+                if hit is not None and hit - VBLANK_END - PRE_RENDER - used <= k:
+                    break
+                self.cur_line = line
+                over = self._exec(k + over)
+                used += k
+                line += 1
+                k = n
+            self.cur_line = -1
+        if hit is not None:
+            over = self._exec(hit - VBLANK_END - PRE_RENDER - used + over)
             # A sprite-0 split: run the rest of the picture a line at a
             # time so scroll and pattern-table changes after the hit are
             # logged at their scanline (for lab.py's renderer).
             left = FRAME_CYCLES - hit         # the same total as one slice
-            n = int(SCANLINE)
-            # The hit is timed at line y0 + 3 whatever the sprite looks
-            # like (changing that would change what games do); the lines
-            # logged for drawing are moved to its first opaque row.
-            shift = self._s0_row() - 2
-            # The hit comes part of the way along its line, at the sprite's
-            # first opaque pixel; each line is run in three parts, as a bank
-            # switch past the middle of a line shows from the next one, and
-            # so does a scroll change after dot 256.
-            at = self._s0_col() // 3
-            for line in range(y0 + 3, 241):
+            # Each line is run in parts, as a bank switch past the
+            # middle of a line shows from the next one, and so does a
+            # scroll change after dot 256. (Part 3: the row has stepped, so
+            # a PPUADDR write sets the next line's row as it is, but the
+            # PPU has yet to take a new X scroll for that line.)
+            for ln in range(hit_line, 242):
                 if left <= n:
                     break
-                ln = line + shift
-                for end, cur, bank in ((43, ln, 0), (87, ln, 1), (n, ln + 1, 0)):
+                for end, cur, bank, part in (
+                        (43, ln, 0, 1), (DOT256, ln, 1, 1), (87, ln, 1, 3), (n, ln + 1, 0, 2)):
                     if at >= end:
                         continue
                     self.cur_line = min(239, cur)
                     self._bank_next = bank
                     self._mask_next = 1 if cur == ln else 0
-                    self.line_part = 1 if cur == ln else 2
+                    self.line_part = part
                     over = self._exec(end - at + over)
                     left -= end - at
                     at = end
@@ -1352,6 +1402,18 @@ class Tracer:
             # rendering off after the hit left in the registers)
             self._drop_unshown_scroll()
             over = self._exec(left + over)
+        elif y0 < 239:
+            # Sprite 0 is on the picture but never hits: the rest as with
+            # no sprite 0 (the lines it covers were run one at a time).
+            budget = FRAME_CYCLES - VBLANK_END - PRE_RENDER - used
+            if cnrom or self.by_lines:
+                over = self._by_lines(line, budget, over, k)
+                self._drop_unshown_scroll()
+            else:
+                self.scroll_log = []
+                self._pic = True
+                over = self._exec(budget + over)
+                self._pic = False
         elif cnrom or self.by_lines:
             over = self._by_lines(0, FRAME_CYCLES - VBLANK_END - PRE_RENDER, over, rest)
             self._drop_unshown_scroll()
@@ -1360,6 +1422,8 @@ class Tracer:
             self._pic = True
             over = self._exec(FRAME_CYCLES - VBLANK_END - PRE_RENDER + over)
             self._pic = False
+        if self._s0_cyc != NO_HIT:
+            self.s0 = 1
         self.frames += 1
 
     def _overflow_cycle(self):
@@ -1421,8 +1485,10 @@ class Tracer:
         if addr < 0x4000:
             r = addr & 7
             if r == 2:
-                val = (self.vbl << 7) | (self.s0 << 6)
                 now = self.cyc_total + self._rcyc
+                # (now is the end of the reading instruction, whose last
+                # cycle does the read)
+                val = (self.vbl << 7) | (0x40 if self.s0 or now > self._s0_cyc else 0)
                 if (self._ovf_last if now < self._ovf_clear else
                         self._ovf_cyc is not None and now >= self._ovf_cyc):
                     val |= 0x20
@@ -1495,37 +1561,81 @@ class Tracer:
         # level data through a $7Fxx pointer and gets $7F.
         return self.bus if addr >= 0x4018 else 0
 
-    def _s0_row(self):
-        """First row of sprite 0's tile with an opaque pixel (2 if none):
-        where on the sprite the hardware's hit would first happen."""
-        n, attr = self.oam[1], self.oam[2]
-        if self.ctrl & 0x20:
-            base, rows = (0x1000 if n & 1 else 0) + (n & 0xfe) * 16, 16
-        else:
-            base, rows = (0x1000 if self.ctrl & 8 else 0) + n * 16, 8
-        order = range(rows - 1, -1, -1) if attr & 0x80 else range(rows)
-        for i, r in enumerate(order):
-            a = base + (r & 7) + (16 if r >= 8 else 0)
-            if self.chr_read(a) | self.chr_read(a + 8):
-                return i
-        return 2
-
-    def _s0_col(self):
-        """Screen X of the first opaque pixel in that row."""
-        n, attr, x = self.oam[1], self.oam[2], self.oam[3]
-        r = self._s0_row()
-        if self.ctrl & 0x20:
-            base, rows = (0x1000 if n & 1 else 0) + (n & 0xfe) * 16, 16
-        else:
-            base, rows = (0x1000 if self.ctrl & 8 else 0) + n * 16, 8
+    def _s0_hit_x(self, sl):
+        """Screen X of the first pixel on screen line `sl` where an opaque
+        pixel of sprite 0 meets an opaque background pixel, with the PPU as
+        it is now (registers, OAM, banks, the scroll logged so far), or
+        None: no hit on that line. Both layers must be on; the hardware
+        never hits at X 255, nor in the left 8 pixels when either layer is
+        clipped there."""
+        m = self.mask
+        if m & 0x18 != 0x18:
+            return None
+        oam, ctrl = self.oam, self.ctrl
+        r = sl - oam[0] - 1
+        rows = 16 if ctrl & 0x20 else 8
+        if not 0 <= r < rows or oam[0] >= 239:
+            return None
+        n, attr, sx = oam[1], oam[2], oam[3]
         if attr & 0x80:
             r = rows - 1 - r
-        a = base + (r & 7) + (16 if r >= 8 else 0)
-        bits = self.chr_read(a) | self.chr_read(a + 8)
-        for i in range(8):
-            if bits & (1 << i if attr & 0x40 else 0x80 >> i):
-                return min(255, x + i)
-        return x
+        if ctrl & 0x20:
+            a = (0x1000 if n & 1 else 0) + (n & 0xfe) * 16 + (16 if r >= 8 else 0) + (r & 7)
+        else:
+            a = (0x1000 if ctrl & 8 else 0) + n * 16 + r
+        ctx = self.chr_ctx
+        try:
+            self.chr_ctx = 'spr'
+            bits = self.chr_read(a) | self.chr_read(a + 8)
+            if not bits:
+                return None
+            lo = 0 if m & 6 == 6 else 8
+            xs = [sx + i for i in range(8)
+                  if bits & (1 << i if attr & 0x40 else 0x80 >> i) and lo <= sx + i < 255]
+            if not xs:
+                return None
+            # The background at those pixels, scrolled as lab.py draws it.
+            slog = self.scroll_log or [(0, self.scx, self.scy, self.sc_nt, ctrl)]
+            _, ox, wy0, k0, _ = slog[0]
+            if wy0 >= 240:
+                wy0 -= 256
+            for ln, x, yy, k, _ in slog[1:]:
+                if ln >= sl:
+                    break
+                ox = x
+                if yy is None:
+                    k0 = (k0 & 2) | (k & 1)
+                else:
+                    wy0, k0 = (yy if yy < 240 else yy - 256) - (ln + 1), k
+            wy = wy0 + sl
+            if wy < 0:
+                ky, ty, fy = 0, (wy + 256) // 8, wy & 7
+            else:
+                ky = (wy // 240) & 1
+                ty, fy = (wy % 240) // 8, (wy % 240) & 7
+            bg = 0x1000 if ctrl & 0x10 else 0
+            page = self.one_screen_page()
+            self.chr_ctx = 'bg'
+            for x in xs:
+                wx = ox + x
+                k = k0 ^ ((wx >> 8) & 1) ^ (ky << 1) if page is None else page
+                va = 0x2000 + 0x400 * k + ty * 32 + ((wx & 255) >> 3)
+                t = bg + self.vram[self._nt_shown(va)] * 16 + fy
+                if (self.chr_read(t) | self.chr_read(t + 8)) & (0x80 >> (wx & 7)):
+                    return x
+            return None
+        finally:
+            self.chr_ctx = ctx
+
+    def _nt_shown(self, va):
+        """Where the nametable byte the PPU fetches at va is kept. While
+        the tracer keeps the four logical tables apart, a byte and its
+        mirror twin (by the header) are one: the later write is shown."""
+        f = self._nt_fold(va)
+        if f != va or self.nt_active or self.mirror not in ('v', 'h'):
+            return f
+        twin = va ^ (0x800 if self.mirror == 'v' else 0x400)
+        return twin if self.nt_seq[twin - 0x2000] > self.nt_seq[va - 0x2000] else va
 
     def chr_read(self, a):
         """Pattern-table byte at PPU address a ($0000-$1fff) through the
@@ -1603,29 +1713,40 @@ class Tracer:
             reg = 8 + (reg & 3)
         return r[_M5_CHR + reg] * size + (a & (size - 1))
 
+    def _beam(self):
+        """(line, part) a scroll or PPUCTRL write being run is logged at:
+        part 1 before the row step at dot 256, 2 after it (the line is then
+        the next one), as the line loops set them."""
+        if self._row_end is None:
+            return self.cur_line, self.line_part
+        if self.cyc_total + self._rcyc <= self._row_end:
+            return self.cur_line - 1, 1
+        return self.cur_line, 2
+
     def _mid_scroll(self, v):
         """Note a scroll change made while the picture is being drawn (a
         raster split), for lab.py's renderer. A horizontal change (PPUCTRL,
         the first PPUSCROLL write) moves X from the next line on; a PPUADDR
         write points the PPU at a new row and column at once."""
-        if self.cur_line < 0 or not self.mask & 0x18:
+        cur, part = self._beam()
+        if cur < 0 or not self.mask & 0x18:
             return
         if v is None:
-            self.scroll_log.append((self.cur_line, self.scx, None, self.sc_nt, self.ctrl))
+            self.scroll_log.append((cur, self.scx, None, self.sc_nt, self.ctrl))
         else:
             x = (v & 31) * 8 + (self.scx & 7)
             y = ((v >> 5) & 31) * 8 + ((v >> 12) & 7)
-            line = self.cur_line
-            if self.line_part == 1:           # the PPU still steps down a row
+            line = cur
+            if part == 1:                     # the PPU still steps down a row
                 y += 1                      # before the next line
-            elif self.line_part == 2:         # drawn from this row
+            elif part == 2:                   # drawn from this row
                 line -= 1
                 # (it replaces X changes made in the same blank, or a write
                 # just before dot 256)
                 while len(self.scroll_log) > 1 and self.scroll_log[-1][0] > line:
                     self.scroll_log.pop()
                 line = max(line, self.scroll_log[-1][0])
-                y += line - self.cur_line + 1
+                y += line - cur + 1
             self.scroll_log.append((line, x, y, (v >> 10) & 3, self.ctrl))
 
     def _mmc3_clock(self):
@@ -1683,7 +1804,8 @@ class Tracer:
                     self.vaddr = (self.vaddr & ~0x0c00) | ((val & 3) << 10)
                 self._mid_scroll(None)
                 if self.cur_line >= 0:
-                    self.ctrl_log.append((self.cur_line + (self.line_part != 2), val))
+                    cur, part = self._beam()
+                    self.ctrl_log.append((cur + (part != 2), val))
             elif r == 1:
                 was = self.mask
                 self.mask = val
@@ -2106,6 +2228,7 @@ class Tracer:
                     if ea < 0x2000:
                         mem[ea & 0x7ff] = out
                     else:
+                        self._rcyc = cyc
                         io_write(ea, out)
                         if self.switched:
                             self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
@@ -2232,6 +2355,7 @@ class Tracer:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = a
                 else:
+                    self._rcyc = cyc
                     io_write(ea, a)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
@@ -2301,6 +2425,7 @@ class Tracer:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = x
                 else:
+                    self._rcyc = cyc
                     io_write(ea, x)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
@@ -2320,6 +2445,7 @@ class Tracer:
                 if ea < 0x2000:
                     mem[ea & 0x7ff] = y
                 else:
+                    self._rcyc = cyc
                     io_write(ea, y)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
@@ -2388,6 +2514,7 @@ class Tracer:
                 else:
                     # A read-modify-write on ROM puts the old value on the
                     # bus first; that is the write mappers react to.
+                    self._rcyc = cyc
                     io_write(ea, t if ea < 0x8000 else val)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
