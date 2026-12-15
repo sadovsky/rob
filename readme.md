@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and sixty-two of those were then annotated in depth by experiment with
+Five hundred and sixty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -264,90 +264,90 @@ Rangers, Chip 'n Dale Rescue Rangers 2, Chubby Cherub, Circus Caper,
 Circus Charlie, City Connection, Clash at Demonhead, Cliffhanger, Cobra
 Command, Cobra Triangle, Code Name: Viper, Commando, Conflict, Conquest of
 the Crystal Palace, Contra, Contra Force, Cool World, Cowboy Kid, Crash
-'n' the Boys: Street Challenge, Crystal Mines, Crystalis, Cyberball, Dance
-Aerobics, Danny Sullivan's Indy Heat, Darkman, Darkwing Duck, Dash Galaxy
-in the Alien Asylum, Day Dreamin' Davey, Deadly Towers, Deathbots,
-Defender II, Defender of the Crown, Defenders of Dynatron City, Demon
-Sword, Desert Commander, Destination Earthstar, Destiny of an Emperor,
-Dick Tracy, Die Hard, Dig Dug II, Donkey Kong Classics, Donkey Kong Jr.
-Math, Double Dare, Double Dragon, Double Dragon II: The Revenge, Double
-Dragon III: The Sacred Stones, Double Dribble, Double Strike, Dr. Chaos,
-Dr. Jekyll and Mr. Hyde, Dragon Fighter, Dragon Spirit: The New Legend,
-Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
-Dragon's Lair, DuckTales, DuckTales 2, Dudes With Attitude, Dusty
-Diamond's All-Star Softball, Dynowarz: Destruction of Spondylus, Déjà Vu,
-Elevator Action, Eliminator Boat Duel, F-15 City War, F-15 Strike Eagle,
-Family Feud, Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest,
-Final Fantasy, Fire 'n Ice, Fist of the North Star, Flight of the
-Intruder, The Flintstones: The Surprise at Dinosaur Peak!, Flying
-Warriors, Frankenstein: The Monster Returns, Friday the 13th, Fun House,
-G.I. Joe, Galaga, Galaxy 5000, Gargoyle's Quest II, Gauntlet, Gauntlet II,
-Gemfire, Genghis Khan, George Foreman's KO Boxing, Ghostbusters,
-Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!, Goal! Two,
-Godzilla: Monster of Monsters, Golf Grand Slam, Golgo 13: Top Secret
-Episode, The Goonies II, Gotcha! The Sport!, Gradius, Greg Norman's Golf
-Power, Gremlins 2: The New Batch, The Guardian Legend, Guerrilla War,
-Gun-Nac, Gun.Smoke, Gyruss, Harlem Globetrotters, Hatris, Heavy Barrel,
-Heavy Shreddin', High Speed, Hollywood Squares, Home Alone, Hook, Hudson
-Hawk, Hydlide, Ice Climber, Ice Hockey, Ikari Warriors, Image Fight, The
-Immortal, Impossible Mission II, Indiana Jones and the Temple of Doom,
-Indiana Jones and the Temple of Doom (Tengen), Infiltrator, Iron Tank,
-Ironsword: Wizards & Warriors II, Isolated Warrior, Jackal, Jackie Chan's
-Action Kung Fu, Jaws, Joe & Mac, John Elway's Quarterback, Journey to
-Silius, Joust, The Jungle Book, Jurassic Park, Kabuki: Quantum Fighter,
-Karate Champ, The Karate Kid, Karnov, Kick Master, Kickle Cubicle, Kid
-Klown in Night Mayor World, Kid Kool, Kid Niki: Radical Ninja, King
-Neptune's Adventure, King's Knight, King's Quest V, Kings of the Beach,
-Kirby's Adventure, Kiwi Kraze, Klash Ball, Knight Rider, Krazy Kreatures,
-The Krion Conquest, Krusty's Fun House, Kung Fu, Kung-Fu Heroes,
-L'Empereur, Laser Invasion, Last Action Hero, Lee Trevino's Fighting Golf,
-Legacy of the Wizard, Legend of the Ghost Lion, The Legend of Zelda,
-Legendary Wings, Legends of the Diamond, Lemmings, Lethal Weapon, Life
-Force, The Little Mermaid, Little Nemo: The Dream Master, Little Ninja
-Brothers, Little Samson, Lode Runner, Loopz, Low G Man: The Low Gravity
-Man, Lunar Pool, M.C. Kids, M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mad
-Max, Magic Darts, Magic Johnson's Fast Break, The Magic of Scheherazade,
-Magician, MagMax, Major League Baseball, Maniac Mansion, Mappy-Land,
-Marble Madness, Mario Is Missing!, Marvel's X-Men, Mechanized Attack, Mega
-Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Menace
-Beach, Mendel Palace, Metal Fighter, Metal Gear, Metal Mech, Metal Storm,
-Metroid, Mickey Mousecapade, Mickey's Adventures in Numberland, Mickey's
-Safari in Letterland, Micro Machines, Might and Magic, Mighty Bomb Jack,
-Mighty Final Fight, Mike Tyson's Punch-Out!!, Millipede, Milon's Secret
-Castle, Mission Cobra, Mission: Impossible, Monster in My Pocket, Monster
-Party, Monster Truck Rally, Moon Ranger, Motor City Patrol, Ms. Pac-Man,
-The Mutant Virus, Mystery Quest, NARC, NES Open Tournament Golf, NES Play
-Action Football, NFL Football, Nightshade, Ninja Crusaders, Ninja Gaiden,
-Ninja Gaiden II, Ninja Gaiden III, Ninja Kid, Nintendo World Cup,
-Nobunaga's Ambition, North & South, Operation Secret Storm, Operation
-Wolf, P'radikus Conflict, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
-Paperboy, Paperboy 2, Pesterminator: The Western Exterminator, Phantom
-Fighter, Pictionary, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon,
-Power Blade, Power Blade 2, Power Punch II, Predator, Prince of Persia,
-Princess Tomato in the Salad Kingdom, Pro Sport Hockey, Pro Wrestling,
-Punch-Out!!, Puzznic, Q*bert, Qix, R.B.I. Baseball, R.B.I. Baseball 2,
-R.B.I. Baseball 3, R.C. Pro-Am, R.C. Pro-Am II, Race America, Racket
-Attack, Rad Racer, Rad Racer II, Raid 2020, Raid on Bungeling Bay, Rainbow
-Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo, Rampage,
-Rampart, Renegade, Ring King, River City Ransom, Road Runner,
-RoadBlasters, Robo Warrior, RoboCop 2, RoboCop 3, Robodemons, Rock 'n
-Ball, Rocket Ranger, The Rocketeer, Rockin' Kats, Rollerball, Rollerblade
-Racer, Rolling Thunder, Romance of the Three Kingdoms, Romance of the
-Three Kingdoms II, Rush'n Attack, Rygar, Secret Scout in the Temple of
-Demise, Section Z, Seicross, Shadow of the Ninja, Shadowgate, Shatterhand,
-Shinobi, Shockwave, Shooting Range, Side Pocket, Silent Assault, Silent
-Service, Silkworm, Silver Surfer, The Simpsons: Bart vs. the Space
-Mutants, The Simpsons: Bart vs. the World, Skate or Die!, Ski or Die, Sky
-Kid, Sky Shark, Slalom, Smash T.V., Snake Rattle 'n' Roll, Snake's
-Revenge, Snoopy's Silly Sports Spectacular, Snow Bros., Solar Jetman: Hunt
-for the Golden Warpship, Solomon's Key, Solstice, Space Shuttle Project,
-Spelunker, Spot: The Video Game, Spy Hunter, Sqoon, Stadium Events, Star
-Force, Star Soldier, Star Voyager, Star Wars, Star Wars: The Empire
-Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger, Street
-Fighter 2010, Strider, Stunt Kids, Super C, Super Cars, Super Dodge Ball,
-Super Glove Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario
-Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
-Hunter, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
+'n' the Boys: Street Challenge, Crystal Mines, Crystalis, Cyberball,
+Cybernoid: The Fighting Machine, Dance Aerobics, Danny Sullivan's Indy
+Heat, Darkman, Darkwing Duck, Dash Galaxy in the Alien Asylum, Day
+Dreamin' Davey, Deadly Towers, Deathbots, Defender II, Defender of the
+Crown, Defenders of Dynatron City, Demon Sword, Desert Commander,
+Destination Earthstar, Destiny of an Emperor, Dick Tracy, Die Hard, Dig
+Dug II, Donkey Kong Classics, Donkey Kong Jr. Math, Double Dare, Double
+Dragon, Double Dragon II: The Revenge, Double Dragon III: The Sacred
+Stones, Double Dribble, Double Strike, Dr. Chaos, Dr. Jekyll and Mr. Hyde,
+Dragon Fighter, Dragon Spirit: The New Legend, Dragon Warrior, Dragon
+Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair,
+DuckTales, DuckTales 2, Dudes With Attitude, Dusty Diamond's All-Star
+Softball, Dynowarz: Destruction of Spondylus, Déjà Vu, Elevator Action,
+Eliminator Boat Duel, F-15 City War, F-15 Strike Eagle, Family Feud,
+Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final
+Fantasy, Fire 'n Ice, Fist of the North Star, Flight of the Intruder, The
+Flintstones: The Surprise at Dinosaur Peak!, Flying Warriors,
+Frankenstein: The Monster Returns, Friday the 13th, Fun House, G.I. Joe,
+Galaga, Galaxy 5000, Gargoyle's Quest II, Gauntlet, Gauntlet II, Gemfire,
+Genghis Khan, George Foreman's KO Boxing, Ghostbusters, Ghostbusters II,
+Ghosts 'n Goblins, Ghoul School, Goal!, Goal! Two, Godzilla: Monster of
+Monsters, Golf Grand Slam, Golgo 13: Top Secret Episode, The Goonies II,
+Gotcha! The Sport!, Gradius, Greg Norman's Golf Power, Gremlins 2: The New
+Batch, The Guardian Legend, Guerrilla War, Gun-Nac, Gun.Smoke, Gyruss,
+Harlem Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', High Speed,
+Hollywood Squares, Home Alone, Hook, Hudson Hawk, Hydlide, Ice Climber,
+Ice Hockey, Ikari Warriors, Image Fight, The Immortal, Impossible Mission
+II, Indiana Jones and the Temple of Doom, Indiana Jones and the Temple of
+Doom (Tengen), Infiltrator, Iron Tank, Ironsword: Wizards & Warriors II,
+Isolated Warrior, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe & Mac,
+John Elway's Quarterback, Journey to Silius, Joust, The Jungle Book,
+Jurassic Park, Kabuki: Quantum Fighter, Karate Champ, The Karate Kid,
+Karnov, Kick Master, Kickle Cubicle, Kid Klown in Night Mayor World, Kid
+Kool, Kid Niki: Radical Ninja, King Neptune's Adventure, King's Knight,
+King's Quest V, Kings of the Beach, Kirby's Adventure, Kiwi Kraze, Klash
+Ball, Knight Rider, Krazy Kreatures, The Krion Conquest, Krusty's Fun
+House, Kung Fu, Kung-Fu Heroes, L'Empereur, Laser Invasion, Last Action
+Hero, Lee Trevino's Fighting Golf, Legacy of the Wizard, Legend of the
+Ghost Lion, The Legend of Zelda, Legendary Wings, Legends of the Diamond,
+Lemmings, Lethal Weapon, Life Force, The Little Mermaid, Little Nemo: The
+Dream Master, Little Ninja Brothers, Little Samson, Lode Runner, Loopz,
+Low G Man: The Low Gravity Man, Lunar Pool, M.C. Kids, M.U.L.E.,
+M.U.S.C.L.E.: Tag Team Match, Mad Max, Magic Darts, Magic Johnson's Fast
+Break, The Magic of Scheherazade, Magician, MagMax, Major League Baseball,
+Maniac Mansion, Mappy-Land, Marble Madness, Mario Is Missing!, Marvel's
+X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4,
+Mega Man 5, Mega Man 6, Menace Beach, Mendel Palace, Metal Fighter, Metal
+Gear, Metal Mech, Metal Storm, Metroid, Mickey Mousecapade, Mickey's
+Adventures in Numberland, Mickey's Safari in Letterland, Micro Machines,
+Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's
+Punch-Out!!, Millipede, Milon's Secret Castle, Mission Cobra, Mission:
+Impossible, Monster in My Pocket, Monster Party, Monster Truck Rally, Moon
+Ranger, Motor City Patrol, Ms. Pac-Man, The Mutant Virus, Mystery Quest,
+NARC, NES Open Tournament Golf, NES Play Action Football, NFL Football,
+Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
+III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition, North & South,
+Operation Secret Storm, Operation Wolf, P'radikus Conflict, Pac-Man,
+Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
+Pesterminator: The Western Exterminator, Phantom Fighter, Pictionary,
+Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon, Power Blade, Power
+Blade 2, Power Punch II, Predator, Prince of Persia, Princess Tomato in
+the Salad Kingdom, Pro Sport Hockey, Pro Wrestling, Punch-Out!!, Puzznic,
+Q*bert, Qix, R.B.I. Baseball, R.B.I. Baseball 2, R.B.I. Baseball 3, R.C.
+Pro-Am, R.C. Pro-Am II, Race America, Racket Attack, Rad Racer, Rad Racer
+II, Raid 2020, Raid on Bungeling Bay, Rainbow Islands: The Story of Bubble
+Bobble 2, Rally Bike, Rambo, Rampage, Rampart, Renegade, Ring King, River
+City Ransom, Road Runner, RoadBlasters, Robo Warrior, RoboCop 2, RoboCop
+3, Robodemons, Rock 'n Ball, Rocket Ranger, The Rocketeer, Rockin' Kats,
+Rollerball, Rollerblade Racer, Rolling Thunder, Romance of the Three
+Kingdoms, Romance of the Three Kingdoms II, Rush'n Attack, Rygar, Secret
+Scout in the Temple of Demise, Section Z, Seicross, Shadow of the Ninja,
+Shadowgate, Shatterhand, Shinobi, Shockwave, Shooting Range, Side Pocket,
+Silent Assault, Silent Service, Silkworm, Silver Surfer, The Simpsons:
+Bart vs. the Space Mutants, The Simpsons: Bart vs. the World, Skate or
+Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., Snake Rattle 'n'
+Roll, Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow Bros.,
+Solar Jetman: Hunt for the Golden Warpship, Solomon's Key, Solstice, Space
+Shuttle Project, Spelunker, Spot: The Video Game, Spy Hunter, Sqoon,
+Stadium Events, Star Force, Star Soldier, Star Voyager, Star Wars, Star
+Wars: The Empire Strikes Back, Starship Hector, StarTropics, Stealth ATF,
+Stinger, Street Fighter 2010, Strider, Stunt Kids, Super C, Super Cars,
+Super Dodge Ball, Super Glove Ball, Super Mario Bros., Super Mario Bros.
+2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint,
+Super Spy Hunter, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
 Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball, Tecmo Bowl, Tecmo
 NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage Mutant
 Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage
