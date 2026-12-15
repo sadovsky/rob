@@ -1723,11 +1723,13 @@ class Tracer:
             return self.cur_line - 1, 1
         return self.cur_line, 2
 
-    def _mid_scroll(self, v):
+    def _mid_scroll(self, v, late=0):
         """Note a scroll change made while the picture is being drawn (a
         raster split), for lab.py's renderer. A horizontal change (PPUCTRL,
         the first PPUSCROLL write) moves X from the next line on; a PPUADDR
-        write points the PPU at a new row and column at once."""
+        write points the PPU at a new row and column at once, as does
+        rendering coming back on after one made while it was off (`late`:
+        lines to add then if the place in the line isn't known)."""
         cur, part = self._beam()
         if cur < 0 or not self.mask & 0x18:
             return
@@ -1737,7 +1739,9 @@ class Tracer:
             x = (v & 31) * 8 + (self.scx & 7)
             y = ((v >> 5) & 31) * 8 + ((v >> 12) & 7)
             line = cur
-            if part == 1:                     # the PPU still steps down a row
+            if part == 0:
+                line += late
+            elif part == 1:                   # the PPU still steps down a row
                 y += 1                      # before the next line
             elif part == 2:                   # drawn from this row
                 line -= 1
@@ -1816,12 +1820,7 @@ class Tracer:
                         # while it was off (a status bar set up in a
                         # blanked gap): the picture goes on from there.
                         self._blank_addr = False
-                        v = self.vaddr
-                        self.scroll_log.append((
-                            self.cur_line + self._mask_next,
-                            (v & 31) * 8 + (self.scx & 7),
-                            ((v >> 5) & 31) * 8 + ((v >> 12) & 7),
-                            (v >> 10) & 3, self.ctrl))
+                        self._mid_scroll(self.vaddr, self._mask_next)
             elif r == 3:
                 self.oamaddr = val
             elif r == 4:
