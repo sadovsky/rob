@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and sixty-six of those were then annotated in depth by experiment with
+Five hundred and sixty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -247,13 +247,13 @@ Trick Shooting, Base Wars, Baseball Simulator 1.000, Baseball Stars,
 Baseball Stars II, Bases Loaded, Bases Loaded 3, Bases Loaded 4, Bases
 Loaded II, Batman, Batman: Return of the Joker, Battle Chess, The Battle
 of Olympus, Battle Tank, Battletoads, Battletoads & Double Dragon, Bee 52,
-Best of the Best: Championship Karate, Bible Adventures, Big Nose Freaks
-Out, Big Nose the Caveman, Bigfoot, Bill & Ted's Excellent Video Game
-Adventure, Bill Elliott's NASCAR Challenge, Bionic Commando, Blades of
-Steel, Blaster Master, Bo Jackson Baseball, Bomberman, Bomberman II,
-Bonk's Adventure, Boulder Dash, A Boy and His Blob, Bram Stoker's Dracula,
-BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky O'Hare, The Bugs
-Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal,
+Beetlejuice, Best of the Best: Championship Karate, Bible Adventures, Big
+Nose Freaks Out, Big Nose the Caveman, Bigfoot, Bill & Ted's Excellent
+Video Game Adventure, Bill Elliott's NASCAR Challenge, Bionic Commando,
+Blades of Steel, Blaster Master, Bo Jackson Baseball, Bomberman, Bomberman
+II, Bonk's Adventure, Boulder Dash, A Boy and His Blob, Bram Stoker's
+Dracula, BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky O'Hare, The
+Bugs Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal,
 Caesar's Palace, California Games, Capcom's Gold Medal Challenge '92,
 Captain America and the Avengers, Captain Planet and the Planeteers,
 Captain SkyHawk, Casino Kid, Casino Kid 2, Castelian, Castle of Deceit,
