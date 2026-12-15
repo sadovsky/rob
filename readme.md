@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and sixty-nine of those were then annotated in depth by experiment with
+Five hundred and seventy of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -349,7 +349,7 @@ Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger, Street
 Fighter 2010, Strider, Stunt Kids, Super C, Super Cars, Super Dodge Ball,
 Super Glove Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario
 Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
-Hunter, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
+Hunter, Superman, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
 Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball, Tecmo Bowl, Tecmo
 NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage Mutant
 Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage
