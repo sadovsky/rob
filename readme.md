@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Five hundred and sixty-seven of those were then annotated in depth by experiment with
+Five hundred and sixty-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -293,23 +293,23 @@ Hollywood Squares, Home Alone, Hook, Hudson Hawk, Hydlide, Ice Climber,
 Ice Hockey, Ikari Warriors, Image Fight, The Immortal, Impossible Mission
 II, Indiana Jones and the Temple of Doom, Indiana Jones and the Temple of
 Doom (Tengen), Infiltrator, Iron Tank, Ironsword: Wizards & Warriors II,
-Isolated Warrior, Jackal, Jackie Chan's Action Kung Fu, Jaws, Joe & Mac,
-John Elway's Quarterback, Journey to Silius, Joust, The Jungle Book,
-Jurassic Park, Kabuki: Quantum Fighter, Karate Champ, The Karate Kid,
-Karnov, Kick Master, Kickle Cubicle, Kid Klown in Night Mayor World, Kid
-Kool, Kid Niki: Radical Ninja, King Neptune's Adventure, King's Knight,
-King's Quest V, Kings of the Beach, Kirby's Adventure, Kiwi Kraze, Klash
-Ball, Knight Rider, Krazy Kreatures, The Krion Conquest, Krusty's Fun
-House, Kung Fu, Kung-Fu Heroes, L'Empereur, Laser Invasion, Last Action
-Hero, The Last Ninja, Lee Trevino's Fighting Golf, Legacy of the Wizard,
-Legend of the Ghost Lion, The Legend of Zelda, Legendary Wings, Legends of
-the Diamond, Lemmings, Lethal Weapon, Life Force, The Little Mermaid,
-Little Nemo: The Dream Master, Little Ninja Brothers, Little Samson, Lode
-Runner, Loopz, Low G Man: The Low Gravity Man, Lunar Pool, M.C. Kids,
-M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mad Max, Magic Darts, Magic
-Johnson's Fast Break, The Magic of Scheherazade, Magician, MagMax, Major
-League Baseball, Maniac Mansion, Mappy-Land, Marble Madness, Mario Is
-Missing!, Marvel's X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega
+Isolated Warrior, Jackal, Jackie Chan's Action Kung Fu, James Bond Jr,
+Jaws, Joe & Mac, John Elway's Quarterback, Journey to Silius, Joust, The
+Jungle Book, Jurassic Park, Kabuki: Quantum Fighter, Karate Champ, The
+Karate Kid, Karnov, Kick Master, Kickle Cubicle, Kid Klown in Night Mayor
+World, Kid Kool, Kid Niki: Radical Ninja, King Neptune's Adventure, King's
+Knight, King's Quest V, Kings of the Beach, Kirby's Adventure, Kiwi Kraze,
+Klash Ball, Knight Rider, Krazy Kreatures, The Krion Conquest, Krusty's
+Fun House, Kung Fu, Kung-Fu Heroes, L'Empereur, Laser Invasion, Last
+Action Hero, The Last Ninja, Lee Trevino's Fighting Golf, Legacy of the
+Wizard, Legend of the Ghost Lion, The Legend of Zelda, Legendary Wings,
+Legends of the Diamond, Lemmings, Lethal Weapon, Life Force, The Little
+Mermaid, Little Nemo: The Dream Master, Little Ninja Brothers, Little
+Samson, Lode Runner, Loopz, Low G Man: The Low Gravity Man, Lunar Pool,
+M.C. Kids, M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mad Max, Magic Darts,
+Magic Johnson's Fast Break, The Magic of Scheherazade, Magician, MagMax,
+Major League Baseball, Maniac Mansion, Mappy-Land, Marble Madness, Mario
+Is Missing!, Marvel's X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega
 Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Menace Beach, Mendel Palace,
 Metal Fighter, Metal Gear, Metal Mech, Metal Storm, Metroid, Mickey
 Mousecapade, Mickey's Adventures in Numberland, Mickey's Safari in
