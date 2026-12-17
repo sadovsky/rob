@@ -1,0 +1,190 @@
+diff --git a/core/debug/cpuhook.c b/core/debug/cpuhook.c
+index 4f57c39..f9bf960 100644
+--- a/core/debug/cpuhook.c
++++ b/core/debug/cpuhook.c
+@@ -50,4 +50,36 @@ void set_cpu_hook(unsigned int(*hook)(hook_type_t type, int width, unsigned int
+ 	cpu_hook = hook;
+ }
+ 
+-#endif /* HOOK_CPU */
+\ No newline at end of file
++/* rob: registers and memory areas for an outside debugger */
++#include "shared.h"
++void rob_m68k_regs(unsigned int *out)
++{
++  int i;
++  for (i = 0; i < 16; i++) out[i] = m68k.dar[i];
++  out[16] = m68k.pc;
++  out[17] = m68k_get_reg(M68K_REG_SR);
++}
++
++void rob_m68k_set_reg(int i, unsigned int v)
++{
++  if (i < 16) m68k.dar[i] = v;
++}
++
++void *rob_ptr(int which)
++{
++  switch (which)
++  {
++    case 0: return work_ram;
++    case 1: return vram;
++    case 2: return cram;
++    case 3: return vsram;
++    case 4: return reg;
++    case 5: return zram;
++    case 6: return sram.sram;
++    case 7: return cart.rom;
++  }
++  return 0;
++}
++
++
++#endif /* HOOK_CPU */
+diff --git a/core/debug/cpuhook.h b/core/debug/cpuhook.h
+index c800057..eb7e81f 100644
+--- a/core/debug/cpuhook.h
++++ b/core/debug/cpuhook.h
+@@ -80,7 +80,7 @@ typedef enum {
+ 
+ /* CPU hook is called on read, write, and execute.
+  */
+-unsigned int (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int value);
++extern unsigned int (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int value);
+ 
+ /* Use set_cpu_hook() to assign a callback that can process the data provided
+  * by cpu_hook().
+diff --git a/core/m68k/m68kcpu.c b/core/m68k/m68kcpu.c
+index 999638d..ba06ece 100644
+--- a/core/m68k/m68kcpu.c
++++ b/core/m68k/m68kcpu.c
+@@ -284,6 +284,14 @@ void m68k_run(unsigned int cycles)
+   /* Return point for when we have an address error (TODO: use goto) */
+   m68ki_set_address_error_trap() /* auto-disable (see m68kcpu.h) */
+ 
++  /* a second address error inside the first one halts the CPU for good: without this the trap above is taken
++     again and again and the frame never ends */
++  if (CPU_STOPPED & STOP_LEVEL_HALT)
++  {
++    m68k.cycles = cycles;
++    return;
++  }
++
+ #ifdef LOGERROR
+   error("[%d][%d] m68k run to %d cycles (%x), irq mask = %x (%x)\n", v_counter, m68k.cycles, cycles, m68k.pc,FLAG_INT_MASK, CPU_INT_LEVEL);
+ #endif
+diff --git a/core/m68k/m68kcpu.h b/core/m68k/m68kcpu.h
+index da20b21..303c75c 100644
+--- a/core/m68k/m68kcpu.h
++++ b/core/m68k/m68kcpu.h
+@@ -538,9 +538,19 @@
+ #define m68ki_read_imm_8() MASK_OUT_ABOVE_8(m68ki_read_imm_16())
+ 
+ /* Map PC-relative reads */
++#ifdef HOOK_CPU
++/* rob: report PC-relative data reads to the hook as well */
++static inline unsigned int rob_pcrel_8(unsigned int a)  { unsigned int v = m68k_read_pcrelative_8(a);  if (cpu_hook) cpu_hook(HOOK_M68K_R, 1, a, v); return v; }
++static inline unsigned int rob_pcrel_16(unsigned int a) { unsigned int v = m68k_read_pcrelative_16(a); if (cpu_hook) cpu_hook(HOOK_M68K_R, 2, a, v); return v; }
++static inline unsigned int rob_pcrel_32(unsigned int a) { unsigned int v = m68k_read_pcrelative_32(a); if (cpu_hook) cpu_hook(HOOK_M68K_R, 4, a, v); return v; }
++#define m68ki_read_pcrel_8(A) rob_pcrel_8(A)
++#define m68ki_read_pcrel_16(A) rob_pcrel_16(A)
++#define m68ki_read_pcrel_32(A) rob_pcrel_32(A)
++#else
+ #define m68ki_read_pcrel_8(A) m68k_read_pcrelative_8(A)
+ #define m68ki_read_pcrel_16(A) m68k_read_pcrelative_16(A)
+ #define m68ki_read_pcrel_32(A) m68k_read_pcrelative_32(A)
++#endif
+ 
+ 
+ /* ======================================================================== */
+@@ -863,7 +873,7 @@ INLINE uint m68ki_read_8(uint address)
+ 
+ #ifdef HOOK_CPU
+   if (UNLIKELY(cpu_hook))
+-    val = cpu_hook(HOOK_M68K_R, 1, address, val);
++    cpu_hook(HOOK_M68K_R, 1, address, val);
+ #endif
+ 
+   return val;
+@@ -883,7 +893,7 @@ INLINE uint m68ki_read_16(uint address)
+ 
+ #ifdef HOOK_CPU
+   if (UNLIKELY(cpu_hook))
+-    val = cpu_hook(HOOK_M68K_R, 2, address, val);
++    cpu_hook(HOOK_M68K_R, 2, address, val);
+ #endif
+ 
+   return val;
+@@ -907,7 +917,7 @@ INLINE uint m68ki_read_32(uint address)
+ 
+ #ifdef HOOK_CPU
+   if (UNLIKELY(cpu_hook))
+-    val = cpu_hook(HOOK_M68K_R, 4, address, val);
++    cpu_hook(HOOK_M68K_R, 4, address, val);
+ #endif
+ 
+   return val;
+@@ -921,7 +931,7 @@ INLINE void m68ki_write_8(uint address, uint value)
+ 
+ #ifdef HOOK_CPU
+   if (UNLIKELY(cpu_hook))
+-    value = cpu_hook(HOOK_M68K_W, 1, address, value);
++    cpu_hook(HOOK_M68K_W, 1, address, value);
+ #endif
+ 
+   temp = &m68ki_cpu.memory_map[((address)>>16)&0xff];
+@@ -944,7 +954,7 @@ INLINE void m68ki_write_16(uint address, uint value)
+ 
+ #ifdef HOOK_CPU
+   if (UNLIKELY(cpu_hook))
+-    value = cpu_hook(HOOK_M68K_W, 2, address, value);
++    cpu_hook(HOOK_M68K_W, 2, address, value);
+ #endif
+ 
+   temp = &m68ki_cpu.memory_map[((address)>>16)&0xff];
+@@ -967,7 +977,7 @@ INLINE void m68ki_write_32(uint address, uint value)
+ 
+ #ifdef HOOK_CPU
+   if (UNLIKELY(cpu_hook))
+-    value = cpu_hook(HOOK_M68K_W, 4, address, value);
++    cpu_hook(HOOK_M68K_W, 4, address, value);
+ #endif
+ 
+   temp = &m68ki_cpu.memory_map[((address)>>16)&0xff];
+diff --git a/libretro/link.T b/libretro/link.T
+index b0c262d..8bedfee 100644
+--- a/libretro/link.T
++++ b/libretro/link.T
+@@ -1,5 +1,5 @@
+ {
+-   global: retro_*;
++   global: retro_*; set_cpu_hook; rob_*;
+    local: *;
+ };
+ 
+diff --git a/libretro/osd.h b/libretro/osd.h
+index 892028d..73bb347 100644
+--- a/libretro/osd.h
++++ b/libretro/osd.h
+@@ -135,6 +135,7 @@ typedef struct
+   uint8 no_sprite_limit;
+   uint8 enhanced_vscroll;
+   uint8 enhanced_vscroll_limit;
++  uint8 sprites_always_on_top; /* rob: BizHawk fork field */
+   uint8 cd_latency;
+ #ifdef USE_PER_SOUND_CHANNELS_CONFIG
+   unsigned int psg_ch_volumes[4];
+diff --git a/libretro/scrc32.c b/libretro/scrc32.c
+index 4cef4c9..4c766ad 100644
+--- a/libretro/scrc32.c
++++ b/libretro/scrc32.c
+@@ -117,3 +117,9 @@ unsigned long crc32(unsigned long crc, const unsigned char *buf, unsigned int le
+ }
+ 
+ #endif
++
++/* rob: switches BizHawk's cinterface.c defines, at BizHawk's defaults */
++int cinterface_force_sram = 0;
++int cinterface_render_bga = 1, cinterface_render_bgb = 1, cinterface_render_bgw = 1, cinterface_render_obj = 1;
++unsigned char cinterface_custom_backdrop = 0;
++unsigned int cinterface_custom_backdrop_color = 0;

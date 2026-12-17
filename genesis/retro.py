@@ -51,6 +51,9 @@ VARS = {b"genesis_plus_gx_region_detect": b"auto", b"genesis_plus_gx_addr_error"
         b"genesis_plus_gx_force_dtack": b"enabled", b"genesis_plus_gx_overscan": b"disabled",
         b"genesis_plus_gx_render": b"single field", b"genesis_plus_gx_frameskip": b"disabled",
         b"genesis_plus_gx_overclock": b"100%", b"genesis_plus_gx_no_sprite_limit": b"disabled"}
+# for the cores of build_bizhawk_core.sh: BizHawk's default sound chip. The game's waits on the chip are part
+# of the CPU timing, and left unset the libretro front end leaves the chip in a mode of its own.
+VARS_BIZHAWK = {b"genesis_plus_gx_ym2612": b"mame (ym2612)"}
 T_EXEC, T_READ, T_WRITE = 1, 2, 4
 CODE, DATA, TARGET = 1, 2, 4
 
@@ -130,6 +133,8 @@ class Core:
         self._keep = []
         self._dir = C.c_char_p(self._tmp.encode())
         vars_ = dict(VARS)
+        if os.path.basename(os.path.dirname(os.path.abspath(path))) == "genesis-bizhawk":
+            vars_.update(VARS_BIZHAWK)
         vars_.update(variables or {})
 
         ENV = C.CFUNCTYPE(C.c_bool, C.c_uint, C.c_void_p)

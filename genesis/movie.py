@@ -128,8 +128,16 @@ def _gmv_byte(p):
     return v ^ 0xFF
 
 
+# BizHawk 2.11.1's default sync settings for Genplus-gx: 3-button pads, MAME YM2612 (what build_bizhawk_core.sh matches)
+GPGX_SYNC = ('{"o":{"$type":"BizHawk.Emulation.Cores.Consoles.Sega.gpgx.GPGX+GPGXSyncSettings, BizHawk.Emulation.Cores",'
+             '"UseSixButton":false,"ControlTypeLeft":1,"ControlTypeRight":1,"Region":0,"ForceVDP":0,"LoadBIOS":false,'
+             '"Overscan":0,"GGExtra":false,"SMSFMSoundChip":1,"GenesisFMSoundChip":0,"Filter":1,"LowPassRange":26214,'
+             '"LowFreq":880,"HighFreq":5000,"LowGain":1.0,"MidGain":1.0,"HighGain":1.0,"BackdropColor":4294902015,'
+             '"SpritesAlwaysOnTop":false}}')
+
+
 def save_bk2(path, frames, rom_sha1, rom_name, core="Genplus-gx", author="", comments="", syncsettings=None,
-             emu_version="Version 2.9.1", rerecords=0):
+             emu_version="Version 2.11.1", rerecords=0):
     """A 3-button, one-pad BizHawk movie from power-on."""
     key = "LogKey:#Reset|Power|#P1 Up|P1 Down|P1 Left|P1 Right|P1 A|P1 B|P1 C|P1 Start|"
     rows = ["[Input]", key]
@@ -151,7 +159,7 @@ def save_bk2(path, frames, rom_sha1, rom_name, core="Genplus-gx", author="", com
         z.writestr("Header.txt", "\r\n".join(header) + "\r\n")
         z.writestr("Comments.txt", comments)
         z.writestr("Subtitles.txt", "")
-        z.writestr("SyncSettings.json", syncsettings or "")
+        z.writestr("SyncSettings.json", syncsettings or GPGX_SYNC)
         z.writestr("Input Log.txt", "\r\n".join(rows) + "\r\n")
 
 
