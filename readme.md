@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and eighteen of those were then annotated in depth by experiment with
+Six hundred and nineteen of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -273,11 +273,11 @@ Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days of
 Thunder, Deadly Towers, Deathbots, Defender II, Defender of the Crown,
 Defenders of Dynatron City, Demon Sword, Desert Commander, Destination
 Earthstar, Destiny of an Emperor, Dick Tracy, Die Hard, Dig Dug II, Dirty
-Harry, Donkey Kong Classics, Donkey Kong Jr. Math, Double Dare, Double
-Dragon, Double Dragon II: The Revenge, Double Dragon III: The Sacred
-Stones, Double Dribble, Double Strike, Dr. Chaos, Dr. Jekyll and Mr. Hyde,
-Dragon Fighter, Dragon Spirit: The New Legend, Dragon Warrior, Dragon
-Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair,
+Harry, Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr. Math, Double
+Dare, Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
+Sacred Stones, Double Dribble, Double Strike, Dr. Chaos, Dr. Jekyll and
+Mr. Hyde, Dragon Fighter, Dragon Spirit: The New Legend, Dragon Warrior,
+Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair,
 DuckTales, DuckTales 2, Dudes With Attitude, Dusty Diamond's All-Star
 Softball, Dynowarz: Destruction of Spondylus, Déjà Vu, Elevator Action,
 Eliminator Boat Duel, Excitebike, F-15 City War, F-15 Strike Eagle, Family
