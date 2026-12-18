@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and twenty-one of those were then annotated in depth by experiment with
+Six hundred and twenty-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -264,8 +264,8 @@ Castlevania, Castlevania II: Simon's Quest, Castlevania III: Dracula's
 Curse, Caveman Games, Challenge of the Dragon, Championship Bowling,
 Championship Pool, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale
 Rescue Rangers 2, Chubby Cherub, Circus Caper, Circus Charlie, City
-Connection, Clash at Demonhead, Cliffhanger, Cobra Command, Cobra
-Triangle, Code Name: Viper, Commando, Conan: The Mysteries of Time,
+Connection, Clash at Demonhead, Cliffhanger, Clu Clu Land, Cobra Command,
+Cobra Triangle, Code Name: Viper, Commando, Conan: The Mysteries of Time,
 Conflict, Conquest of the Crystal Palace, Contra, Contra Force, Cool
 World, Cowboy Kid, Crash 'n' the Boys: Street Challenge, Crystal Mines,
 Crystalis, Cyberball, Cybernoid: The Fighting Machine, Dance Aerobics,
