@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and thirty-eight of those were then annotated in depth by experiment with
+Six hundred and thirty-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -437,25 +437,25 @@ Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow
 Bros., Soccer, Solar Jetman: Hunt for the Golden Warpship, Solomon's Key,
 Solstice, Space Shuttle Project, Spelunker, Spider-Man: Return of the
 Sinister Six, Spot: The Video Game, Spy Hunter, Spy vs. Spy, Sqoon,
-Stadium Events, Star Force, Star Soldier, Star Trek: 25th Anniversary,
-Star Trek: The Next Generation, Star Voyager, Star Wars, Star Wars: The
-Empire Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger,
-Street Fighter 2010, Strider, Stunt Kids, Super C, Super Cars, Super Dodge
-Ball, Super Glove Ball, Super Mario Bros., Super Mario Bros. 2, Super
-Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
-Hunter, Superman, Swamp Thing, Sword Master, Swords and Serpents, Tag Team
-Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball, Tecmo Bowl, Tecmo
-NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage Mutant
-Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage
-Mutant Ninja Turtles: Tournament Fighters, Tennis, The Terminator,
-Terminator 2: Judgment Day, Terra Cresta, Tetris, Tetris 2, The Three
-Stooges, Thunder & Lightning, Thunderbirds, Thundercade, Tiger-Heli, Tiles
-of Fate, Time Lord, Times of Lore, Tiny Toon Adventures, Tiny Toon
-Adventures 2: Trouble in Wackyland, Tiny Toon Adventures Cartoon Workshop,
-TMNT III: The Manhattan Project, To the Earth, Toki, Tom & Jerry (and
-Tuffy), Tombs & Treasure, Toobin', Top Gun, Top Gun: The Second Mission,
-Total Recall, Totally Rad, Touch Down Fever, Toxic Crusaders, Track &
-Field, Track & Field II, Treasure Master, Trog!, Trojan, Trolls on
+Stack-Up, Stadium Events, Star Force, Star Soldier, Star Trek: 25th
+Anniversary, Star Trek: The Next Generation, Star Voyager, Star Wars, Star
+Wars: The Empire Strikes Back, Starship Hector, StarTropics, Stealth ATF,
+Stinger, Street Fighter 2010, Strider, Stunt Kids, Super C, Super Cars,
+Super Dodge Ball, Super Glove Ball, Super Mario Bros., Super Mario Bros.
+2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint,
+Super Spy Hunter, Superman, Swamp Thing, Sword Master, Swords and
+Serpents, Tag Team Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball,
+Tecmo Bowl, Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling,
+Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade
+Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Tennis, The
+Terminator, Terminator 2: Judgment Day, Terra Cresta, Tetris, Tetris 2,
+The Three Stooges, Thunder & Lightning, Thunderbirds, Thundercade,
+Tiger-Heli, Tiles of Fate, Time Lord, Times of Lore, Tiny Toon Adventures,
+Tiny Toon Adventures 2: Trouble in Wackyland, Tiny Toon Adventures Cartoon
+Workshop, TMNT III: The Manhattan Project, To the Earth, Toki, Tom & Jerry
+(and Tuffy), Tombs & Treasure, Toobin', Top Gun, Top Gun: The Second
+Mission, Total Recall, Totally Rad, Touch Down Fever, Toxic Crusaders,
+Track & Field, Track & Field II, Treasure Master, Trog!, Trojan, Trolls on
 Treasure Island, Twin Cobra, Twin Eagle, Ultima: Exodus, Ultimate Air
 Combat, Ultimate Basketball, Ultimate League Soccer, The Ultimate
 Stuntman, Uncharted Waters, Uninvited, The Untouchables, Urban Champion,
