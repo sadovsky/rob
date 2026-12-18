@@ -10,7 +10,7 @@ what code and RAM mean, on the Gambatte core (gambatte.py) with the tracer.
     lab.py game.gb bp 03:4A2F "idle*60" --from play.state      # registers each time PC gets there
     lab.py game.gb calls "A*2 idle*10" --from play.state       # routines entered, with counts
     lab.py game.gb cover "movie:run.bk2" --trace game.trace.json   # merge what ran into the trace
-    lab.py game.gb explore 200000 --trace game.trace.json      # coverage-guided play, any game
+    lab.py game.gb explore 200000 --trace game.trace.json      # coverage-guided play, any game (--seconds N caps it)
     lab.py game.gb dump C0A0 64 --from play.state
     lab.py game.gb search 2A,C8 --from play.state              # bytes in RAM
 
@@ -95,7 +95,8 @@ class Names:
         self._bisect = bisect
         self.rom, self.ram, self.starts = {}, {}, []
         if path and os.path.exists(path):
-            j = json.load(open(path))
+            import disasm
+            j = disasm.load_listing(path)
             self.rom = {gambatte.rom_offset(k): v for k, v in j["names"].items()}
             for k, v in j.get("ram", {}).items():
                 if v.get("name"):
@@ -318,7 +319,9 @@ def cmd_explore(a):
     weights = [6, 4, 3, 1, 5, 2, 2, 2, 4, 3, 2, 1, 1, 1, 3]
     report = budget // 10 or 1
     next_report = report
-    while used < budget:
+    import time
+    deadline = time.time() + a.seconds if a.seconds else None
+    while used < budget and not (deadline and time.time() > deadline):
         tot = sum(p[1] for p in pool)
         r = rng.random() * tot
         for entry in pool:
@@ -409,6 +412,7 @@ def main():
     ap.add_argument("--cols", type=int, default=6, help="strip: pictures across")
     ap.add_argument("--seed", type=int, default=1, help="explore: random seed")
     ap.add_argument("--pool", type=int, default=200, help="explore: states kept")
+    ap.add_argument("--seconds", type=float, default=0, help="explore: stop after this long even if frames remain")
     a = ap.parse_args()
     globals()["cmd_" + a.cmd](a)
 

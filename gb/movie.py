@@ -81,9 +81,15 @@ def load(path):
 def describe(info):
     """What the movie needs to sync: model, boot ROM, frame mode."""
     ss = info.get("syncsettings", {})
-    return {"core": info.get("Core"), "bios": bool(ss.get("EnableBIOS")),
-            "console": CONSOLE_MODES.get(ss.get("ConsoleMode", 0), "?"),
-            "frame_mode": FRAME_MODES.get(ss.get("FrameLength", 0), "?"),
+    # before BizHawk 2.6 there was no EnableBIOS setting (the firmware named in the header was used),
+    # GBA mode was "GBACGB" and the frame mode a flag
+    firmware = any("Firmware" in k for k in info)
+    console = CONSOLE_MODES.get(ss.get("ConsoleMode", 0), "?")
+    if ss.get("GBACGB"):
+        console = "gba"
+    mode = "equal" if ss.get("EqualLengthFrames") else FRAME_MODES.get(ss.get("FrameLength", 0), "?")
+    return {"core": info.get("Core"), "bios": bool(ss.get("EnableBIOS", firmware)),
+            "console": console, "frame_mode": mode,
             "from_state": bool(info.get("from_state") or info.get("StartsFromSavestate")),
             "from_saveram": bool(info.get("StartsFromSaveRam")),
             "sha1": info.get("SHA1", "").replace("SHA1:", "").lower()}

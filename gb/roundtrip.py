@@ -88,7 +88,7 @@ def data_bytes(text, resolve):
 
 def main():
     rom = open(sys.argv[1], "rb").read()
-    j = json.load(open(sys.argv[2]))
+    j = disasm.load_listing(sys.argv[2])
     bad, out = check(rom, j)
     for ln in out[:20]:
         print(ln)

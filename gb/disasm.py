@@ -847,8 +847,18 @@ def main():
             f.write("\n".join(render(j, rom=rom)) + "\n")
 
 
+def load_listing(path):
+    """A listing written by --json or by batch.py (plain or .gz)."""
+    if path.endswith(".gz"):
+        import gzip
+        with gzip.open(path, "rt") as f:
+            return json.load(f)
+    with open(path) as f:
+        return json.load(f)
+
+
 def query(path, cmd, n=40):
-    j = json.load(open(path))
+    j = load_listing(path)
     if not cmd:
         print(json.dumps(j["_meta"], indent=1))
         return

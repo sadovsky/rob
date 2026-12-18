@@ -4,18 +4,20 @@
     batch.py /path/to/roms --out ../../dissassembly/GB [--explore 2000000] [--only SLUG ...]
 
 Per game (named from the file name without its region tags: "Wario Land 3
-(USA).gbc" -> wario-land-3) it writes under OUT:
+(USA).gbc" -> wario-land-3; two files with one name get -gb / -gbc) it writes
+under OUT:
 
     traces/SLUG.trace.json     execution log; made with `lab.py explore` when
                                missing or when --explore is given (merged in)
     labels/SLUG.labels.json    names and comments; created empty, never overwritten
-    json/SLUG.json             the listing as data
+    json/SLUG.json.gz          the listing as data (gzip; the tools read it as it is)
     text/SLUG.txt              the listing as text
     results.json               per-game statistics, round-trip result included
 
 No ROM bytes are copied except as they appear in a listing.
 """
 import argparse
+import gzip
 import json
 import os
 import re
@@ -31,7 +33,7 @@ import roundtrip  # noqa: E402
 def slug(name):
     base = os.path.splitext(os.path.basename(name))[0]
     base = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", base)
-    base = base.replace("&", "and")
+    base = base.replace("&", "and").replace("'", "")
     return re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
 
 
@@ -47,24 +49,43 @@ def main():
     ap.add_argument("--explore", type=int, default=0, help="frames of coverage-guided play to add to each trace")
     ap.add_argument("--first", type=int, default=2000000, help="frames to explore when a game has no trace yet")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--seconds", type=float, default=0, help="wall-clock cap on each exploration")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="explorations run side by side")
     a = ap.parse_args()
     for d in ("traces", "labels", "json", "text"):
         os.makedirs(os.path.join(a.out, d), exist_ok=True)
     res_path = os.path.join(a.out, "results.json")
     results = json.load(open(res_path)) if os.path.exists(res_path) else {}
-    for fn in sorted(os.listdir(a.roms)):
-        if not fn.lower().endswith((".gb", ".gbc")):
+    files = sorted(f for f in os.listdir(a.roms) if f.lower().endswith((".gb", ".gbc")))
+    slugs = [slug(f) for f in files]
+    games = []
+    for fn, s in zip(files, slugs):
+        if slugs.count(s) > 1:
+            s += "-" + fn.rsplit(".", 1)[1].lower()
+        if not a.only or s in a.only:
+            games.append((fn, s))
+    # traces first, several at a time
+    running = []
+    for fn, s in games:
+        trace = os.path.join(a.out, "traces", s + ".trace.json")
+        frames = a.explore or (0 if os.path.exists(trace) else a.first)
+        if not frames:
             continue
-        s = slug(fn)
-        if a.only and s not in a.only:
-            continue
+        while len(running) >= a.jobs:
+            running = [p for p in running if p.poll() is None]
+            if len(running) >= a.jobs:
+                running[0].wait()
+        print("exploring %s for %d frames" % (s, frames), flush=True)
+        running.append(subprocess.Popen([sys.executable, os.path.join(HERE, "lab.py"), os.path.join(a.roms, fn),
+                                         "explore", str(frames), "--trace", trace] +
+                                        (["--seconds", str(a.seconds)] if a.seconds else []),
+                                        stdout=subprocess.DEVNULL))
+    for p in running:
+        p.wait()
+    for fn, s in games:
         path = os.path.join(a.roms, fn)
         trace = os.path.join(a.out, "traces", s + ".trace.json")
         labels = os.path.join(a.out, "labels", s + ".labels.json")
-        frames = a.explore or (0 if os.path.exists(trace) else a.first)
-        if frames:
-            subprocess.check_call([sys.executable, os.path.join(HERE, "lab.py"), path, "explore", str(frames),
-                                   "--trace", trace], stdout=subprocess.DEVNULL)
         if not os.path.exists(labels):
             with open(labels, "w") as f:
                 json.dump({"_meta": {"title": title(fn), "notes": []}, "rom": {}, "ram": {}}, f, indent=1)
@@ -72,8 +93,8 @@ def main():
         rom = open(path, "rb").read()
         lst = disasm.Listing(rom, disasm.load_trace(trace), json.load(open(labels)))
         j = lst.to_json()
-        with open(os.path.join(a.out, "json", s + ".json"), "w") as f:
-            json.dump(j, f, separators=(",", ":"))
+        with gzip.GzipFile(os.path.join(a.out, "json", s + ".json.gz"), "wb", mtime=0) as f:
+            f.write(json.dumps(j, separators=(",", ":")).encode())
         with open(os.path.join(a.out, "text", s + ".txt"), "w") as f:
             f.write("\n".join(disasm.render(j, rom=rom)) + "\n")
         bad, _ = roundtrip.check(rom, j)
