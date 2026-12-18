@@ -768,17 +768,51 @@ def _texty(run):
     return letters >= len(run) * 0.75
 
 
-def render(listing_json, lo=0, hi=None, rom=None):
-    """Text lines of a listing dict between two file offsets."""
+def render(listing_json, lo=0, hi=None, rom=None, fold=0):
+    """Text lines of a listing dict between two file offsets. With fold=N, a
+    run of more than N plain `db` rows (no label, no comment but "read by")
+    keeps its first two rows and the rest become one line giving the byte
+    count and the first readers: graphics and level data are most of a ROM
+    and say nothing as hex. The JSON keeps every row."""
     names, pre, items = listing_json["names"], listing_json["pre"], listing_json["items"]
     starts = [it[0] for it in items]
     i = bisect.bisect_left(starts, lo)
     if i and i < len(items) and items[i][0] > lo:
         i -= 1
     out = []
+    plain = 0
+
+    def plainrow(k):
+        a, size, kind, text, comment = items[k]
+        return kind == "d" and text.startswith("db   $") and a & 0x3FFF and \
+            (not comment or comment.startswith("read by ")) and fmt(a) not in names and fmt(a) not in pre
     while i < len(items) and (hi is None or items[i][0] < hi):
         a, size, kind, text, comment = items[i]
         key = fmt(a)
+        if fold:
+            if plainrow(i):
+                plain += 1
+                if plain > 2:
+                    # count the rest of the run
+                    k, nbytes, readers = i, 0, []
+                    while k < len(items) and plainrow(k):
+                        nbytes += items[k][1]
+                        for r in items[k][4][8:].split():
+                            if r not in readers:
+                                readers.append(r)
+                        k += 1
+                    if k - i + 2 > fold:
+                        line = "%s   ... %d more bytes of data" % (key, nbytes)
+                        if readers:
+                            line += ", read by " + " ".join(readers[:4])
+                            if len(readers) > 4:
+                                line += " and %d more" % (len(readers) - 4)
+                        out.append(line)
+                        i = k
+                        plain = 0
+                        continue
+            else:
+                plain = 0
         if a and not a & 0x3FFF:
             out.extend(["", "; ---- bank %02X " % (a >> 14) + "-" * 60])
         if key in names or key in pre:

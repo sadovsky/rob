@@ -91,7 +91,8 @@ def decode(rom, off, pc=None):
             if y == 1:
                 return mem(3, "ld", ("[@]", "sp"), w, "w")
             if y == 2:
-                return Ins(2, "stop")
+                # the byte after stop is skipped; rgbds takes it as an operand
+                return Ins(2, "stop", ("@",), "", b1, "b") if b1 else Ins(2, "stop")
             if y == 3:
                 return jr()
             return jr(CC[y - 4])
@@ -231,6 +232,8 @@ def assemble(text, pc=0, resolve=None):
     ops = tuple(o.strip() for o in rest.split(",")) if rest.strip() else ()
     if mnem == "db" and len(ops) == 1:
         return bytes([_num(ops[0], resolve)])
+    if mnem == "stop" and len(ops) == 1:
+        return bytes([0x10, _num(ops[0], resolve) & 0xFF])
     if (mnem, ops) in _templates and "@" not in "".join(ops):
         code, kind, size = _templates[(mnem, ops)]
         return code + bytes(size - len(code))
@@ -267,10 +270,11 @@ if __name__ == "__main__":
     import itertools
     bad = 0
     cases = [bytes([op, 0x34, 0x12]) for op in range(256) if op != 0xCB] + [bytes([0xCB, b, 0]) for b in range(256)]
+    cases.append(b"\x10\x00\x00")
     for raw in cases:
         i = decode(raw, 0, 0x150)
         back = assemble(i.text(), 0x150)
-        want = raw[:i.size] if raw[0] != 0x10 else b"\x10\x00"
+        want = raw[:i.size]
         if back != want:
             bad += 1
             print("mismatch", raw.hex(), i.text(), back.hex())

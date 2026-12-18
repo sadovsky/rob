@@ -11,7 +11,7 @@ under OUT:
                                missing or when --explore is given (merged in)
     labels/SLUG.labels.json    names and comments; created empty, never overwritten
     json/SLUG.json.gz          the listing as data (gzip; the tools read it as it is)
-    text/SLUG.txt              the listing as text
+    text/SLUG.txt              the listing as text, long runs of raw data folded
     results.json               per-game statistics, round-trip result included
 
 No ROM bytes are copied except as they appear in a listing.
@@ -42,16 +42,35 @@ def title(name):
     return re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", base).strip()
 
 
+def table(results):
+    """The README table for a results.json."""
+    rows = ["| Game | System | Mapper | Size | Code bytes (ran / flow / guess) | Names | Round trip |",
+            "|---|---|---|---|---|---|---|"]
+    for s, v in sorted(results.items(), key=lambda kv: kv[1]["title"].lower()):
+        c = v["code_bytes"]
+        rows.append("| [%s](GB/text/%s.txt) | %s | %s | %d KB | %s / %s / %s | %s%s | %s |" % (
+            v["title"], s, v["system"], v["mapper"], v["size"] >> 10, format(c["ran"], ","), format(c["flow"], ","),
+            format(c["guess"], ","), format(v["names"], ","),
+            " (%d by hand)" % v["hand_labels"] if v["hand_labels"] else "", v["roundtrip"]))
+    return "\n".join(rows)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("roms")
+    ap.add_argument("--table", action="store_true", help="print the README table from OUT/results.json and stop")
     ap.add_argument("--out", required=True)
     ap.add_argument("--explore", type=int, default=0, help="frames of coverage-guided play to add to each trace")
     ap.add_argument("--first", type=int, default=2000000, help="frames to explore when a game has no trace yet")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--fold", type=int, default=6, help="fold runs of more than this many plain data rows in the text "
+                    "(0: none; the JSON always has every byte)")
     ap.add_argument("--seconds", type=float, default=0, help="wall-clock cap on each exploration")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="explorations run side by side")
     a = ap.parse_args()
+    if a.table:
+        print(table(json.load(open(os.path.join(a.out, "results.json")))))
+        return
     for d in ("traces", "labels", "json", "text"):
         os.makedirs(os.path.join(a.out, d), exist_ok=True)
     res_path = os.path.join(a.out, "results.json")
@@ -96,7 +115,7 @@ def main():
         with gzip.GzipFile(os.path.join(a.out, "json", s + ".json.gz"), "wb", mtime=0) as f:
             f.write(json.dumps(j, separators=(",", ":")).encode())
         with open(os.path.join(a.out, "text", s + ".txt"), "w") as f:
-            f.write("\n".join(disasm.render(j, rom=rom)) + "\n")
+            f.write("\n".join(disasm.render(j, rom=rom, fold=a.fold)) + "\n")
         bad, _ = roundtrip.check(rom, j)
         m = j["_meta"]
         hand = sum(1 for v in j.get("ram", {}).values() if v.get("name")) + \

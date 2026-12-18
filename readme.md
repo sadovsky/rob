@@ -257,10 +257,14 @@ python3 gb/lab.py game.gbc --listing game.json who C0A0:2 "A*2 idle*30" --from x
   sound and `--avcheck` proves per game that RAM stays identical.
 - **Boot ROM.** BizHawk boots through the real boot ROM whenever it records
   a movie, and timing differs from the first frame without it. We do not
-  ship one: put `dmg_boot.bin`, `cgb_boot.bin` (and `agb_boot.bin` for
-  movies made in GBA mode) in `~/code/rob-data/firmware/gb/`. Without them
-  the core starts at `$0100`, which is fine for annotation but will not sync
-  with a BizHawk movie.
+  ship one: put `dmg_boot.bin`, `cgb_boot.bin` (and `agb_boot.bin`, the
+  `cgb_agb_boot.bin` dump, for movies made in GBA mode) in
+  `~/code/rob-data/firmware/gb/`. Without them the core starts at `$0100`,
+  which is fine for annotation but will not sync with a BizHawk movie.
+  With them, published TASVideos movies replay from power-on to their
+  endings: Wario Land 3 (82,674 frames), Metroid II (68,672 frames, GBA
+  mode, sub-frame input lengths, Power presses) and Pokémon Blue (36,057
+  frames, GBA mode) all reach their credits.
 - `sm83.py` decodes and assembles the CPU (rgbds syntax). `disasm.py` builds
   the listing bank by bank, addresses written `bank:address`: code that ran,
   code reachable from it and from the entry point and interrupt vectors,
@@ -280,18 +284,18 @@ python3 gb/lab.py game.gbc --listing game.json who C0A0:2 "A*2 idle*30" --from x
 - `movie.py` reads and writes BizHawk `.bk2` movies for Gambatte, including
   those with sub-frame "Input Length".
 
-First run on Metroid II, Adventure Island, Wario Land 3, 1942 (GBC) and
-Warriors of Might and Magic: every listing round-trips, and nothing the
-tracer ran is decoded misaligned. How much of the traced code static
+Run on 23 games so far (MBC1, MBC3 and MBC5 boards, 64 KB to 2 MB): every
+listing round-trips, and nothing the tracer ran is decoded misaligned. How much of the traced code static
 analysis finds without the trace depends on how the game dispatches: 87% on
-Metroid II and 74% on 1942, but 2-15% on the other three, which reach most
-of their code through far-call routines and pointer tables the disassembler
-does not understand yet.
+Metroid II and 74% on 1942, but 2-15% on Adventure Island, Wario Land 3 and
+Warriors of Might and Magic, which reach most of their code through
+far-call routines and pointer tables the disassembler does not understand
+yet.
 
 Not done yet: HTML output, memory read by OAM DMA and HDMA is not marked as
 data (the CPU does not fetch it), code copied to RAM is not listed, MBC1
-multicarts and MMM01 (bank 00 window not at offset 0) are not handled, and no
-published movie has been synced (needs the boot ROMs).
+multicarts and MMM01 (bank 00 window not at offset 0) are not handled, and
+Super Game Boy mode is not offered.
 
 ## Tested on
 
