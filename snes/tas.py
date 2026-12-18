@@ -195,6 +195,11 @@ class Emu:
     def shot(self, path):
         self._ask("shot " + os.path.abspath(path))
 
+    def film(self, path=None):
+        """Append the picture of every frame from here on to path (a stream of
+        PNGs); film() stops."""
+        self._ask("film " + (os.path.abspath(path) if path else ""))
+
     def cdl(self, path):
         self._ask("cdl " + os.path.abspath(path))
 

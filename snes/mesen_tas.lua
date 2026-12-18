@@ -34,6 +34,9 @@
 --                             is given up ("stall frame reads ..."); only
 --                             load and fetch+load make sense after that
 --   shot path                 save the picture as PNG
+--   film path                 from now on append every frame's picture (PNG) to
+--                             path, for a video (ffmpeg -f image2pipe -c:v png)
+--   film                      stop that
 --   cdl path                  save the code/data log
 --   quit
 -- States can only be taken where the emulator stops, so "load" always lands
@@ -58,6 +61,7 @@ local frame, reads, idle, stallAfter = 0, 0, 0, 1200
 local stalled, pad = false, 0
 local here, dirty = nil, false     -- the state taken at the current stop
 local created, hop = false, nil     -- see "load"
+local film = nil                    -- see "film"
 
 local function send(s) conn:send(s .. "\n") end
 
@@ -166,6 +170,10 @@ local function serve()
       f:write(emu.takeScreenshot())
       f:close()
       send("ok")
+    elseif cmd == "film" then
+      if film then film:close(); film = nil end
+      if rest ~= "" then film = assert(io.open(rest, "wb")) end
+      send("ok")
     elseif cmd == "cdl" then
       local cdl = emu.getCdlData(emu.memType.snesPrgRom)
       local f = assert(io.open(rest, "wb"))
@@ -234,6 +242,7 @@ end, emu.eventType.inputPolled)
 emu.addEventCallback(function()
   frame = frame + 1
   idle = idle + 1
+  if film then film:write(emu.takeScreenshot()) end
   if not stalled and idle > stallAfter then
     stalled = true
     send(status("stall"))
