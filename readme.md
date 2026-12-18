@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and three of those were then annotated in depth by experiment with
+Six hundred and four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -365,11 +365,11 @@ Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball, Tecmo Bowl, Tecmo
 NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling, Teenage Mutant
 Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade Game, Teenage
 Mutant Ninja Turtles: Tournament Fighters, The Terminator, Terminator 2:
-Judgment Day, Terra Cresta, Tetris, Tetris 2, Thunder & Lightning,
-Thundercade, Tiger-Heli, Tiles of Fate, Time Lord, Times of Lore, Tiny
-Toon Adventures, Tiny Toon Adventures 2: Trouble in Wackyland, Tiny Toon
-Adventures Cartoon Workshop, TMNT III: The Manhattan Project, To the
-Earth, Toki, Tombs & Treasure, Toobin', Top Gun, Top Gun: The Second
+Judgment Day, Terra Cresta, Tetris, Tetris 2, The Three Stooges, Thunder &
+Lightning, Thundercade, Tiger-Heli, Tiles of Fate, Time Lord, Times of
+Lore, Tiny Toon Adventures, Tiny Toon Adventures 2: Trouble in Wackyland,
+Tiny Toon Adventures Cartoon Workshop, TMNT III: The Manhattan Project, To
+the Earth, Toki, Tombs & Treasure, Toobin', Top Gun, Top Gun: The Second
 Mission, Total Recall, Totally Rad, Touch Down Fever, Toxic Crusaders,
 Track & Field, Track & Field II, Treasure Master, Trog!, Trojan, Trolls on
 Treasure Island, Twin Cobra, Twin Eagle, Ultima: Exodus, Ultimate Air
