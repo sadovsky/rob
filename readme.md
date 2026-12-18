@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and thirty-two of those were then annotated in depth by experiment with
+Six hundred and thirty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -433,7 +433,7 @@ the Space Mutants, The Simpsons: Bart vs. the World, The Simpsons: Bartman
 Meets Radioactive Man, Skate or Die 2: The Search for Double Trouble,
 Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., Snake
 Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow
-Bros., Solar Jetman: Hunt for the Golden Warpship, Solomon's Key,
+Bros., Soccer, Solar Jetman: Hunt for the Golden Warpship, Solomon's Key,
 Solstice, Space Shuttle Project, Spelunker, Spider-Man: Return of the
 Sinister Six, Spot: The Video Game, Spy Hunter, Spy vs. Spy, Sqoon,
 Stadium Events, Star Force, Star Soldier, Star Trek: 25th Anniversary,
