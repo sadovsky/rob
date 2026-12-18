@@ -1630,9 +1630,13 @@ class Tracer:
     def _nt_shown(self, va):
         """Where the nametable byte the PPU fetches at va is kept. While
         the tracer keeps the four logical tables apart, a byte and its
-        mirror twin (by the header) are one: the later write is shown."""
+        mirror twin (by the header) are one: the later write is shown.
+        Not on single-screen boards (AxROM, MMC1, FME-7): there every
+        write is folded onto the page set at the time, so the two tables
+        kept are the board's two physical ones and the header's mirroring
+        says nothing about them."""
         f = self._nt_fold(va)
-        if f != va or self.nt_active or self.mirror not in ('v', 'h'):
+        if f != va or self.nt_active or self.one_screen or self.mirror not in ('v', 'h'):
             return f
         twin = va ^ (0x800 if self.mirror == 'v' else 0x400)
         return twin if self.nt_seq[twin - 0x2000] > self.nt_seq[va - 0x2000] else va
