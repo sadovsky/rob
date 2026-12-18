@@ -613,9 +613,12 @@ def render(t, scroll=True, emphasis=True):
 
     # Both tables of a mirrored pair written while the tracer kept them
     # apart: they are one physical table, holding each byte's latest write.
+    # Not on single-screen boards: their writes were folded onto the page
+    # set at the time, so the tables kept are already the physical ones.
     seq = getattr(t, 'nt_seq', None)
     merged = None
-    if seq is not None and any(seq) and not getattr(t, 'nt_active', False):
+    if seq is not None and any(seq) and not getattr(t, 'nt_active', False) \
+            and not getattr(t, 'one_screen', False):
         v = bytearray(v)                     # a copy: the merge is drawn only
         done = {}
         def merged(a, b):
