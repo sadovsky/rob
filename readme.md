@@ -4,7 +4,8 @@
 
 An annotated 6502 disassembler for NES games. Point it at an iNES ROM and it
 produces a single self-contained HTML page with hyperlinked cross-references,
-auto-generated labels, and named NES hardware registers.
+auto-generated labels, and named NES hardware registers. Sibling tools for
+SNES, Genesis and Game Boy games are described further down.
 
 **This is a research project about annotated assembly**: how to recover and
 explain the structure of old software. No ROM images are distributed, and no
@@ -220,6 +221,72 @@ python3 genesis/lab.py game.md --listing game.json who FF2008:2 "A*2 idle*30" --
 
 First used on Shining in the Darkness; nothing here has been run on another
 game yet, and there is no HTML output for Genesis listings.
+
+## Game Boy / Game Boy Color (`gb/`)
+
+A third set of tools, for the SM83 (LR35902) games of the Game Boy and Game
+Boy Color, built around BizHawk's Gambatte core:
+
+```
+gb/build_core.sh                                  # clone and build the core with the tracer linked in
+python3 gb/gambatte.py game.gbc --trace           # speed check; the Core class is the API
+python3 gb/gambatte.py game.gbc --avcheck         # is running without video safe for searches?
+python3 gb/lab.py game.gbc explore 2000000 --trace game.trace.json   # coverage-guided play
+python3 gb/lab.py game.gbc cover "movie:run.bk2" --trace game.trace.json
+python3 gb/disasm.py game.gbc --trace game.trace.json --labels game.labels.json \
+        --json game.json --text game.txt
+python3 gb/disasm.py game.gbc --trace game.trace.json --score
+python3 gb/roundtrip.py game.gbc game.json        # assemble the listing back and compare
+python3 gb/disasm.py --listing game.json show 03:4A2F -n 40
+python3 gb/lab.py game.gbc --listing game.json who C0A0:2 "A*2 idle*30" --from x.state
+```
+
+- `build_core.sh` builds `pokemon-speedrunning/gambatte-core` at the revision
+  BizHawk 2.11.1 uses, unpatched, as one shared library with `trace.c`. The
+  core already calls back for every opcode fetch, read and write and reports
+  ROM accesses by file offset, so the bank of every executed byte is known.
+- `gambatte.py` drives it from Python the way BizHawk does (a frame is one
+  `runfor` of 35,112 samples that ends at vblank; the other two frame modes
+  of BizHawk are there for movies that use them): buttons, memory by bus
+  address or by WRAM bank, states, pictures as PNG. With `trace=True` the
+  tracer records which ROM bytes ran, which were read as data and by which
+  instruction, where `jp hl` and `ret`-as-jump landed, which bank each call
+  from bank 00 into `$4000-$7FFF` reached, execution counts, and reads,
+  writes and executions in watched ranges with the registers. Untraced it
+  runs at 6,000-25,000 frames a second; `video=False` skips drawing and
+  sound and `--avcheck` proves per game that RAM stays identical.
+- **Boot ROM.** BizHawk boots through the real boot ROM whenever it records
+  a movie, and timing differs from the first frame without it. We do not
+  ship one: put `dmg_boot.bin`, `cgb_boot.bin` (and `agb_boot.bin` for
+  movies made in GBA mode) in `~/code/rob-data/firmware/gb/`. Without them
+  the core starts at `$0100`, which is fine for annotation but will not sync
+  with a BizHawk movie.
+- `sm83.py` decodes and assembles the CPU (rgbds syntax). `disasm.py` builds
+  the listing bank by bank, addresses written `bank:address`: code that ran,
+  code reachable from it and from the entry point and interrupt vectors,
+  jump tables after a call to a table-jump routine (`pop hl` ... `jp hl`;
+  found from the trace or from its shape), and guesses after routine ends,
+  which must decode cleanly *and* call or jump to something known code
+  already uses (the SM83 has only 11 undefined opcodes, so decoding cleanly
+  proves nothing). The bank meant by a call from bank 00 comes from the
+  trace, then from `ld a, N` followed by a write to the mapper (directly or
+  through a routine that only does that). Hardware registers and mapper
+  writes are named. `--score` grades static analysis against the trace.
+- `roundtrip.py` assembles every row of a listing back and compares it with
+  the ROM.
+- `lab.py` is the bench: `run`, `strip`, `changes`, `settle`, `who`, `bp`,
+  `calls`, `cover`, `explore`, `dump`, `search`, with scripts of button
+  steps, pokes, held values, movies and the Power button.
+- `movie.py` reads and writes BizHawk `.bk2` movies for Gambatte, including
+  those with sub-frame "Input Length".
+
+First run on Metroid II, Adventure Island, Wario Land 3, 1942 (GBC) and
+Warriors of Might and Magic: every listing round-trips, and on Metroid II
+static analysis alone finds 92% of the instructions the tracer executed with
+none misaligned. Not done yet: HTML output, memory read by OAM DMA and HDMA
+is not marked as data (the CPU does not fetch it), code copied to RAM is not
+listed, MBC1 multicarts and MMM01 (bank 00 window not at offset 0) are not
+handled, and no published movie has been synced (needs the boot ROMs).
 
 ## Tested on
 
