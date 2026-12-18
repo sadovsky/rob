@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and sixty-two of those were then annotated in depth by experiment with
+Six hundred and sixty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -373,49 +373,50 @@ Ghosts 'n Goblins, Ghoul School, Goal!, Goal! Two, Godzilla 2: War of the
 Monsters, Godzilla: Monster of Monsters, Golf, Golf Grand Slam, Golgo 13:
 Top Secret Episode, The Goonies II, Gotcha! The Sport!, Gradius, Greg
 Norman's Golf Power, Gremlins 2: The New Batch, The Guardian Legend,
-Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Harlem
-Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', High Speed, Hogan's
-Alley, Hollywood Squares, Home Alone, Home Alone 2: Lost in New York,
-Hook, Hudson Hawk, The Hunt for Red October, Hydlide, Ice Climber, Ice
-Hockey, Ikari III: The Rescue, Ikari Warriors, Ikari Warriors II: Victory
-Road, Image Fight, The Immortal, Impossible Mission II, The Incredible
-Crash Dummies, Indiana Jones and the Last Crusade (Taito), Indiana Jones
-and the Last Crusade (Ubi Soft), Indiana Jones and the Temple of Doom,
-Indiana Jones and the Temple of Doom (Tengen), Infiltrator, Iron Tank,
-Ironsword: Wizards & Warriors II, Isolated Warrior, Jackal, Jackie Chan's
-Action Kung Fu, James Bond Jr, Jaws, The Jetsons: Cogswell's Caper!, Joe &
-Mac, John Elway's Quarterback, Journey to Silius, Joust, The Jungle Book,
-Jurassic Park, Kabuki: Quantum Fighter, Karate Champ, The Karate Kid,
-Karnov, Kick Master, Kickle Cubicle, Kid Icarus, Kid Klown in Night Mayor
-World, Kid Kool, Kid Niki: Radical Ninja, King Neptune's Adventure, King's
-Knight, King's Quest V, Kings of the Beach, Kirby's Adventure, Kiwi Kraze,
-Klash Ball, Knight Rider, Krazy Kreatures, The Krion Conquest, Krusty's
-Fun House, Kung Fu, Kung-Fu Heroes, L'Empereur, Laser Invasion, Last
-Action Hero, The Last Ninja, The Last Starfighter, Lee Trevino's Fighting
-Golf, Legacy of the Wizard, The Legend of Kage, Legend of the Ghost Lion,
-The Legend of Zelda, Legendary Wings, Legends of the Diamond, Lemmings,
-Lethal Weapon, Life Force, Linus Spacehead's Cosmic Crusade, The Little
-Mermaid, Little Nemo: The Dream Master, Little Ninja Brothers, Little
-Samson, Lode Runner, The Lone Ranger, Loopz, Low G Man: The Low Gravity
-Man, Lunar Pool, M.C. Kids, M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mach
-Rider, Mad Max, The Mafat Conspiracy, Magic Darts, Magic Johnson's Fast
-Break, The Magic of Scheherazade, Magician, MagMax, Major League Baseball,
-Maniac Mansion, Mappy-Land, Marble Madness, Mario Bros., Mario Is
-Missing!, Marvel's X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega
-Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Menace Beach, Mendel Palace,
-Metal Fighter, Metal Gear, Metal Mech, Metal Storm, Metroid, Mickey
-Mousecapade, Mickey's Adventures in Numberland, Mickey's Safari in
-Letterland, Micro Machines, Might and Magic, Mighty Bomb Jack, Mighty
-Final Fight, Mike Tyson's Punch-Out!!, Millipede, Milon's Secret Castle,
-Mission Cobra, Mission: Impossible, Monster in My Pocket, Monster Party,
-Monster Truck Rally, Moon Ranger, Motor City Patrol, Ms. Pac-Man, Muppet
-Adventure: Chaos at the Carnival, The Mutant Virus, Mystery Quest, NARC,
-NES Open Tournament Golf, NES Play Action Football, NFL Football, A
-Nightmare on Elm Street, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja
-Gaiden II, Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Nobunaga's
-Ambition, Nobunaga's Ambition II, North & South, Operation Secret Storm,
-Operation Wolf, Overlord, P'radikus Conflict, P.O.W.: Prisoners of War,
-Pac-Man, Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
+Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Hammerin'
+Harry, Harlem Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', High
+Speed, Hogan's Alley, Hollywood Squares, Home Alone, Home Alone 2: Lost in
+New York, Hook, Hudson Hawk, The Hunt for Red October, Hydlide, Ice
+Climber, Ice Hockey, Ikari III: The Rescue, Ikari Warriors, Ikari Warriors
+II: Victory Road, Image Fight, The Immortal, Impossible Mission II, The
+Incredible Crash Dummies, Indiana Jones and the Last Crusade (Taito),
+Indiana Jones and the Last Crusade (Ubi Soft), Indiana Jones and the
+Temple of Doom, Indiana Jones and the Temple of Doom (Tengen),
+Infiltrator, Iron Tank, Ironsword: Wizards & Warriors II, Isolated
+Warrior, Jackal, Jackie Chan's Action Kung Fu, James Bond Jr, Jaws, The
+Jetsons: Cogswell's Caper!, Joe & Mac, John Elway's Quarterback, Journey
+to Silius, Joust, The Jungle Book, Jurassic Park, Kabuki: Quantum Fighter,
+Karate Champ, The Karate Kid, Karnov, Kick Master, Kickle Cubicle, Kid
+Icarus, Kid Klown in Night Mayor World, Kid Kool, Kid Niki: Radical Ninja,
+King Neptune's Adventure, King's Knight, King's Quest V, Kings of the
+Beach, Kirby's Adventure, Kiwi Kraze, Klash Ball, Knight Rider, Krazy
+Kreatures, The Krion Conquest, Krusty's Fun House, Kung Fu, Kung-Fu
+Heroes, L'Empereur, Laser Invasion, Last Action Hero, The Last Ninja, The
+Last Starfighter, Lee Trevino's Fighting Golf, Legacy of the Wizard, The
+Legend of Kage, Legend of the Ghost Lion, The Legend of Zelda, Legendary
+Wings, Legends of the Diamond, Lemmings, Lethal Weapon, Life Force, Linus
+Spacehead's Cosmic Crusade, The Little Mermaid, Little Nemo: The Dream
+Master, Little Ninja Brothers, Little Samson, Lode Runner, The Lone
+Ranger, Loopz, Low G Man: The Low Gravity Man, Lunar Pool, M.C. Kids,
+M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mach Rider, Mad Max, The Mafat
+Conspiracy, Magic Darts, Magic Johnson's Fast Break, The Magic of
+Scheherazade, Magician, MagMax, Major League Baseball, Maniac Mansion,
+Mappy-Land, Marble Madness, Mario Bros., Mario Is Missing!, Marvel's
+X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4,
+Mega Man 5, Mega Man 6, Menace Beach, Mendel Palace, Metal Fighter, Metal
+Gear, Metal Mech, Metal Storm, Metroid, Mickey Mousecapade, Mickey's
+Adventures in Numberland, Mickey's Safari in Letterland, Micro Machines,
+Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's
+Punch-Out!!, Millipede, Milon's Secret Castle, Mission Cobra, Mission:
+Impossible, Monster in My Pocket, Monster Party, Monster Truck Rally, Moon
+Ranger, Motor City Patrol, Ms. Pac-Man, Muppet Adventure: Chaos at the
+Carnival, The Mutant Virus, Mystery Quest, NARC, NES Open Tournament Golf,
+NES Play Action Football, NFL Football, A Nightmare on Elm Street,
+Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
+III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition, Nobunaga's
+Ambition II, North & South, Operation Secret Storm, Operation Wolf,
+Overlord, P'radikus Conflict, P.O.W.: Prisoners of War, Pac-Man,
+Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
 Pesterminator: The Western Exterminator, Peter Pan & The Pirates, Phantom
 Fighter, Pictionary, Pinball, Pinball Quest, Pinbot, Pipe Dream, Pirates!,
 Platoon, Popeye, Power Blade, Power Blade 2, Power Punch II, Predator,
