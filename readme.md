@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and sixty-three of those were then annotated in depth by experiment with
+Six hundred and sixty-four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -409,13 +409,13 @@ Adventures in Numberland, Mickey's Safari in Letterland, Micro Machines,
 Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's
 Punch-Out!!, Millipede, Milon's Secret Castle, Mission Cobra, Mission:
 Impossible, Monster in My Pocket, Monster Party, Monster Truck Rally, Moon
-Ranger, Motor City Patrol, Ms. Pac-Man, Muppet Adventure: Chaos at the
-Carnival, The Mutant Virus, Mystery Quest, NARC, NES Open Tournament Golf,
-NES Play Action Football, NFL Football, A Nightmare on Elm Street,
-Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
-III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition, Nobunaga's
-Ambition II, North & South, Operation Secret Storm, Operation Wolf,
-Overlord, P'radikus Conflict, P.O.W.: Prisoners of War, Pac-Man,
+Ranger, Motor City Patrol, Mr. Gimmick, Ms. Pac-Man, Muppet Adventure:
+Chaos at the Carnival, The Mutant Virus, Mystery Quest, NARC, NES Open
+Tournament Golf, NES Play Action Football, NFL Football, A Nightmare on
+Elm Street, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II,
+Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Nobunaga's Ambition,
+Nobunaga's Ambition II, North & South, Operation Secret Storm, Operation
+Wolf, Overlord, P'radikus Conflict, P.O.W.: Prisoners of War, Pac-Man,
 Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
 Pesterminator: The Western Exterminator, Peter Pan & The Pirates, Phantom
 Fighter, Pictionary, Pinball, Pinball Quest, Pinbot, Pipe Dream, Pirates!,
