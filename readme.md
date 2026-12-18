@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and twenty-four of those were then annotated in depth by experiment with
+Six hundred and twenty-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -274,15 +274,15 @@ Alien Asylum, Day Dreamin' Davey, Days of Thunder, Deadly Towers,
 Deathbots, Defender II, Defender of the Crown, Defenders of Dynatron City,
 Demon Sword, Desert Commander, Destination Earthstar, Destiny of an
 Emperor, Dick Tracy, Die Hard, Dig Dug II, Dirty Harry, Donkey Kong,
-Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr. Math, Double Dare,
-Double Dragon, Double Dragon II: The Revenge, Double Dragon III: The
-Sacred Stones, Double Dribble, Double Strike, Dr. Chaos, Dr. Jekyll and
-Mr. Hyde, Dr. Mario, Dragon Fighter, Dragon Spirit: The New Legend, Dragon
-Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
-Dragon's Lair, DuckTales, DuckTales 2, Dudes With Attitude, Dusty
-Diamond's All-Star Softball, Dynowarz: Destruction of Spondylus, Déjà Vu,
-Elevator Action, Eliminator Boat Duel, Excitebike, F-15 City War, F-15
-Strike Eagle, Family Feud, The Fantastic Adventures of Dizzy, Fantasy
+Donkey Kong 3, Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr.
+Math, Double Dare, Double Dragon, Double Dragon II: The Revenge, Double
+Dragon III: The Sacred Stones, Double Dribble, Double Strike, Dr. Chaos,
+Dr. Jekyll and Mr. Hyde, Dr. Mario, Dragon Fighter, Dragon Spirit: The New
+Legend, Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon
+Warrior IV, Dragon's Lair, DuckTales, DuckTales 2, Dudes With Attitude,
+Dusty Diamond's All-Star Softball, Dynowarz: Destruction of Spondylus,
+Déjà Vu, Elevator Action, Eliminator Boat Duel, Excitebike, F-15 City War,
+F-15 Strike Eagle, Family Feud, The Fantastic Adventures of Dizzy, Fantasy
 Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final Fantasy, Fire
 'n Ice, Fist of the North Star, Flight of the Intruder, The Flintstones:
 The Rescue of Dino & Hoppy, The Flintstones: The Surprise at Dinosaur
