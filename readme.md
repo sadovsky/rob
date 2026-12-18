@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and twenty-eight of those were then annotated in depth by experiment with
+Six hundred and twenty-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -381,17 +381,17 @@ Fever, Toxic Crusaders, Track & Field, Track & Field II, Treasure Master,
 Trog!, Trojan, Trolls on Treasure Island, Twin Cobra, Twin Eagle, Ultima:
 Exodus, Ultimate Air Combat, Ultimate Basketball, Ultimate League Soccer,
 The Ultimate Stuntman, Uncharted Waters, Uninvited, The Untouchables,
-Vegas Dream, Venice Beach Volleyball, Vice: Project Doom, Videomation,
-Vindicators, Volleyball, Wacky Races, The Wall Street Kid, Wally Bear and
-the NO! Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's World,
-Werewolf: The Last Warrior, Who Framed Roger Rabbit, Whomp 'Em, Widget,
-Wild Gunman, Willow, Winter Games, Wizardry: Proving Grounds of the Mad
-Overlord, Wizards & Warriors, Wizards & Warriors III, Wolverine, World
-Champ, World Class Track Meet, World Games, Wrath of the Black Manta,
-Wrecking Crew, Wurm: Journey to the Center of the Earth, WWF King of the
-Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz, Yo! Noid,
-Yoshi, Yoshi's Cookie, The Young Indiana Jones Chronicles, Zanac, Zelda
-II: The Adventure of Link, Zen: Intergalactic Ninja, Zoda's Revenge:
+Urban Champion, Vegas Dream, Venice Beach Volleyball, Vice: Project Doom,
+Videomation, Vindicators, Volleyball, Wacky Races, The Wall Street Kid,
+Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's
+World, Werewolf: The Last Warrior, Who Framed Roger Rabbit, Whomp 'Em,
+Widget, Wild Gunman, Willow, Winter Games, Wizardry: Proving Grounds of
+the Mad Overlord, Wizards & Warriors, Wizards & Warriors III, Wolverine,
+World Champ, World Class Track Meet, World Games, Wrath of the Black
+Manta, Wrecking Crew, Wurm: Journey to the Center of the Earth, WWF King
+of the Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz, Yo!
+Noid, Yoshi, Yoshi's Cookie, The Young Indiana Jones Chronicles, Zanac,
+Zelda II: The Adventure of Link, Zen: Intergalactic Ninja, Zoda's Revenge:
 StarTropics II, Zombie Nation.
 
 Reaching a listing does not mean the tracer played the whole game: on most
