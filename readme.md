@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and thirty-four of those were then annotated in depth by experiment with
+Six hundred and thirty-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -368,10 +368,10 @@ G.I. Joe: The Atlantis Factor, Galaga, Galaxy 5000, Gargoyle's Quest II,
 Gauntlet, Gauntlet II, Gemfire, Genghis Khan, George Foreman's KO Boxing,
 Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
 Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
-Golf Grand Slam, Golgo 13: Top Secret Episode, The Goonies II, Gotcha! The
-Sport!, Gradius, Greg Norman's Golf Power, Gremlins 2: The New Batch, The
-Guardian Legend, Guerrilla War, Gun-Nac, Gun.Smoke, Gyruss, Harlem
-Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', High Speed,
+Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, The Goonies II,
+Gotcha! The Sport!, Gradius, Greg Norman's Golf Power, Gremlins 2: The New
+Batch, The Guardian Legend, Guerrilla War, Gun-Nac, Gun.Smoke, Gyruss,
+Harlem Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', High Speed,
 Hollywood Squares, Home Alone, Home Alone 2: Lost in New York, Hook,
 Hudson Hawk, The Hunt for Red October, Hydlide, Ice Climber, Ice Hockey,
 Ikari Warriors, Ikari Warriors II: Victory Road, Image Fight, The
