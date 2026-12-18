@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and twenty-two of those were then annotated in depth by experiment with
+Six hundred and twenty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -317,13 +317,13 @@ Diamond, Lemmings, Lethal Weapon, Life Force, Linus Spacehead's Cosmic
 Crusade, The Little Mermaid, Little Nemo: The Dream Master, Little Ninja
 Brothers, Little Samson, Lode Runner, The Lone Ranger, Loopz, Low G Man:
 The Low Gravity Man, Lunar Pool, M.C. Kids, M.U.L.E., M.U.S.C.L.E.: Tag
-Team Match, Mad Max, Magic Darts, Magic Johnson's Fast Break, The Magic of
-Scheherazade, Magician, MagMax, Major League Baseball, Maniac Mansion,
-Mappy-Land, Marble Madness, Mario Is Missing!, Marvel's X-Men, Mechanized
-Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man
-6, Menace Beach, Mendel Palace, Metal Fighter, Metal Gear, Metal Mech,
-Metal Storm, Metroid, Mickey Mousecapade, Mickey's Adventures in
-Numberland, Mickey's Safari in Letterland, Micro Machines, Might and
+Team Match, Mach Rider, Mad Max, Magic Darts, Magic Johnson's Fast Break,
+The Magic of Scheherazade, Magician, MagMax, Major League Baseball, Maniac
+Mansion, Mappy-Land, Marble Madness, Mario Is Missing!, Marvel's X-Men,
+Mechanized Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man
+5, Mega Man 6, Menace Beach, Mendel Palace, Metal Fighter, Metal Gear,
+Metal Mech, Metal Storm, Metroid, Mickey Mousecapade, Mickey's Adventures
+in Numberland, Mickey's Safari in Letterland, Micro Machines, Might and
 Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's Punch-Out!!,
 Millipede, Milon's Secret Castle, Mission Cobra, Mission: Impossible,
 Monster in My Pocket, Monster Party, Monster Truck Rally, Moon Ranger,
