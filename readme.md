@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and forty-seven of those were then annotated in depth by experiment with
+Six hundred and forty-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -364,9 +364,9 @@ Faria, Faxanadu, Felix the Cat, Fester's Quest, Final Fantasy, Fire 'n
 Ice, Fist of the North Star, Flight of the Intruder, The Flintstones: The
 Rescue of Dino & Hoppy, The Flintstones: The Surprise at Dinosaur Peak!,
 Flying Dragon: The Secret Scroll, Flying Warriors, Frankenstein: The
-Monster Returns, Friday the 13th, Fun House, G.I. Joe, G.I. Joe: The
-Atlantis Factor, Galaga, Galaxy 5000, Gargoyle's Quest II, Gauntlet,
-Gauntlet II, Gemfire, Genghis Khan, George Foreman's KO Boxing,
+Monster Returns, Freedom Force, Friday the 13th, Fun House, G.I. Joe, G.I.
+Joe: The Atlantis Factor, Galaga, Galaxy 5000, Gargoyle's Quest II,
+Gauntlet, Gauntlet II, Gemfire, Genghis Khan, George Foreman's KO Boxing,
 Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
 Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
 Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, The Goonies II,
