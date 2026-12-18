@@ -228,7 +228,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and sixteen of those were then annotated in depth by experiment with
+Six hundred and seventeen of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -305,11 +305,11 @@ Warrior, Jackal, Jackie Chan's Action Kung Fu, James Bond Jr, Jaws, The
 Jetsons: Cogswell's Caper!, Joe & Mac, John Elway's Quarterback, Journey
 to Silius, Joust, The Jungle Book, Jurassic Park, Kabuki: Quantum Fighter,
 Karate Champ, The Karate Kid, Karnov, Kick Master, Kickle Cubicle, Kid
-Klown in Night Mayor World, Kid Kool, Kid Niki: Radical Ninja, King
-Neptune's Adventure, King's Knight, King's Quest V, Kings of the Beach,
-Kirby's Adventure, Kiwi Kraze, Klash Ball, Knight Rider, Krazy Kreatures,
-The Krion Conquest, Krusty's Fun House, Kung Fu, Kung-Fu Heroes,
-L'Empereur, Laser Invasion, Last Action Hero, The Last Ninja, Lee
+Icarus, Kid Klown in Night Mayor World, Kid Kool, Kid Niki: Radical Ninja,
+King Neptune's Adventure, King's Knight, King's Quest V, Kings of the
+Beach, Kirby's Adventure, Kiwi Kraze, Klash Ball, Knight Rider, Krazy
+Kreatures, The Krion Conquest, Krusty's Fun House, Kung Fu, Kung-Fu
+Heroes, L'Empereur, Laser Invasion, Last Action Hero, The Last Ninja, Lee
 Trevino's Fighting Golf, Legacy of the Wizard, The Legend of Kage, Legend
 of the Ghost Lion, The Legend of Zelda, Legendary Wings, Legends of the
 Diamond, Lemmings, Lethal Weapon, Life Force, Linus Spacehead's Cosmic
