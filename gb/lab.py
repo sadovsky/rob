@@ -100,7 +100,8 @@ class Names:
             for k, v in j.get("ram", {}).items():
                 if v.get("name"):
                     self.ram[k.upper()] = v["name"]
-            self.starts = sorted(a for a, n in self.rom.items() if not n.startswith("loc_") and not n.startswith("dat_"))
+            code = set(it[0] for it in j["items"] if it[2][0] == "c")
+            self.starts = sorted(a for a, n in self.rom.items() if a in code and not n.startswith("loc_"))
 
     def addr(self, a):
         """A bus address or a ram_name() string."""

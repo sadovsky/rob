@@ -191,7 +191,14 @@ static void on_read(int32_t p, int64_t cycle)
 {
     (void)cycle;
     in_write = 0;
-    if (nwatch) check_watch(T_READ, p & 0xffff);
+    if (!nwatch) return;
+    p &= 0xffff;
+    if (p < 0x100) {
+        /* the core reports `ldh a, [n]` and `ldh a, [c]` with the low byte only */
+        uint8_t op = cur_off >= 0 ? rom[cur_off] : gambatte_cpuread(gb, cur_pc);
+        if (op == 0xf0 || op == 0xf2) p |= 0xff00;
+    }
+    check_watch(T_READ, p);
 }
 
 static void on_write(int32_t p, int64_t cycle)

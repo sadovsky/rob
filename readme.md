@@ -281,12 +281,17 @@ python3 gb/lab.py game.gbc --listing game.json who C0A0:2 "A*2 idle*30" --from x
   those with sub-frame "Input Length".
 
 First run on Metroid II, Adventure Island, Wario Land 3, 1942 (GBC) and
-Warriors of Might and Magic: every listing round-trips, and on Metroid II
-static analysis alone finds 92% of the instructions the tracer executed with
-none misaligned. Not done yet: HTML output, memory read by OAM DMA and HDMA
-is not marked as data (the CPU does not fetch it), code copied to RAM is not
-listed, MBC1 multicarts and MMM01 (bank 00 window not at offset 0) are not
-handled, and no published movie has been synced (needs the boot ROMs).
+Warriors of Might and Magic: every listing round-trips, and nothing the
+tracer ran is decoded misaligned. How much of the traced code static
+analysis finds without the trace depends on how the game dispatches: 87% on
+Metroid II and 74% on 1942, but 2-15% on the other three, which reach most
+of their code through far-call routines and pointer tables the disassembler
+does not understand yet.
+
+Not done yet: HTML output, memory read by OAM DMA and HDMA is not marked as
+data (the CPU does not fetch it), code copied to RAM is not listed, MBC1
+multicarts and MMM01 (bank 00 window not at offset 0) are not handled, and no
+published movie has been synced (needs the boot ROMs).
 
 ## Tested on
 

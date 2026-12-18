@@ -34,3 +34,6 @@ games/*
 # SNES dumps
 *.sfc
 *.smc
+*.gb
+*.gbc
+*.sgb
