@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and sixty-six of those were then annotated in depth by experiment with
+Six hundred and sixty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -462,15 +462,15 @@ Tiny Toon Adventures Cartoon Workshop, TMNT III: The Manhattan Project, To
 the Earth, Toki, Tom & Jerry (and Tuffy), Tombs & Treasure, Toobin', Top
 Gun, Top Gun: The Second Mission, Total Recall, Totally Rad, Touch Down
 Fever, Toxic Crusaders, Track & Field, Track & Field II, Treasure Master,
-Trog!, Trojan, Trolls on Treasure Island, Twin Cobra, Twin Eagle, Ultima:
-Exodus, Ultima: Quest of the Avatar, Ultima: Warriors of Destiny, Ultimate
-Air Combat, Ultimate Basketball, Ultimate League Soccer, The Ultimate
-Stuntman, Uncharted Waters, Uninvited, The Untouchables, Urban Champion,
-Vegas Dream, Venice Beach Volleyball, Vice: Project Doom, Videomation,
-Vindicators, Volleyball, Wacky Races, The Wall Street Kid, Wally Bear and
-the NO! Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's World,
-Werewolf: The Last Warrior, Where in Time Is Carmen Sandiego?, Who Framed
-Roger Rabbit, Whomp 'Em, Widget, Wild Gunman, Willow, Winter Games,
+Trog!, Trojan, Trolls on Treasure Island, Twin Cobra, Twin Eagle, Ufouria:
+The Saga, Ultima: Exodus, Ultima: Quest of the Avatar, Ultima: Warriors of
+Destiny, Ultimate Air Combat, Ultimate Basketball, Ultimate League Soccer,
+The Ultimate Stuntman, Uncharted Waters, Uninvited, The Untouchables,
+Urban Champion, Vegas Dream, Venice Beach Volleyball, Vice: Project Doom,
+Videomation, Vindicators, Volleyball, Wacky Races, The Wall Street Kid,
+Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's
+World, Werewolf: The Last Warrior, Where in Time Is Carmen Sandiego?, Who
+Framed Roger Rabbit, Whomp 'Em, Widget, Wild Gunman, Willow, Winter Games,
 Wizardry: Proving Grounds of the Mad Overlord, Wizardry: The Knight of
 Diamonds, Wizards & Warriors, Wizards & Warriors III, Wolverine, World
 Champ, World Class Track Meet, World Games, Wrath of the Black Manta,
