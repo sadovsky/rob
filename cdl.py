@@ -2448,7 +2448,15 @@ class Tracer:
                             # instruction of the loop (some loops wait for
                             # a value to change *between* two of them).
                             burned = True
-                            rest = budget - (self.frames * 5) % (body + 4)
+                            if self.region == 'pal':
+                                # PAL: whole turns of the loop only, so the
+                                # interrupt lands on the instruction, and
+                                # at the cycle, it would have without the
+                                # skip (the NTSC rule moves it by up to a
+                                # turn of the loop, differently each frame).
+                                rest = cyc + (budget - cyc) // body * body
+                            else:
+                                rest = budget - (self.frames * 5) % (body + 4)
                             if cyc < rest:
                                 cyc = rest
                         last_back = ipc
