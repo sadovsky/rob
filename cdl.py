@@ -270,6 +270,8 @@ FC_POWERON_VBL = 27384
 # PPU_power_up_state (first vblank about 241 * 341 / 3.2 cycles after
 # power-on, as nocash confirmed). NMI_DELAY: FCEUmm waits 12 dots after
 # setting the flag on both systems, 3.75 cycles on PAL, kept at 4.
+PAL_LINES = 312
+PAL_VBLANK = 70 * 341       # dots from the start of vblank to its end
 TIMING = {
     'ntsc': dict(
         FRAME_CYCLES=FRAME_CYCLES, VBLANK_END=VBLANK_END, PRE_RENDER=PRE_RENDER,
@@ -280,10 +282,12 @@ TIMING = {
         MID_LINE=43,        # dot 128: a bank switch after it shows a line later
         F7_SPLIT=86),       # dot 258: FME-7 lines are run in two parts there
     'pal': dict(
-        FRAME_CYCLES=33248,                 # 33247.5: 33247 and 33248 in turn
+        # (frame() sets the next four and MMC3_CLOCK from the dot count
+        # each frame: see _pal_dots)
+        FRAME_CYCLES=33248,                 # 33247.5: 33248 and 33247 in turn
         VBLANK_END=7459,                    # 70 lines (7459.375)
         PRE_RENDER=87,                      # dot 280 / 3.2 = 87.5
-        NMI_DELAY=4,
+        NMI_DELAY=4,                        # 12 dots = 3.75: 4 and 3 in turn
         SCANLINE=106.5625,
         MMC3_CLOCK=81,                      # dot 260 / 3.2 = 81.25
         DOT256=77,                          # dot 256 / 3.2 = 80, less the 3
@@ -1293,21 +1297,30 @@ class Tracer:
         self.vbl = 1
         self._ovf_last = self._ovf_cyc is not None
         self._ovf_cyc = None
+        dot_at = None
         if self.region == 'pal':
-            # 33247.5 cycles a frame: alternately one cycle short and long.
-            self.FRAME_CYCLES = 33247 + (self.frames & 1)
+            # A dot is 5/16 of a cycle, so nothing but the frame's start
+            # falls on a whole cycle: 33247.5 cycles a frame, vblank ends
+            # 7459.375 cycles in, a line is 106.5625. Each point in the
+            # frame is placed from its dot (dot_at), not from rounded
+            # per-line figures.
+            dot_at = self._pal_dots()
+            self.FRAME_CYCLES = dot_at(PAL_LINES * 341)
+            self.VBLANK_END = dot_at(PAL_VBLANK)
+            self.PRE_RENDER = dot_at(PAL_VBLANK + 280) - self.VBLANK_END
         FRAME_CYCLES, VBLANK_END, PRE_RENDER, SCANLINE = (
             self.FRAME_CYCLES, self.VBLANK_END, self.PRE_RENDER, self.SCANLINE)
         MMC3_CLOCK, DOT256, MID_LINE, DOTS = (
             self.MMC3_CLOCK, self.DOT256, self.MID_LINE, self.DOTS)
-        self._ovf_clear = self.cyc_total + VBLANK_END
+        self._ovf_clear = self.cyc_total + self._over + VBLANK_END
         # (PAL: the last frame's final instruction ran past the frame's
         # end by -_over cycles, which this frame has already had; see
         # _frame_done)
-        over = self._exec(self.NMI_DELAY + self._over)
+        nmi_at = dot_at(12) if dot_at else self.NMI_DELAY
+        over = self._exec(nmi_at + self._over)
         if self.ctrl & 0x80:
             self.nmi = True
-        over = self._exec(VBLANK_END - self.NMI_DELAY + over)
+        over = self._exec(VBLANK_END - nmi_at + over)
         self._ovf_cyc = self._overflow_cycle()
         if self.mapper in RAMBO1 and self.banked:
             self._rambo_clock(None, VBLANK_END)   # cycle mode counts in vblank too
@@ -1355,13 +1368,23 @@ class Tracer:
             if mmc5:
                 self._mmc5_line(-1)
             for line in range(241):
-                acc += SCANLINE
-                n = int(acc)
-                acc -= n
+                if dot_at:
+                    d = PAL_VBLANK + 341 * line     # the line's first dot
+                    line_at = dot_at(d)
+                    n = dot_at(d + 341) - line_at
+                    MMC3_CLOCK = dot_at(d + 260) - line_at
+                else:
+                    acc += SCANLINE
+                    n = int(acc)
+                    acc -= n
                 if y0 + 1 < line <= s0_last and self._s0_cyc == NO_HIT:
                     x = self._s0_hit_x(line - 1)
                     if x is not None:
-                        self._s0_cyc = self.cyc_total + over + int((x + 2) / DOTS)
+                        # (PAL: a read sees the flag if it ends after
+                        # dot x + 2, so the cycle is rounded down here)
+                        self._s0_cyc = self.cyc_total + over + (
+                            dot_at(d + x + 2, 0) - line_at if dot_at
+                            else int((x + 2) / DOTS))
                 if f7:
                     over = self._f7_line(line - 1, n, over)
                     continue
@@ -1406,6 +1429,8 @@ class Tracer:
             self.cur_line = -1
             self._row_end = None
             n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
+            if dot_at:
+                n = FRAME_CYCLES - dot_at(PAL_VBLANK + 241 * 341)
             over = self._exec(n + over)
             if self.mapper in RAMBO1 and self.banked:
                 self._rambo_clock(None, n)
@@ -1447,9 +1472,15 @@ class Tracer:
                     if x is not None:
                         at = int((x + 2) / DOTS)
                         hit = int(VBLANK_END + SCANLINE * (sl + 1)) + at
+                        if dot_at:
+                            d = PAL_VBLANK + 341 * (sl + 1)
+                            hit = dot_at(d + x + 2)
+                            at = hit - dot_at(d)
                         hit_line = sl
                         self._s0_cyc = (self.cyc_total + over
                                         + hit - VBLANK_END - PRE_RENDER - used)
+                        if dot_at:      # (rounded down: see the MMC3 path)
+                            self._s0_cyc += dot_at(d + x + 2, 0) - hit
                 if hit is not None and hit - VBLANK_END - PRE_RENDER - used <= k:
                     break
                 self.cur_line = line
@@ -1515,6 +1546,27 @@ class Tracer:
             over = self._exec(FRAME_CYCLES - VBLANK_END - PRE_RENDER + over)
             self._pic = False
         self._frame_done(over)
+
+    def _pal_dots(self):
+        """For the PAL frame about to run: a function giving the cycle,
+        counted from the frame's first slice, by which the PPU has reached
+        a dot counted from the start of vblank. A slice that ends there
+        runs every instruction that starts before the dot, as FCEUmm's
+        X6502_Run does (dots * 15 / 48 cycles, remainder kept).
+
+        A frame is 312 * 341 dots = 33247.5 cycles (no dot is skipped on
+        PAL: nesdev.org/wiki/Cycle_reference_chart), so vblank starts
+        alternately 1/16 and 9/16 of a cycle after a whole cycle; in
+        sixteenths of a cycle a dot is 5. (Which sixteenth is the
+        console's CPU/PPU alignment at power-on, and any is as good; this
+        is FCEUmm's, where the first vblank comes 341 dots after two
+        idle frames, so that a run can be compared with it cycle for
+        cycle.) FCEUmm and FCEUX drop a dot every other frame on PAL as
+        on NTSC (ppu.c, `kook`): that is not copied."""
+        ph = 1 if self.frames & 1 else 9
+        # (up=0: the whole cycles gone by at the dot, for a flag that a
+        # register read tests against the time the read ends)
+        return lambda dots, up=15: (ph + 5 * dots + up) // 16 - 1
 
     def _frame_done(self, over):
         """End of a frame. `over` is the (negative or zero) number of
