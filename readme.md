@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and seventy-two of those were then annotated in depth by experiment with
+Six hundred and seventy-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -395,11 +395,11 @@ Heroes, L'Empereur, Laser Invasion, Last Action Hero, The Last Ninja, The
 Last Starfighter, Lee Trevino's Fighting Golf, Legacy of the Wizard, The
 Legend of Kage, Legend of the Ghost Lion, The Legend of Zelda, Legendary
 Wings, Legends of the Diamond, Lemmings, Lethal Weapon, Life Force, Linus
-Spacehead's Cosmic Crusade, The Little Mermaid, Little Nemo: The Dream
-Master, Little Ninja Brothers, Little Samson, Lode Runner, The Lone
-Ranger, Loopz, Low G Man: The Low Gravity Man, Lunar Pool, M.C. Kids,
-M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mach Rider, Mad Max, The Mafat
-Conspiracy, Magic Darts, Magic Johnson's Fast Break, The Magic of
+Spacehead's Cosmic Crusade, The Lion King, The Little Mermaid, Little
+Nemo: The Dream Master, Little Ninja Brothers, Little Samson, Lode Runner,
+The Lone Ranger, Loopz, Low G Man: The Low Gravity Man, Lunar Pool, M.C.
+Kids, M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mach Rider, Mad Max, The
+Mafat Conspiracy, Magic Darts, Magic Johnson's Fast Break, The Magic of
 Scheherazade, Magician, MagMax, Major League Baseball, Maniac Mansion,
 Mappy-Land, Marble Madness, Mario Bros., Mario Is Missing!, Marvel's
 X-Men, Mechanized Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4,
