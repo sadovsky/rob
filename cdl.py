@@ -435,6 +435,7 @@ class Tracer:
         self._ovf_last = False
         self._ovf_clear = 0
         self._rcyc = 0
+        self._over = 0          # PAL: cycles run past the last frame's end (<= 0)
         self.nmi = False
         self.latch = 0
         self.vaddr = 0
@@ -1170,6 +1171,8 @@ class Tracer:
             extra['region'] = self.region     # (read by lab.py; restore leaves it)
         if self._irq_delay:
             extra['irq_delay'] = True
+        if self._over:
+            extra['over'] = self._over
         if self.by_lines:
             extra['by_lines'] = True
         if self.port2 != 'pad':
@@ -1223,6 +1226,7 @@ class Tracer:
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
             'fc', (False, False, False, self.cyc_total + self.FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
+        self._over = extra.get('over', 0)
         self.by_lines = extra.get('by_lines', False)
         self.port2, self.aim = extra.get('port2', ('pad', None))
         if self.tq:
@@ -1297,7 +1301,10 @@ class Tracer:
         MMC3_CLOCK, DOT256, MID_LINE, DOTS = (
             self.MMC3_CLOCK, self.DOT256, self.MID_LINE, self.DOTS)
         self._ovf_clear = self.cyc_total + VBLANK_END
-        over = self._exec(self.NMI_DELAY)
+        # (PAL: the last frame's final instruction ran past the frame's
+        # end by -_over cycles, which this frame has already had; see
+        # _frame_done)
+        over = self._exec(self.NMI_DELAY + self._over)
         if self.ctrl & 0x80:
             self.nmi = True
         over = self._exec(VBLANK_END - self.NMI_DELAY + over)
@@ -1399,12 +1406,10 @@ class Tracer:
             self.cur_line = -1
             self._row_end = None
             n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
-            self._exec(n + over)
+            over = self._exec(n + over)
             if self.mapper in RAMBO1 and self.banked:
                 self._rambo_clock(None, n)
-            if self._s0_cyc != NO_HIT:
-                self.s0 = 1
-            self.frames += 1
+            self._frame_done(over)
             return
         # Bank and scroll writes made while the picture is drawn are logged
         # at their scanline for lab.py's renderer, so the picture is run a
@@ -1509,9 +1514,20 @@ class Tracer:
             self._pic = True
             over = self._exec(FRAME_CYCLES - VBLANK_END - PRE_RENDER + over)
             self._pic = False
+        self._frame_done(over)
+
+    def _frame_done(self, over):
+        """End of a frame. `over` is the (negative or zero) number of
+        cycles its last instruction ran past the frame's end. On PAL it
+        is carried into the next frame, so that vblank starts every
+        33247.5 cycles whatever instruction is running then, as on the
+        console (and in FCEUmm, whose X6502_Run keeps the remainder).
+        NTSC frames each start at the instruction boundary, as they
+        always have here: on average a cycle or two late a frame."""
         if self._s0_cyc != NO_HIT:
             self.s0 = 1
         self.frames += 1
+        self._over = over if self.region == 'pal' else 0
 
     def _overflow_cycle(self):
         """The cycle at which this frame's sprite evaluation finds a ninth
