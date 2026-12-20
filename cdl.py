@@ -1957,10 +1957,18 @@ class Tracer:
                 self.by_lines = True
             if r == 0:
                 # Hardware raises an NMI at once if this enables it while
-                # the vblank flag is still set. We do not: our timing is
+                # the vblank flag is still set. On NTSC we do not: our timing is
                 # only approximate, and a startup sequence that enables
                 # NMI before its handler's state is ready (seen in one game) breaks
                 # if the write happens to land inside our vblank window.
+                # On PAL we do (vblank is 7459 cycles long there and
+                # games do enable NMI inside it; FCEUmm ppu.c B2000 does
+                # the same): the NMI is taken after the instruction that
+                # follows the write (nesdev.org/wiki/NMI: the edge comes
+                # too late for the writing instruction's own poll).
+                if (val & 0x80 and not self.ctrl & 0x80 and self.vbl
+                        and self.region == 'pal' and not self.nmi):
+                    self.nmi = 2
                 self.ctrl = val
                 self.sc_nt = val & 3
                 if self._t_pending:          # between the two PPUADDR writes
@@ -2243,20 +2251,23 @@ class Tracer:
                     pc = mem[0xfffe] | (mem[0xffff] << 8)
                     cyc += 7
             if self.nmi:
-                self.nmi = False
-                last_back = -1
-                mem[0x100 + sp] = pc >> 8
-                mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
-                p = (0x20 | c | (0 if rz else 2) | (self.i << 2)
-                     | (self.d << 3) | (v << 6) | (rn & 0x80))
-                mem[0x100 + ((sp - 2) & 0xff)] = p
-                sp = (sp - 3) & 0xff
-                self.i = 1
-                # Some handlers return to the interrupted code by pushing
-                # its address and using RTS: that is not a dispatch.
-                jsr_returns.add(pc)
-                pc = mem[0xfffa] | (mem[0xfffb] << 8)
-                cyc += 7
+                if self.nmi == 2:       # raised by a PPUCTRL write:
+                    self.nmi = True     # after one more instruction
+                else:
+                    self.nmi = False
+                    last_back = -1
+                    mem[0x100 + sp] = pc >> 8
+                    mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
+                    p = (0x20 | c | (0 if rz else 2) | (self.i << 2)
+                         | (self.d << 3) | (v << 6) | (rn & 0x80))
+                    mem[0x100 + ((sp - 2) & 0xff)] = p
+                    sp = (sp - 3) & 0xff
+                    self.i = 1
+                    # Some handlers return to the interrupted code by pushing
+                    # its address and using RTS: that is not a dispatch.
+                    jsr_returns.add(pc)
+                    pc = mem[0xfffa] | (mem[0xfffb] << 8)
+                    cyc += 7
 
             ipc = pc
             op = mem[pc]
