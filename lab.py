@@ -874,6 +874,8 @@ def render(t, scroll=True, emphasis=True):
                         pal_y[y + 1 + yy][0x10 + (attr & 3) * 4 + c] & 63]
     for y in range(240):
         e = m_y[y] >> 5 if emphasis else 0
+        if e and getattr(t, 'region', 'ntsc') == 'pal':
+            e = (e & 4) | (e & 1) << 1 | (e & 2) >> 1   # bits 5/6 are green/red on PAL
         if e:
             keep = (e & 1, e & 2, e & 4)       # red, green, blue emphasised
             dim = [1.0 if k or e == 7 else 0.75 for k in keep]
