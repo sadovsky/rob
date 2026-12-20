@@ -261,15 +261,35 @@ FC_POWERON_VBL = 27384
 # them. Region 'pal' is the 2A07/2C07 console: a 1.662607 MHz CPU, 3.2
 # PPU dots per CPU cycle, 312 lines (240 shown, line 240 idle, 70 lines
 # of vblank 241-310, pre-render line 311), 341 / 3.2 = 106.5625 CPU
-# cycles a line and 33247.5 a frame (no skipped dot; the frame loop runs
-# 33247 and 33248 in turn). Anything measured in dots is converted at
-# 3.2. Sources (nesdev.org/wiki): Cycle_reference_chart and
+# cycles a line and 33247.5 a frame (no skipped dot). Points in the PAL
+# frame are placed from their dot each frame (Tracer._pal_dots); the
+# figures below that it replaces are the rounded ones, kept for reference.
+# Sources (nesdev.org/wiki): Cycle_reference_chart and
 # PPU_rendering (70 vblank lines, ~7459 cycles), APU_DMC (rate table),
 # APU_Frame_Counter (the 4-step IRQ flag at APU cycles 16626-16627, CPU
 # 33252-33254, every 33254 CPU cycles; FCEUmm uses 33252),
 # PPU_power_up_state (first vblank about 241 * 341 / 3.2 cycles after
 # power-on, as nocash confirmed). NMI_DELAY: FCEUmm waits 12 dots after
-# setting the flag on both systems, 3.75 cycles on PAL, kept at 4.
+# setting the flag on both systems, 3.75 cycles on PAL.
+#
+# Checked against FCEUmm PAL by logging every PPU/APU register access
+# with its cycle on both sides: with the differences below applied to
+# rob for the test, whole runs match cycle for cycle. They are where
+# FCEUmm is the approximate one, and are not copied:
+# - it drops a dot on alternate frames on PAL as on NTSC (ppu.c, kook);
+# - sprite DMA takes 512 cycles there, 513 here (hardware: 513 or 514);
+# - it starts with the frame IRQ off (sound.c: "for greater
+#   compatibility"); the console starts with it on, as here;
+# - its sprite-0 flag is up from dot x + 1, and only once the tile under
+#   the sprite is drawn (up to 8 dots late); here from dot x + 2;
+# - it has two idle frames before the first vblank; here the CPU starts
+#   at the first vblank (on both systems), so a game is 2 frames ahead of
+#   FCEUmm and 3 ahead of FCEUX: drop that many input frames from a movie.
+# Still approximate here on PAL: no forced OAM refresh (OAM writes are
+# not blocked after line 264), DMA is always 513 cycles, the DMC's cycle
+# stealing is NTSC's, $2002 is tested when an instruction starts (not
+# on the cycle that reads it: no NMI race), and what NTSC lacks too
+# ($4015 length-counter bits, open-bus bits of $2002).
 PAL_LINES = 312
 PAL_VBLANK = 70 * 341       # dots from the start of vblank to its end
 TIMING = {
