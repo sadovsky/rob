@@ -72,6 +72,10 @@ LLM (or a person) driving the tools; nothing here is game-specific.
   The reset button in an .fm2 is replayed. The stable undocumented opcodes
   (NOP variants, LAX, SAX, DCP, ISB, SLO, RLA, SRE, RRA...) run; the
   listing shows them as bytes.
+  PAL (Europe-only) games: `lab.py game.nes --region pal ...` (or
+  `ROB_REGION=pal`; cdl.py and batch.py take `--region` too) runs 312-line
+  PAL timing. A header with the PAL bit, a PAL .fm2/.bk2, or a state saved
+  under PAL selects it by itself.
   A command's own options go after the script (`view out.png SCRIPT --from s`);
   the bench-wide ones (`--listing`, `--gg CODE`, `--fceux-ram`) go before the
   command name (`lab.py game.nes --gg CODE view out.png SCRIPT`).

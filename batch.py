@@ -719,8 +719,13 @@ def main():
                     metavar='ROM[,LABELS[,CDL]]',
                     help='also process this ROM, optionally with curated '
                          'labels and an existing execution log')
+    ap.add_argument('--region', choices=cdl.REGIONS, type=str.lower,
+                    help='TV system timing for every game (default: $ROB_REGION, '
+                         'else each ROM header, else ntsc)')
     args = ap.parse_args()
     OUT_DIR = args.out
+    if args.region:
+        os.environ['ROB_REGION'] = args.region      # seen by the worker processes too
 
     # Cheat devices are not games (and their menus never leave a wait loop).
     games = [g for g in scan_collection(args.rom_dir)

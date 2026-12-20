@@ -506,6 +506,9 @@ Metroid.
   `"patch": {"1a2b": "18 69"}` replaces bytes at a hex offset into PRG+CHR,
   for a dump damaged in known places; the file itself is not changed, and
   the listing and its round-trip check use the repaired bytes. Listings still reproduce the file's own header.
+- **TV system**: NTSC timing unless `--region pal` (lab.py, cdl.py,
+  batch.py), `ROB_REGION=pal`, the header's TV-system bits or a PAL movie
+  say otherwise (or `"region": "pal"` in the corrections file).
 - **Dispatch idioms not listed above** are found only if the execution
   log reaches them or the guess tier happens to.
 - **The tracer is not a full emulator.** No rendering, no APU, approximate

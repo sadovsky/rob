@@ -257,9 +257,68 @@ FC_PERIOD = 29830         # and between them (NTSC, 4-step mode)
 # after it, as on the console, not before).
 FC_POWERON_VBL = 27384
 
+# The same values per TV system: Tracer(region=...) reads its copy of
+# them. Region 'pal' is the 2A07/2C07 console: a 1.662607 MHz CPU, 3.2
+# PPU dots per CPU cycle, 312 lines (240 shown, line 240 idle, 70 lines
+# of vblank 241-310, pre-render line 311), 341 / 3.2 = 106.5625 CPU
+# cycles a line and 33247.5 a frame (no skipped dot; the frame loop runs
+# 33247 and 33248 in turn). Anything measured in dots is converted at
+# 3.2. Sources (nesdev.org/wiki): Cycle_reference_chart and
+# PPU_rendering (70 vblank lines, ~7459 cycles), APU_DMC (rate table),
+# APU_Frame_Counter (the 4-step IRQ flag at APU cycles 16626-16627, CPU
+# 33252-33254, every 33254 CPU cycles; FCEUmm uses 33252),
+# PPU_power_up_state (first vblank about 241 * 341 / 3.2 cycles after
+# power-on, as nocash confirmed). NMI_DELAY: FCEUmm waits 12 dots after
+# setting the flag on both systems, 3.75 cycles on PAL, kept at 4.
+TIMING = {
+    'ntsc': dict(
+        FRAME_CYCLES=FRAME_CYCLES, VBLANK_END=VBLANK_END, PRE_RENDER=PRE_RENDER,
+        NMI_DELAY=NMI_DELAY, SCANLINE=SCANLINE, MMC3_CLOCK=MMC3_CLOCK,
+        DOT256=DOT256, DMC_PERIOD=DMC_PERIOD, FC_FIRST=FC_FIRST,
+        FC_PERIOD=FC_PERIOD, FC_POWERON_VBL=FC_POWERON_VBL,
+        DOTS=3,             # PPU dots per CPU cycle
+        MID_LINE=43,        # dot 128: a bank switch after it shows a line later
+        F7_SPLIT=86),       # dot 258: FME-7 lines are run in two parts there
+    'pal': dict(
+        FRAME_CYCLES=33248,                 # 33247.5: 33247 and 33248 in turn
+        VBLANK_END=7459,                    # 70 lines (7459.375)
+        PRE_RENDER=87,                      # dot 280 / 3.2 = 87.5
+        NMI_DELAY=4,
+        SCANLINE=106.5625,
+        MMC3_CLOCK=81,                      # dot 260 / 3.2 = 81.25
+        DOT256=77,                          # dot 256 / 3.2 = 80, less the 3
+        DMC_PERIOD=[8 * n for n in (398, 354, 316, 298, 276, 236, 210, 198,
+                                    176, 148, 132, 118, 98, 78, 66, 50)],
+        FC_FIRST=33253, FC_PERIOD=33254,
+        FC_POWERON_VBL=25682,               # 241 * 341 / 3.2 = 25681.6
+        DOTS=3.2, MID_LINE=40, F7_SPLIT=81),
+}
+REGIONS = tuple(TIMING)
+# A region named by the caller (lab.py/cdl.py --region) wins over
+# $ROB_REGION, which wins over the ROM header's TV-system bits.
+REGION = None
+
+
+def region_for(rom=None, movie=None):
+    """The TV system to run a game under: --region (REGION), else
+    $ROB_REGION, else a movie's PAL flag, else the iNES/NES 2.0 header,
+    else NTSC."""
+    r = REGION or os.environ.get('ROB_REGION')
+    if r:
+        r = r.lower()
+        if r not in TIMING:
+            sys.exit(f'unknown region {r!r} (use one of {", ".join(REGIONS)})')
+        return r
+    if movie and movie_region(movie):
+        return movie_region(movie)
+    return (rom or {}).get('region') or 'ntsc'
+
 
 class Tracer:
-    def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None, prg_ram=8):
+    def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None, prg_ram=8,
+                 region='ntsc'):
+        self.region = None
+        self.set_region(region)
         self.mem = bytearray(0x10000)
         self.mapper = mapper
         self.mirror = mirror                # header: 'v', 'h', '4' (four-screen) or None
@@ -423,7 +482,7 @@ class Tracer:
         self.dmc_left = self.dmc_next = 0     # bytes to fetch, cycles to the next
         self.dmc_len = 1
         self.dmc_addr = 0xc000                # sample start ($4012)
-        self.dmc_period = DMC_PERIOD[0]
+        self.dmc_period = self.DMC_PERIOD[0]
         self.dmc_loop = False
         # DMC IRQ: raised when a sample that does not loop finishes with the
         # IRQ enabled ($4010 bit 7); cleared by a $4015 write or by $4010
@@ -443,7 +502,7 @@ class Tracer:
         self.fc_mode5 = False
         self.fc_inhibit = False
         self.fc_irq = False
-        self.fc_next = FC_FIRST - FC_POWERON_VBL
+        self.fc_next = self.FC_FIRST - self.FC_POWERON_VBL
         self._irq_delay = False     # a CLI/PLP's one-instruction delay pending
         # A board with no IRQ and sprite 0 off-screen runs its picture in
         # one slice. If the game writes PPU registers or switches banks in
@@ -608,10 +667,10 @@ class Tracer:
             return over
         self.cur_line = line
         self.line_part = 1
-        over = self._exec(86 + over)
+        over = self._exec(self.F7_SPLIT + over)
         self.cur_line = line + 1
         self.line_part = 2
-        over = self._exec(n - 86 + over)
+        over = self._exec(n - self.F7_SPLIT + over)
         self.line_part = 0
         return over
 
@@ -1107,6 +1166,8 @@ class Tracer:
         if self.dmc_addr != 0xc000:
             extra['dmc_addr'] = self.dmc_addr
         extra['fc'] = (self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next)
+        if self.region != 'ntsc':
+            extra['region'] = self.region     # (read by lab.py; restore leaves it)
         if self._irq_delay:
             extra['irq_delay'] = True
         if self.by_lines:
@@ -1160,7 +1221,7 @@ class Tracer:
         self.nt_clock = max(self.nt_seq)
         self.dmc_addr = extra.get('dmc_addr', 0xc000)
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
-            'fc', (False, False, False, self.cyc_total + FC_FIRST))
+            'fc', (False, False, False, self.cyc_total + self.FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
         self.by_lines = extra.get('by_lines', False)
         self.port2, self.aim = extra.get('port2', ('pad', None))
@@ -1190,6 +1251,24 @@ class Tracer:
         self._s0_cyc = NO_HIT
 
     # ---- one frame --------------------------------------------------
+    def set_region(self, region):
+        """Use the timing of TV system `region` ('ntsc' or 'pal'). At
+        power-on this is as if the console were that one; later (a state
+        made under the other system) the frame counter and DMC rate carry
+        over as they are."""
+        if region not in TIMING:
+            raise ValueError(f'unknown region {region!r}')
+        old = self.region
+        self.region = region
+        for k, v in TIMING[region].items():
+            setattr(self, k, v)
+        if old is not None and old != region:
+            prev = TIMING[old]['DMC_PERIOD']
+            if self.dmc_period in prev:
+                self.dmc_period = self.DMC_PERIOD[prev.index(self.dmc_period)]
+            if self.cyc_total == 0:
+                self.fc_next = self.FC_FIRST - self.FC_POWERON_VBL
+
     def plug(self, device):
         """Plug a device into port 2: 'pad', 'powerpad' or 'zapper'. The
         Zapper senses light as the beam passes, so the picture is then run a
@@ -1210,11 +1289,18 @@ class Tracer:
         self.vbl = 1
         self._ovf_last = self._ovf_cyc is not None
         self._ovf_cyc = None
+        if self.region == 'pal':
+            # 33247.5 cycles a frame: alternately one cycle short and long.
+            self.FRAME_CYCLES = 33247 + (self.frames & 1)
+        FRAME_CYCLES, VBLANK_END, PRE_RENDER, SCANLINE = (
+            self.FRAME_CYCLES, self.VBLANK_END, self.PRE_RENDER, self.SCANLINE)
+        MMC3_CLOCK, DOT256, MID_LINE, DOTS = (
+            self.MMC3_CLOCK, self.DOT256, self.MID_LINE, self.DOTS)
         self._ovf_clear = self.cyc_total + VBLANK_END
-        over = self._exec(NMI_DELAY)
+        over = self._exec(self.NMI_DELAY)
         if self.ctrl & 0x80:
             self.nmi = True
-        over = self._exec(VBLANK_END - NMI_DELAY + over)
+        over = self._exec(VBLANK_END - self.NMI_DELAY + over)
         self._ovf_cyc = self._overflow_cycle()
         if self.mapper in RAMBO1 and self.banked:
             self._rambo_clock(None, VBLANK_END)   # cycle mode counts in vblank too
@@ -1268,7 +1354,7 @@ class Tracer:
                 if y0 + 1 < line <= s0_last and self._s0_cyc == NO_HIT:
                     x = self._s0_hit_x(line - 1)
                     if x is not None:
-                        self._s0_cyc = self.cyc_total + over + (x + 2) // 3
+                        self._s0_cyc = self.cyc_total + over + int((x + 2) / DOTS)
                 if f7:
                     over = self._f7_line(line - 1, n, over)
                     continue
@@ -1354,7 +1440,7 @@ class Tracer:
                         break
                     x = self._s0_hit_x(sl)
                     if x is not None:
-                        at = (x + 2) // 3
+                        at = int((x + 2) / DOTS)
                         hit = int(VBLANK_END + SCANLINE * (sl + 1)) + at
                         hit_line = sl
                         self._s0_cyc = (self.cyc_total + over
@@ -1382,7 +1468,8 @@ class Tracer:
                 if left <= n:
                     break
                 for end, cur, bank, part in (
-                        (43, ln, 0, 1), (DOT256, ln, 1, 1), (87, ln, 1, 3), (n, ln + 1, 0, 2)):
+                        (MID_LINE, ln, 0, 1), (DOT256, ln, 1, 1), (MMC3_CLOCK, ln, 1, 3),
+                        (n, ln + 1, 0, 2)):
                     if at >= end:
                         continue
                     self.cur_line = min(239, cur)
@@ -1443,7 +1530,7 @@ class Tracer:
                 count[ln] += 1
         for ln in range(240):
             if count[ln] > 8:
-                return self.cyc_total + int(SCANLINE * (ln + 1.5))
+                return self.cyc_total + int(self.SCANLINE * (ln + 1.5))
         return None
 
     def _frame_top(self):
@@ -1468,7 +1555,7 @@ class Tracer:
         cur_line set (so register writes are logged at their line), the
         rest in one slice; the first line is `first_len` cycles long when
         part of it has run already. Returns the overshoot, as _exec does."""
-        n = int(SCANLINE)
+        n = int(self.SCANLINE)
         k = n if first_len is None else int(first_len)
         line = first
         while budget > k and line < 240:
@@ -1903,7 +1990,7 @@ class Tracer:
                 if 0 <= self.cur_line < 239 and hasattr(self, 'oam_log'):
                     self.oam_log.append((self.cur_line + 1, bytes(self.oam)))
         elif addr == 0x4010:
-            self.dmc_period = DMC_PERIOD[val & 15]
+            self.dmc_period = self.DMC_PERIOD[val & 15]
             self.dmc_loop = bool(val & 0x40)
             self.dmc_irq_en = bool(val & 0x80)
             if not val & 0x80:
@@ -2019,8 +2106,8 @@ class Tracer:
         if self.cyc_total >= self.fc_next:
             if not (self.fc_mode5 or self.fc_inhibit):
                 self.fc_irq = True
-            n = (self.cyc_total - self.fc_next) // FC_PERIOD + 1
-            self.fc_next += n * FC_PERIOD
+            n = (self.cyc_total - self.fc_next) // self.FC_PERIOD + 1
+            self.fc_next += n * self.FC_PERIOD
 
     def _exec_slice(self, budget):
         """Run until `budget` cycles are consumed. Returns the (negative
@@ -2367,7 +2454,7 @@ class Tracer:
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
-                        self.fc_next = self.cyc_total + cyc + FC_FIRST
+                        self.fc_next = self.cyc_total + cyc + self.FC_FIRST
                     elif self.f7_pending:
                         # End the slice here: the IRQ's time has changed.
                         self._f7_command(self.cyc_total + cyc)
@@ -2437,7 +2524,7 @@ class Tracer:
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
-                        self.fc_next = self.cyc_total + cyc + FC_FIRST
+                        self.fc_next = self.cyc_total + cyc + self.FC_FIRST
                     elif self.f7_pending:
                         # End the slice here: the IRQ's time has changed.
                         self._f7_command(self.cyc_total + cyc)
@@ -2457,7 +2544,7 @@ class Tracer:
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
-                        self.fc_next = self.cyc_total + cyc + FC_FIRST
+                        self.fc_next = self.cyc_total + cyc + self.FC_FIRST
                     elif self.f7_pending:
                         # End the slice here: the IRQ's time has changed.
                         self._f7_command(self.cyc_total + cyc)
@@ -2671,7 +2758,7 @@ def align_movie(rom, steps, probe=4000, progress=None):
     best = (-1, 0)
     for skip in range(5):
         t = Tracer(rom['prg'], rom['chr'], rom['mapper'], mirror=header_mirror(rom),
-               prg_ram=rom.get('prg_ram', 8))
+               prg_ram=rom.get('prg_ram', 8), region=region_for(rom))
         try:
             for action, _n in steps[skip:skip + probe]:
                 t.frame(action)
@@ -2681,6 +2768,28 @@ def align_movie(rom, steps, probe=4000, progress=None):
         if progress:
             progress(skip, t.coverage())
     return steps[-best[1]:]
+
+
+def movie_region(path):
+    """'pal' if a movie says it was recorded on a PAL console (.fm2
+    `palFlag 1`, .bk2 Header.txt `PAL True`), else None."""
+    try:
+        if path.lower().endswith('.bk2'):
+            import zipfile
+            with zipfile.ZipFile(path) as z:
+                text = z.read('Header.txt').decode('utf-8', 'replace')
+            pal = any(line.split()[:2] == ['PAL', 'True'] for line in text.splitlines())
+        else:
+            with open(path, errors='replace') as f:
+                pal = False
+                for line in f:
+                    if line.startswith('|'):
+                        break
+                    if line.split()[:2] == ['palFlag', '1']:
+                        pal = True
+    except (OSError, KeyError):
+        return None
+    return 'pal' if pal else None
 
 
 def _bk2_steps(path):
@@ -2842,7 +2951,7 @@ def explore(rom, frames, seed=1, genie_codes=(), progress=None, start=None,
     rng = random.Random(seed)
     prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
     t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom),
-               prg_ram=rom.get('prg_ram', 8))
+               prg_ram=rom.get('prg_ram', 8), region=region_for(rom))
     t.error = None
     obs = RamObserver()
     A, B, SELECT, START = 0x01, 0x02, 0x04, 0x08
@@ -3408,7 +3517,7 @@ def cdl_path_for(rom_path):
 def trace_run(rom, steps, genie_codes=(), progress=None):
     prg, live = genie_split(rom['prg'], genie_codes, rom.get('mapper'))
     t = Tracer(bytes(prg), rom['chr'], rom['mapper'], genie=live, mirror=header_mirror(rom),
-               prg_ram=rom.get('prg_ram', 8))
+               prg_ram=rom.get('prg_ram', 8), region=region_for(rom))
     t.error = None
     total = sum(n for _, n in steps)
     try:
@@ -3480,6 +3589,9 @@ def main():
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--genie', action='append', default=[],
                     help='Game Genie code applied to the traced ROM')
+    ap.add_argument('--region', choices=REGIONS, type=str.lower,
+                    help='TV system timing (default: $ROB_REGION, else a '
+                         "movie's PAL flag, else the ROM header, else ntsc)")
     ap.add_argument('--merge', action='store_true',
                     help='add to the existing log instead of replacing it')
     ap.add_argument('--score', action='store_true',
@@ -3487,7 +3599,12 @@ def main():
                          'against the existing log')
     args = ap.parse_args()
 
+    global REGION
+    REGION = args.region
     rom = disasm.load_ines(args.rom)
+    rom['region'] = region_for(rom, args.movie[0] if args.movie else None)
+    if rom['region'] != 'ntsc':
+        print(f'timing: {rom["region"].upper()}', file=sys.stderr)
     if not disasm.supported(rom) and not (
             rom['mapper'] in BANKED_MAPPERS and len(rom['prg']) > 0x8000):
         sys.exit(f'unsupported board: mapper {rom["mapper"]}')
