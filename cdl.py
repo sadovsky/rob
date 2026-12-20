@@ -261,15 +261,37 @@ FC_POWERON_VBL = 27384
 # them. Region 'pal' is the 2A07/2C07 console: a 1.662607 MHz CPU, 3.2
 # PPU dots per CPU cycle, 312 lines (240 shown, line 240 idle, 70 lines
 # of vblank 241-310, pre-render line 311), 341 / 3.2 = 106.5625 CPU
-# cycles a line and 33247.5 a frame (no skipped dot; the frame loop runs
-# 33247 and 33248 in turn). Anything measured in dots is converted at
-# 3.2. Sources (nesdev.org/wiki): Cycle_reference_chart and
+# cycles a line and 33247.5 a frame (no skipped dot). Points in the PAL
+# frame are placed from their dot each frame (Tracer._pal_dots); the
+# figures below that it replaces are the rounded ones, kept for reference.
+# Sources (nesdev.org/wiki): Cycle_reference_chart and
 # PPU_rendering (70 vblank lines, ~7459 cycles), APU_DMC (rate table),
 # APU_Frame_Counter (the 4-step IRQ flag at APU cycles 16626-16627, CPU
 # 33252-33254, every 33254 CPU cycles; FCEUmm uses 33252),
 # PPU_power_up_state (first vblank about 241 * 341 / 3.2 cycles after
 # power-on, as nocash confirmed). NMI_DELAY: FCEUmm waits 12 dots after
-# setting the flag on both systems, 3.75 cycles on PAL, kept at 4.
+# setting the flag on both systems, 3.75 cycles on PAL.
+#
+# Checked against FCEUmm PAL by logging every PPU/APU register access
+# with its cycle on both sides: with the differences below applied to
+# rob for the test, whole runs match cycle for cycle. They are where
+# FCEUmm is the approximate one, and are not copied:
+# - it drops a dot on alternate frames on PAL as on NTSC (ppu.c, kook);
+# - sprite DMA takes 512 cycles there, 513 here (hardware: 513 or 514);
+# - it starts with the frame IRQ off (sound.c: "for greater
+#   compatibility"); the console starts with it on, as here;
+# - its sprite-0 flag is up from dot x + 1, and only once the tile under
+#   the sprite is drawn (up to 8 dots late); here from dot x + 2;
+# - it has two idle frames before the first vblank; here the CPU starts
+#   at the first vblank (on both systems), so a game is 2 frames ahead of
+#   FCEUmm and 3 ahead of FCEUX: drop that many input frames from a movie.
+# Still approximate here on PAL: no forced OAM refresh (OAM writes are
+# not blocked after line 264), DMA is always 513 cycles, the DMC's cycle
+# stealing is NTSC's, $2002 is tested when an instruction starts (not
+# on the cycle that reads it: no NMI race), and what NTSC lacks too
+# ($4015 length-counter bits, open-bus bits of $2002).
+PAL_LINES = 312
+PAL_VBLANK = 70 * 341       # dots from the start of vblank to its end
 TIMING = {
     'ntsc': dict(
         FRAME_CYCLES=FRAME_CYCLES, VBLANK_END=VBLANK_END, PRE_RENDER=PRE_RENDER,
@@ -280,10 +302,12 @@ TIMING = {
         MID_LINE=43,        # dot 128: a bank switch after it shows a line later
         F7_SPLIT=86),       # dot 258: FME-7 lines are run in two parts there
     'pal': dict(
-        FRAME_CYCLES=33248,                 # 33247.5: 33247 and 33248 in turn
+        # (frame() sets the next four and MMC3_CLOCK from the dot count
+        # each frame: see _pal_dots)
+        FRAME_CYCLES=33248,                 # 33247.5: 33248 and 33247 in turn
         VBLANK_END=7459,                    # 70 lines (7459.375)
         PRE_RENDER=87,                      # dot 280 / 3.2 = 87.5
-        NMI_DELAY=4,
+        NMI_DELAY=4,                        # 12 dots = 3.75: 4 and 3 in turn
         SCANLINE=106.5625,
         MMC3_CLOCK=81,                      # dot 260 / 3.2 = 81.25
         DOT256=77,                          # dot 256 / 3.2 = 80, less the 3
@@ -435,6 +459,7 @@ class Tracer:
         self._ovf_last = False
         self._ovf_clear = 0
         self._rcyc = 0
+        self._over = 0          # PAL: cycles run past the last frame's end (<= 0)
         self.nmi = False
         self.latch = 0
         self.vaddr = 0
@@ -1170,6 +1195,8 @@ class Tracer:
             extra['region'] = self.region     # (read by lab.py; restore leaves it)
         if self._irq_delay:
             extra['irq_delay'] = True
+        if self._over:
+            extra['over'] = self._over
         if self.by_lines:
             extra['by_lines'] = True
         if self.port2 != 'pad':
@@ -1223,6 +1250,7 @@ class Tracer:
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
             'fc', (False, False, False, self.cyc_total + self.FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
+        self._over = extra.get('over', 0)
         self.by_lines = extra.get('by_lines', False)
         self.port2, self.aim = extra.get('port2', ('pad', None))
         if self.tq:
@@ -1289,18 +1317,30 @@ class Tracer:
         self.vbl = 1
         self._ovf_last = self._ovf_cyc is not None
         self._ovf_cyc = None
+        dot_at = None
         if self.region == 'pal':
-            # 33247.5 cycles a frame: alternately one cycle short and long.
-            self.FRAME_CYCLES = 33247 + (self.frames & 1)
+            # A dot is 5/16 of a cycle, so nothing but the frame's start
+            # falls on a whole cycle: 33247.5 cycles a frame, vblank ends
+            # 7459.375 cycles in, a line is 106.5625. Each point in the
+            # frame is placed from its dot (dot_at), not from rounded
+            # per-line figures.
+            dot_at = self._pal_dots()
+            self.FRAME_CYCLES = dot_at(PAL_LINES * 341)
+            self.VBLANK_END = dot_at(PAL_VBLANK)
+            self.PRE_RENDER = dot_at(PAL_VBLANK + 280) - self.VBLANK_END
         FRAME_CYCLES, VBLANK_END, PRE_RENDER, SCANLINE = (
             self.FRAME_CYCLES, self.VBLANK_END, self.PRE_RENDER, self.SCANLINE)
         MMC3_CLOCK, DOT256, MID_LINE, DOTS = (
             self.MMC3_CLOCK, self.DOT256, self.MID_LINE, self.DOTS)
-        self._ovf_clear = self.cyc_total + VBLANK_END
-        over = self._exec(self.NMI_DELAY)
+        self._ovf_clear = self.cyc_total + self._over + VBLANK_END
+        # (PAL: the last frame's final instruction ran past the frame's
+        # end by -_over cycles, which this frame has already had; see
+        # _frame_done)
+        nmi_at = dot_at(12) if dot_at else self.NMI_DELAY
+        over = self._exec(nmi_at + self._over)
         if self.ctrl & 0x80:
             self.nmi = True
-        over = self._exec(VBLANK_END - self.NMI_DELAY + over)
+        over = self._exec(VBLANK_END - nmi_at + over)
         self._ovf_cyc = self._overflow_cycle()
         if self.mapper in RAMBO1 and self.banked:
             self._rambo_clock(None, VBLANK_END)   # cycle mode counts in vblank too
@@ -1348,13 +1388,23 @@ class Tracer:
             if mmc5:
                 self._mmc5_line(-1)
             for line in range(241):
-                acc += SCANLINE
-                n = int(acc)
-                acc -= n
+                if dot_at:
+                    d = PAL_VBLANK + 341 * line     # the line's first dot
+                    line_at = dot_at(d)
+                    n = dot_at(d + 341) - line_at
+                    MMC3_CLOCK = dot_at(d + 260) - line_at
+                else:
+                    acc += SCANLINE
+                    n = int(acc)
+                    acc -= n
                 if y0 + 1 < line <= s0_last and self._s0_cyc == NO_HIT:
                     x = self._s0_hit_x(line - 1)
                     if x is not None:
-                        self._s0_cyc = self.cyc_total + over + int((x + 2) / DOTS)
+                        # (PAL: a read sees the flag if it ends after
+                        # dot x + 2, so the cycle is rounded down here)
+                        self._s0_cyc = self.cyc_total + over + (
+                            dot_at(d + x + 2, 0) - line_at if dot_at
+                            else int((x + 2) / DOTS))
                 if f7:
                     over = self._f7_line(line - 1, n, over)
                     continue
@@ -1399,12 +1449,12 @@ class Tracer:
             self.cur_line = -1
             self._row_end = None
             n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
-            self._exec(n + over)
+            if dot_at:
+                n = FRAME_CYCLES - dot_at(PAL_VBLANK + 241 * 341)
+            over = self._exec(n + over)
             if self.mapper in RAMBO1 and self.banked:
                 self._rambo_clock(None, n)
-            if self._s0_cyc != NO_HIT:
-                self.s0 = 1
-            self.frames += 1
+            self._frame_done(over)
             return
         # Bank and scroll writes made while the picture is drawn are logged
         # at their scanline for lab.py's renderer, so the picture is run a
@@ -1442,9 +1492,15 @@ class Tracer:
                     if x is not None:
                         at = int((x + 2) / DOTS)
                         hit = int(VBLANK_END + SCANLINE * (sl + 1)) + at
+                        if dot_at:
+                            d = PAL_VBLANK + 341 * (sl + 1)
+                            hit = dot_at(d + x + 2)
+                            at = hit - dot_at(d)
                         hit_line = sl
                         self._s0_cyc = (self.cyc_total + over
                                         + hit - VBLANK_END - PRE_RENDER - used)
+                        if dot_at:      # (rounded down: see the MMC3 path)
+                            self._s0_cyc += dot_at(d + x + 2, 0) - hit
                 if hit is not None and hit - VBLANK_END - PRE_RENDER - used <= k:
                     break
                 self.cur_line = line
@@ -1509,9 +1565,41 @@ class Tracer:
             self._pic = True
             over = self._exec(FRAME_CYCLES - VBLANK_END - PRE_RENDER + over)
             self._pic = False
+        self._frame_done(over)
+
+    def _pal_dots(self):
+        """For the PAL frame about to run: a function giving the cycle,
+        counted from the frame's first slice, by which the PPU has reached
+        a dot counted from the start of vblank. A slice that ends there
+        runs every instruction that starts before the dot, as FCEUmm's
+        X6502_Run does (dots * 15 / 48 cycles, remainder kept).
+
+        A frame is 312 * 341 dots = 33247.5 cycles (no dot is skipped on
+        PAL: nesdev.org/wiki/Cycle_reference_chart), so vblank starts
+        alternately 1/16 and 9/16 of a cycle after a whole cycle; in
+        sixteenths of a cycle a dot is 5. (Which sixteenth is the
+        console's CPU/PPU alignment at power-on, and any is as good; this
+        is FCEUmm's, where the first vblank comes 341 dots after two
+        idle frames, so that a run can be compared with it cycle for
+        cycle.) FCEUmm and FCEUX drop a dot every other frame on PAL as
+        on NTSC (ppu.c, `kook`): that is not copied."""
+        ph = 1 if self.frames & 1 else 9
+        # (up=0: the whole cycles gone by at the dot, for a flag that a
+        # register read tests against the time the read ends)
+        return lambda dots, up=15: (ph + 5 * dots + up) // 16 - 1
+
+    def _frame_done(self, over):
+        """End of a frame. `over` is the (negative or zero) number of
+        cycles its last instruction ran past the frame's end. On PAL it
+        is carried into the next frame, so that vblank starts every
+        33247.5 cycles whatever instruction is running then, as on the
+        console (and in FCEUmm, whose X6502_Run keeps the remainder).
+        NTSC frames each start at the instruction boundary, as they
+        always have here: on average a cycle or two late a frame."""
         if self._s0_cyc != NO_HIT:
             self.s0 = 1
         self.frames += 1
+        self._over = over if self.region == 'pal' else 0
 
     def _overflow_cycle(self):
         """The cycle at which this frame's sprite evaluation finds a ninth
@@ -1889,10 +1977,18 @@ class Tracer:
                 self.by_lines = True
             if r == 0:
                 # Hardware raises an NMI at once if this enables it while
-                # the vblank flag is still set. We do not: our timing is
+                # the vblank flag is still set. On NTSC we do not: our timing is
                 # only approximate, and a startup sequence that enables
                 # NMI before its handler's state is ready (seen in one game) breaks
                 # if the write happens to land inside our vblank window.
+                # On PAL we do (vblank is 7459 cycles long there and
+                # games do enable NMI inside it; FCEUmm ppu.c B2000 does
+                # the same): the NMI is taken after the instruction that
+                # follows the write (nesdev.org/wiki/NMI: the edge comes
+                # too late for the writing instruction's own poll).
+                if (val & 0x80 and not self.ctrl & 0x80 and self.vbl
+                        and self.region == 'pal' and not self.nmi):
+                    self.nmi = 2
                 self.ctrl = val
                 self.sc_nt = val & 3
                 if self._t_pending:          # between the two PPUADDR writes
@@ -2175,20 +2271,23 @@ class Tracer:
                     pc = mem[0xfffe] | (mem[0xffff] << 8)
                     cyc += 7
             if self.nmi:
-                self.nmi = False
-                last_back = -1
-                mem[0x100 + sp] = pc >> 8
-                mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
-                p = (0x20 | c | (0 if rz else 2) | (self.i << 2)
-                     | (self.d << 3) | (v << 6) | (rn & 0x80))
-                mem[0x100 + ((sp - 2) & 0xff)] = p
-                sp = (sp - 3) & 0xff
-                self.i = 1
-                # Some handlers return to the interrupted code by pushing
-                # its address and using RTS: that is not a dispatch.
-                jsr_returns.add(pc)
-                pc = mem[0xfffa] | (mem[0xfffb] << 8)
-                cyc += 7
+                if self.nmi == 2:       # raised by a PPUCTRL write:
+                    self.nmi = True     # after one more instruction
+                else:
+                    self.nmi = False
+                    last_back = -1
+                    mem[0x100 + sp] = pc >> 8
+                    mem[0x100 + ((sp - 1) & 0xff)] = pc & 0xff
+                    p = (0x20 | c | (0 if rz else 2) | (self.i << 2)
+                         | (self.d << 3) | (v << 6) | (rn & 0x80))
+                    mem[0x100 + ((sp - 2) & 0xff)] = p
+                    sp = (sp - 3) & 0xff
+                    self.i = 1
+                    # Some handlers return to the interrupted code by pushing
+                    # its address and using RTS: that is not a dispatch.
+                    jsr_returns.add(pc)
+                    pc = mem[0xfffa] | (mem[0xfffb] << 8)
+                    cyc += 7
 
             ipc = pc
             op = mem[pc]
@@ -2380,7 +2479,15 @@ class Tracer:
                             # instruction of the loop (some loops wait for
                             # a value to change *between* two of them).
                             burned = True
-                            rest = budget - (self.frames * 5) % (body + 4)
+                            if self.region == 'pal':
+                                # PAL: whole turns of the loop only, so the
+                                # interrupt lands on the instruction, and
+                                # at the cycle, it would have without the
+                                # skip (the NTSC rule moves it by up to a
+                                # turn of the loop, differently each frame).
+                                rest = cyc + (budget - cyc) // body * body
+                            else:
+                                rest = budget - (self.frames * 5) % (body + 4)
                             if cyc < rest:
                                 cyc = rest
                         last_back = ipc
