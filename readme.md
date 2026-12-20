@@ -304,7 +304,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and eighty-four of those were then annotated in depth by experiment with
+Six hundred and eighty-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -383,15 +383,15 @@ Ikari Warriors, Ikari Warriors II: Victory Road, Image Fight, The
 Immortal, Impossible Mission II, The Incredible Crash Dummies, Indiana
 Jones and the Last Crusade (Taito), Indiana Jones and the Last Crusade
 (Ubi Soft), Indiana Jones and the Temple of Doom, Indiana Jones and the
-Temple of Doom (Tengen), Infiltrator, Iron Tank, Ironsword: Wizards &
-Warriors II, Isolated Warrior, Jackal, Jackie Chan's Action Kung Fu, James
-Bond Jr, Jaws, The Jetsons: Cogswell's Caper!, Joe & Mac, John Elway's
-Quarterback, Journey to Silius, Joust, The Jungle Book, Jurassic Park,
-Kabuki: Quantum Fighter, Karate Champ, The Karate Kid, Karnov, Kick
-Master, Kickle Cubicle, Kid Icarus, Kid Klown in Night Mayor World, Kid
-Kool, Kid Niki: Radical Ninja, King Neptune's Adventure, King's Knight,
-King's Quest V, Kings of the Beach, Kirby's Adventure, Kiwi Kraze, Klash
-Ball, Knight Rider, Konami Hyper Soccer, Krazy Kreatures, The Krion
+Temple of Doom (Tengen), Infiltrator, International Cricket, Iron Tank,
+Ironsword: Wizards & Warriors II, Isolated Warrior, Jackal, Jackie Chan's
+Action Kung Fu, James Bond Jr, Jaws, The Jetsons: Cogswell's Caper!, Joe &
+Mac, John Elway's Quarterback, Journey to Silius, Joust, The Jungle Book,
+Jurassic Park, Kabuki: Quantum Fighter, Karate Champ, The Karate Kid,
+Karnov, Kick Master, Kickle Cubicle, Kid Icarus, Kid Klown in Night Mayor
+World, Kid Kool, Kid Niki: Radical Ninja, King Neptune's Adventure, King's
+Knight, King's Quest V, Kings of the Beach, Kirby's Adventure, Kiwi Kraze,
+Klash Ball, Knight Rider, Konami Hyper Soccer, Krazy Kreatures, The Krion
 Conquest, Krusty's Fun House, Kung Fu, Kung-Fu Heroes, L'Empereur, Laser
 Invasion, Last Action Hero, The Last Ninja, The Last Starfighter, Lee
 Trevino's Fighting Golf, Legacy of the Wizard, The Legend of Kage, The
