@@ -422,7 +422,7 @@ Operation Wolf, Over Horizon, Overlord, P'radikus Conflict, P.O.W.:
 Prisoners of War, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
 Paperboy, Paperboy 2, Parasol Stars: The Story of Bubble Bobble III,
 Parodius, Pesterminator: The Western Exterminator, Peter Pan & The
-Pirates, Phantom Fighter, Pictionary, Pinball, Pinball Quest, PinBot,
+Pirates, Phantom Fighter, Pictionary, Pinball, Pinball Quest,
 Pinbot, Pipe Dream, Pirates!, Platoon, Popeye, Power Blade, Power Blade 2,
 Power Punch II, Predator, Prince of Persia, Princess Tomato in the Salad
 Kingdom, Pro Sport Hockey, Pro Wrestling, Punch-Out!!, The Punisher, Puss
