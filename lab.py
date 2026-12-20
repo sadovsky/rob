@@ -107,6 +107,9 @@ def parse_script(text):
                 lo, _, hi = rng[0].partition('-')
                 frames = frames[int(lo or 0):int(hi) if hi else None]
             name = os.path.basename(path)
+            if cdl.movie_region(path):
+                # recorded on a PAL console: run it so unless told otherwise
+                steps.append((name, 'region', cdl.movie_region(path), 0))
             steps += [(name, 'play', mask, 1) for mask, _ in frames]
         elif low.startswith(('poke:', 'hold:')):
             a, _, v = low[5:].partition('=')
@@ -147,9 +150,12 @@ class Bench:
                     '(applied to whichever bank is mapped there)' if hits == 'live'
                     else f'({hits} ROM byte{"s" if hits != 1 else ""} patched)')))
         cdl.POWER_ON_RAM = 'fceux' if fceux_ram else None
+        # --region or $ROB_REGION, else (below) a state's region, else the header
+        self.region_fixed = bool(cdl.REGION or os.environ.get('ROB_REGION'))
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'], genie=live,
                             mirror=cdl.header_mirror(self.rom),
-                            prg_ram=self.rom.get('prg_ram', 8))
+                            prg_ram=self.rom.get('prg_ram', 8),
+                            region=cdl.region_for(self.rom))
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
         # A banked board with a single fixed 32 KB PRG (some MMC1 games) is
@@ -173,6 +179,14 @@ class Bench:
                 self.genie_used = tuple(dict.fromkeys(before + tuple(genie)))
                 snap = snap['snap']
             self.t.restore(snap)
+            extra = snap[-1] if isinstance(snap[-1], dict) else {}
+            made = extra.get('region', 'ntsc')
+            if made != self.t.region:
+                if self.region_fixed:
+                    print(f'; note: {state} was made with {made.upper()} timing; '
+                          f'this run uses {self.t.region.upper()}', file=sys.stderr)
+                else:
+                    self.t.set_region(made)
         if state is None and Bench.port2 != 'pad':
             self.plug(Bench.port2)
         elif self.t.port2 != 'pad':
@@ -211,6 +225,11 @@ class Bench:
             elif kind == 'aim':
                 self.plug('zapper')
                 t.aim = None if a is None else (a, b)
+            elif kind == 'region':
+                if not self.region_fixed and t.region != a:
+                    print(f'; {tok}: a {a.upper()} movie, run with {a.upper()} timing',
+                          file=sys.stderr)
+                    t.set_region(a)
             else:
                 if a >> cdl.PP_SHIFT and t.port2 != 'powerpad':
                     self.plug('powerpad')
@@ -1493,6 +1512,10 @@ def main():
     ap.add_argument('--fceux-ram', action='store_true',
                     help="start with FCEUX's power-on RAM pattern instead of "
                          'zeros; needed to replay some .fm2 movies in sync')
+    ap.add_argument('--region', choices=cdl.REGIONS, type=str.lower,
+                    help='TV system timing: ntsc or pal (default: $ROB_REGION, '
+                         "else a state's or movie's region, else the ROM "
+                         'header, else ntsc)')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     def add(name, fn, *first, script=True):
@@ -1570,6 +1593,7 @@ def main():
             args.script = hits[0]
             args.addrs = [t for t in toks if t is not hits[0]]
     Bench.fceux_ram = args.fceux_ram
+    cdl.REGION = args.region
     Bench.port2 = args.port2
     Bench.always_genie = tuple(args.gg)
     ix = ListingIndex(args.listing) if args.listing else None

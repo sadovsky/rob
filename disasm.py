@@ -189,6 +189,14 @@ def load_ines(path):
         'flags6': flags6, 'flags7': flags7, 'header': data[:16],
         'prg': prg, 'chr': chr_rom,
     }
+    # TV system from the header: NES 2.0 byte 12 (0 NTSC, 1 PAL, 2 both,
+    # 3 Dendy), else iNES byte 9 bit 0 when bytes 12-15 are clean (old
+    # dumps keep junk there). Few dumps set it; cdl.region_for lets the
+    # caller say otherwise.
+    if flags7 & 0x0c == 0x08:
+        rom['region'] = 'pal' if data[12] & 3 == 1 else 'ntsc'
+    elif not any(data[12:16]):
+        rom['region'] = 'pal' if data[9] & 1 else 'ntsc'
     fix = header_fix(prg + chr_rom)
     if fix:
         # The board, and so how the tools run the game, from the
@@ -202,6 +210,8 @@ def load_ines(path):
             rom['flags6'] = (flags6 & ~9) | {'h': 0, 'v': 1, '4': 8}[m]
         if 'prg_ram' in fix:
             rom['prg_ram'] = fix['prg_ram']
+        if fix.get('region') in ('ntsc', 'pal'):
+            rom['region'] = fix['region']
         if 'patch' in fix:
             body = patched(prg + chr_rom, fix)
             rom['prg'], rom['chr'] = body[:len(prg)], body[len(prg):]
@@ -218,7 +228,7 @@ def header_fix(body):
     """Board corrections for dumps whose iNES header is wrong, from the
     JSON file named by $ROB_HEADER_FIXES: {"<crc32 of PRG+CHR, 8 hex
     digits>": {"mapper": N, "mirror": "h"|"v"|"4", "prg_ram": KB,
-    "patch": {...}}} (see patched). Emulators keep such lists; rob reads one
+    "region": "ntsc"|"pal", "patch": {...}}} (see patched). Emulators keep such lists; rob reads one
     only when given it."""
     global _FIXES
     if _FIXES is None:
