@@ -34,7 +34,9 @@ CORE = os.environ.get('NES_CORE', os.path.expanduser(
     '~/code/rob-data/tools/libretro/nes/fceumm_libretro.so'))
 VARS = {b'fceumm_ramstate': b'fill $00', b'fceumm_region': b'NTSC',
         b'fceumm_nospritelimit': b'disabled', b'fceumm_overclocking': b'disabled',
-        b'fceumm_show_crosshair': b'disabled'}
+        b'fceumm_show_crosshair': b'disabled',
+        # envelopes stepped per CPU cycle, as rob does (fds.py)
+        b'fceumm_sndquality': b'High'}
 # libretro joypad ids for rob's pad bits (A=1 B=2 SELECT=4 START=8 U D L R)
 _ID = {8: 1, 0: 2, 2: 4, 3: 8, 4: 16, 5: 32, 6: 64, 7: 128}
 ID_L, ID_R = 10, 11

@@ -121,8 +121,11 @@ class Provenance:
         read = d.read
 
         def watch(addr, now, bus):
+            before = d.diskaddr
             val = read(addr, now, bus)
-            if addr == 0x4031 and d.block == 4 and d.diskaddr == d.blocklen \
+            # the read that brought in the data block's last byte (the
+            # BIOS reads on past it, for the CRC)
+            if addr == 0x4031 and d.block == 4 and before < d.blocklen == d.diskaddr \
                     and d.inserted is not None:
                 self._pending.append((d.inserted, d.blockstart))
             return val

@@ -132,10 +132,13 @@ def describe(disk):
 #   from the latch (and stops unless $4022 bit 0 asked to repeat).
 # - Disk swaps take as long as the script says: an ejected disk reads
 #   as ejected until it is inserted again, with no settling time.
-# - Sound ($4040-$4092): writes are taken, nothing is played. Reads of
-#   the wave table give what was written; $4090 and $4092 give the gains
-#   last written (FCEUmm runs the envelopes, so a game that reads them
-#   while an envelope runs sees other values there).
+# - Sound ($4040-$4092): writes are taken, nothing is played. The two
+#   envelopes run, since games read their gains back ($4090, $4092), and
+#   step as FCEUmm steps them with its "High" sound quality, once every
+#   8 x $408a cycles. (With its default "Low" quality FCEUmm steps them
+#   per output sample, so what a game reads there depends on the sample
+#   rate.) Reads of the wave table give what was written, not the
+#   sample the carrier is at.
 
 class Drive:
     """The disk drive and the RAM adapter's registers ($4020-$4033).
@@ -167,6 +170,16 @@ class Drive:
         self.diskaccess = 0
         self.wave = bytearray(64)       # sound: wave table, registers (not played)
         self.snd = bytearray(16)
+        # The volume and modulator envelopes, which games can read back
+        # ($4090, $4092): [speed, control, counter, gain] each, stepped
+        # every 8 * master speed ($408a) cycles as FCEUmm does with its
+        # "High" sound quality (per CPU cycle). The state is what the
+        # BIOS-style reset in FCEUmm's FDSSoundReset leaves.
+        self.env = [[0, 0x80, 1, 0], [0, 0x80, 1, 0]]
+        self.env_div = 0
+        self.env_ts = 0
+        for r, v in ((0, 0x80), (3, 0x80), (4, 0x80), (7, 0x80), (0x0a, 0xe8)):
+            self.snd[r] = v
         self.trace = None               # list: (cycle, side, offset, kind) of disk bytes moved
 
     # -- IRQs --------------------------------------------------------
@@ -225,6 +238,34 @@ class Drive:
     def irq(self):
         return self.irq_t or self.irq_d
 
+    # -- sound envelopes ---------------------------------------------
+    def env_sync(self, now):
+        n = now - self.env_ts
+        self.env_ts = now
+        m = self.snd[0x0a] * 8
+        if not m or n <= 0:
+            return
+        div = self.env_div
+        while n > 0:
+            k = div if div > 1 else 1
+            if k > n:
+                div -= n
+                break
+            n -= k
+            div = div - k + m
+            if not self.snd[3] & 0x40:
+                for e in self.env:
+                    if not e[1] & 0x80:
+                        e[2] -= 1
+                        if e[2] <= 0:
+                            e[2] = e[0] + 1
+                            if e[1] & 0x40:
+                                if e[3] < 32:
+                                    e[3] += 1
+                            elif e[3] > 0:
+                                e[3] -= 1
+        self.env_div = div
+
     # -- registers ---------------------------------------------------
     def read(self, addr, now, bus):
         if addr == 0x4030:
@@ -263,10 +304,9 @@ class Drive:
             return 0x80                 # battery good
         if 0x4040 <= addr < 0x4080:
             return self.wave[addr & 0x3f] | (bus & 0xc0)
-        if addr == 0x4090:
-            return (self.snd[0] & 0x3f) | (bus & 0xc0)
-        if addr == 0x4092:
-            return (self.snd[4] & 0x3f) | (bus & 0xc0)
+        if addr == 0x4090 or addr == 0x4092:
+            self.env_sync(now)
+            return self.env[(addr >> 1) & 1][3] | (bus & 0xc0)
         return bus
 
     def write(self, addr, val, now):
@@ -277,7 +317,14 @@ class Drive:
                 if self.snd[9] & 0x80:      # $4089 bit 7: wave table writable
                     self.wave[addr & 0x3f] = val & 0x3f
             elif addr < 0x4090:
+                self.env_sync(now)
                 self.snd[addr - 0x4080] = val
+                if addr == 0x4080 or addr == 0x4084:
+                    e = self.env[(addr >> 2) & 1]
+                    e[0], e[1] = val & 0x3f, val & 0xc0
+                    e[2] = e[0] + 1
+                    if e[1] & 0x80:
+                        e[3] = e[0]
             return False
         self.sync(now)
         recut = False
@@ -349,12 +396,13 @@ class Drive:
 
     _KEYS = ('regs', 'latch', 'irqa', 't_ref', 't_cnt', 't_armed', 'irq_t', 'irq_d',
              'd_due', 'inserted', 'selected', 'control', 'filesize', 'block',
-             'blockstart', 'blocklen', 'diskaddr', 'diskaccess')
+             'blockstart', 'blocklen', 'diskaddr', 'diskaccess', 'env_div', 'env_ts')
 
     def snapshot(self):
         st = {k: getattr(self, k) for k in self._KEYS}
         st['regs'] = list(self.regs)
         st['wave'], st['snd'] = bytes(self.wave), bytes(self.snd)
+        st['env'] = [list(e) for e in self.env]
         # Only the bytes the game has written differ from the image.
         st['written'] = [bytes(a ^ b for a, b in zip(s, o)) if s != o else None
                          for s, o in zip(self.sides, self.original)]
@@ -362,9 +410,10 @@ class Drive:
 
     def restore(self, st):
         for k in self._KEYS:
-            setattr(self, k, st[k])
+            setattr(self, k, st.get(k, 0))
         self.regs = list(st['regs'])
         self.wave[:], self.snd[:] = st['wave'], st['snd']
+        self.env = [list(e) for e in st.get('env', ([0, 0x80, 1, 0], [0, 0x80, 1, 0]))]
         for s, o, w in zip(self.sides, self.original, st['written']):
             s[:] = o if w is None else bytes(a ^ b for a, b in zip(o, w))
 

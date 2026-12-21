@@ -139,6 +139,32 @@ the code the tracer executed, with 0-1 misaligned instructions and almost
 nothing decoded as code that the CPU read as data. With the log, executed
 code is proven and the rest is layered on top.
 
+## Famicom Disk System (`fds.py`, `fdslist.py`)
+
+Disk images (`.fds`, with or without the 16-byte fwNES header) load
+like cartridges in `cdl.py`, `lab.py` and `disasm.load_ines`. The RAM
+adapter (32 KB of RAM at $6000-$dfff, 8 KB CHR RAM, the timer and disk
+IRQs, byte-at-a-time disk reads and writes) and the drive are modelled
+on FCEUmm, which they match frame for frame in RAM on the games tried.
+The BIOS is not part of rob: name your copy of `DISKSYS.ROM` in
+`$ROB_FDS_BIOS`. Disk writes stay in memory; the image file is never
+written. Scripts swap disks with `eject` and `side:N` (0-based):
+
+```
+python3 lab.py game.fds view out.png "idle*600 start*2 idle*300 eject idle*30 side:1 idle*600"
+python3 fds.py game.fds                      # files on each side; image round trip
+python3 fdslist.py game.fds --script "..." --cdl game.cdl.json -o game.html --json game.json
+python3 fdslist.py game.fds --roundtrip game.html   # the image again, byte for byte
+```
+
+A disk game's unit is the disk file, not the bank: `fdslist.py` lists
+every side in disk order, each file at the address it loads to, with
+the code that ran there attributed to the file loaded at the time (files
+loaded over the same addresses keep separate labels). Calls into the
+BIOS are named; the BIOS itself is not listed. FDS sound registers are
+accepted and the envelopes run (games read them back), but nothing is
+played.
+
 ## Annotating by experiment (`lab.py`)
 
 Names and comments beyond the automatic ones are worked out by running
@@ -699,6 +725,7 @@ Re-run `disasm.py` after any edit to the label file.
 - `disasm.py` — the disassembler and HTML renderer.
 - `cdl.py` — tracing 6502 + execution log.
 - `banked.py` — bank-switched ROMs: planning, analysis, listing.
+- `fds.py`, `fdslist.py` — Famicom Disk System images, drive, listings.
 - `batch.py` — whole-collection pipeline.
 - `propagate.py` — carries names to other games containing the same code.
 - `lab.py` — experiment bench for annotation; `ANNOTATING.md` — the guide.
