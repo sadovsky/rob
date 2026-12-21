@@ -230,6 +230,8 @@ def main():
     if args.frames:
         frames = (frames + [(0, [])] * args.frames)[:args.frames]
     shots = {int(x) for x in args.shots.split(',') if x}
+    if shots:
+        os.makedirs(args.out, exist_ok=True)
 
     def new_rob():
         """A tracer that keeps the RAM as it is where FCEUmm's frame ends:

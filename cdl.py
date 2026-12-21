@@ -2250,8 +2250,9 @@ class Tracer:
                 # the same): the NMI is taken after the instruction that
                 # follows the write (nesdev.org/wiki/NMI: the edge comes
                 # too late for the writing instruction's own poll).
+                # FDS games end their loads so too: done there as well.
                 if (val & 0x80 and not self.ctrl & 0x80 and self.vbl
-                        and self.region == 'pal' and not self.nmi):
+                        and (self.region == 'pal' or self.fds) and not self.nmi):
                     self.nmi = 2
                 self.ctrl = val
                 self.sc_nt = val & 3
