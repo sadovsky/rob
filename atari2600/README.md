@@ -8,7 +8,7 @@ other game data are part of this repository: bring your own dumps (`.a26`).
 ## Building the core
 
 ```
-atari2600/build_core.sh                 # needs git, g++, patch, zlib headers; under a minute
+atari2600/build_core.sh                 # needs git, g++, make and patch
 python3 atari2600/stella.py game.a26 --trace          # speed check
 python3 atari2600/compare.py game.a26                 # against an unhooked Stella
 python3 atari2600/stella.py game.a26 --check          # do saved states replay exactly?
