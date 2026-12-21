@@ -37,6 +37,7 @@ import sys
 import time
 
 import disasm
+import fds as fds_mod
 import genie as genie_mod
 
 # Addressing-mode ids (ordered roughly by dynamic frequency).
@@ -204,6 +205,7 @@ FME7 = 69                                   # Sunsoft FME-7: ROM or RAM at $6000
 VRC24 = (21, 22, 23, 25)                    # Konami VRC2 and VRC4 (22: VRC2 only)
 VRC6 = (24, 26)                             # Konami VRC6 (its sound is ignored)
 VRC = VRC24 + VRC6
+FDS = 20                                    # Famicom Disk System (RAM adapter, BIOS)
 CYCLE_IRQ = (FME7,) + VRC                   # an IRQ counted in CPU cycles
 BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32 + (MMC2, MMC5) + CYCLE_IRQ
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
@@ -389,7 +391,7 @@ def region_for(rom=None, movie=None):
 
 class Tracer:
     def __init__(self, prg, chr_rom=b'', mapper=None, genie=(), mirror=None, prg_ram=8,
-                 region='ntsc', submapper=0):
+                 region='ntsc', submapper=0, disk=None):
         self.region = None
         self.set_region(region)
         self.mem = bytearray(0x10000)
@@ -402,7 +404,15 @@ class Tracer:
         # Boards whose mirroring is wired, or follows the CHR registers,
         # need no such guess: writes are mirrored from the start.
         self.nt_wired = mapper in FIXED_MIRROR and mirror in ('v', 'h')
-        self.nt_active = mapper in TXS_NT or mapper in CYCLE_IRQ or self.nt_wired
+        # Famicom Disk System: prg is the BIOS ($e000-$ffff), disk the
+        # sides of the disk (fds.sides_raw); $6000-$dfff is RAM.
+        self.fds = fds_mod.Drive(disk) if mapper == FDS else None
+        self._fds_dots = 0                  # FDS: frame rounding (see frame)
+        # Sprite DMA: 513 cycles (the console: 513 or 514). FDS runs take
+        # FCEUmm's 512, as its long loads show the difference.
+        self.dma_cycles = 512 if self.fds else 513
+        self.nt_active = (mapper in TXS_NT or mapper in CYCLE_IRQ or self.nt_wired
+                          or self.fds is not None)
         self._nt_mode = None                # last vertical/horizontal mode seen
         # Game Genie codes whose address can hold more than one ROM byte:
         # applied to whichever bank is mapped there, as the device does.
@@ -410,7 +420,7 @@ class Tracer:
         self.banked = mapper in BANKED_MAPPERS
         self.submapper = submapper          # VRC2/VRC4 boards only
         self.vrc = mapper in VRC and self.banked
-        self.cycle_irq = mapper in CYCLE_IRQ and self.banked
+        self.cycle_irq = mapper in CYCLE_IRQ and self.banked or mapper == FDS
         self.wram = mapper not in NO_WRAM or (mapper == 21 and submapper == 2)
         self.bus = 0
         self.rom = bytes(prg)
@@ -446,6 +456,11 @@ class Tracer:
             if mapper == 1 and prg_ram > 8:
                 self.mmc1_ram = bytearray(prg_ram << 10)
                 self.mmc1_ram_bank = 0
+        elif self.fds:
+            if len(prg) != 0x2000:
+                raise ValueError('FDS: prg must be the 8 KB BIOS')
+            self.mem[0xe000:] = bytes(prg)
+            self.fold = 0
         else:
             self.mem[0x8000:] = bytes(prg) * (0x8000 // len(prg))
             self.fold = 0x8000 - len(prg)   # 16 KB PRG: low mirror -> high
@@ -597,6 +612,11 @@ class Tracer:
         self.mreg = [0] * 10
         self.one_screen = self.mapper in (1, 7) + CYCLE_IRQ and self.banked
         self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
+        if self.fds:
+            # The RAM adapter powers up with its 32 KB of RAM clear (as in
+            # FCEUmm) and side 0 in the drive.
+            self.mem[0x6000:0xe000] = bytes(0x8000)
+            self.fds.power()
         if self.banked:
             if self.mapper == 1:
                 self.mreg[2] = 0x0c         # MMC1 powers up with the last bank fixed
@@ -782,7 +802,9 @@ class Tracer:
 
     def _irq_command(self, now):
         """Apply a write to a cycle-counting IRQ's registers."""
-        if self.vrc:
+        if self.fds:
+            self.f7_pending = None          # (applied already: only the slice ends)
+        elif self.vrc:
             self._vrc_command(now)
         else:
             self._f7_command(now)
@@ -1114,6 +1136,8 @@ class Tracer:
             return not r[_F7_MIRROR] & 1
         if self.vrc:
             return not r[_V_MIRROR] & 1
+        if self.fds:
+            return not r[0] & 8                 # $4025 bit 3: horizontal
         return None
 
     def nt_page(self, k, regs=None):
@@ -1388,6 +1412,8 @@ class Tracer:
             extra['vrc'] = (self.vrc_acc, self.vrc_at, self.vrc_ea, self.vrc_cyc)
         if self.tq:
             extra['tq_ram'] = bytes(self.chr[-0x2000:])
+        if self.fds:
+            extra['fds'] = (self.fds.snapshot(), bytes(self.mem[0x8000:0xe000]), self._fds_dots)
         if self.banked and self.mmc1_ram is not None:
             extra['mmc1_ram'] = bytes(self.mmc1_ram)  # (the mapped bank is in mem)
         if extra:
@@ -1443,6 +1469,11 @@ class Tracer:
         self.port2, self.aim = extra.get('port2', ('pad', None))
         if self.tq:
             self.chr[-0x2000:] = extra.get('tq_ram', bytes(0x2000))
+        if self.fds:
+            st, ram, self._fds_dots = extra['fds']
+            self.fds.restore(st)
+            self.mem[0x8000:0xe000] = ram
+            self.f7_pending = None
         if len(snap) > 7 and not isinstance(snap[7], dict):
             banks, exram = snap[7]
             self.wram_banks[:] = banks
@@ -1485,6 +1516,20 @@ class Tracer:
             if self.cyc_total == 0:
                 self.fc_next = self.FC_FIRST - self.FC_POWERON_VBL
 
+    def disk(self, command):
+        """Famicom Disk System: 'eject', or 'side:N' to put side N
+        (0-based, the image's order) in the drive. A swap is an eject,
+        some frames with the drive empty (the game waits to see it), then
+        an insert: the script gives the frames."""
+        if not self.fds:
+            raise EmuError('not a disk game')
+        if command == 'eject':
+            self.fds.eject()
+        elif command.startswith('side:'):
+            self.fds.insert(int(command[5:]))
+        else:
+            raise ValueError(f'disk command {command!r}: eject or side:N')
+
     def plug(self, device):
         """Plug a device into port 2: 'pad', 'powerpad' or 'zapper'. The
         Zapper senses light as the beam passes, so the picture is then run a
@@ -1518,6 +1563,19 @@ class Tracer:
             self.PRE_RENDER = dot_at(PAL_VBLANK + 280) - self.VBLANK_END
         FRAME_CYCLES, VBLANK_END, PRE_RENDER, SCANLINE = (
             self.FRAME_CYCLES, self.VBLANK_END, self.PRE_RENDER, self.SCANLINE)
+        if self.fds and not dot_at:
+            # FDS games load for seconds with the CPU running free of the
+            # NMI, so the frame's length shows: 262 * 341 dots less one
+            # on every other frame, as FCEUmm has it (whether rendering
+            # is on or not), 29780.5 cycles a frame on average. Carts
+            # keep 29781.
+            # (Frames start on the cycle FCEUmm's CPU reaches the frame's
+            # first dot by, its dot count / 3 rounded up: _fds_dots is
+            # that rounding's slack, in dots.)
+            dots = 262 * 341 - (self.frames & 1)
+            slack = (self._fds_dots - dots) % 3
+            FRAME_CYCLES = (dots + slack - self._fds_dots) // 3
+            self._fds_dots = slack
         MMC3_CLOCK, DOT256, MID_LINE, DOTS = (
             self.MMC3_CLOCK, self.DOT256, self.MID_LINE, self.DOTS)
         self._ovf_clear = self.cyc_total + self._over + VBLANK_END
@@ -1572,6 +1630,7 @@ class Tracer:
             # as it is then, and comes at its pixel part of the way along.
             s0_last = min(y0 + (16 if self.ctrl & 0x20 else 8), 239) + 1 if y0 < 239 else -1
             acc = 0.0
+            lines_total = 0
             late_irq = False
             if mmc5:
                 self._mmc5_line(-1)
@@ -1585,6 +1644,7 @@ class Tracer:
                     acc += SCANLINE
                     n = int(acc)
                     acc -= n
+                lines_total += n
                 if y0 + 1 < line <= s0_last and self._s0_cyc == NO_HIT:
                     x = self._s0_hit_x(line - 1)
                     if x is not None:
@@ -1637,6 +1697,10 @@ class Tracer:
             self.cur_line = -1
             self._row_end = None
             n = int(FRAME_CYCLES - VBLANK_END - 241 * SCANLINE)
+            if self.fds and not dot_at:
+                # (the lines above came to 241 * SCANLINE less a fraction:
+                # the frame is made up to its length here)
+                n = FRAME_CYCLES - VBLANK_END - lines_total
             if dot_at:
                 n = FRAME_CYCLES - dot_at(PAL_VBLANK + 241 * 341)
             over = self._exec(n + over)
@@ -1787,7 +1851,7 @@ class Tracer:
         if self._s0_cyc != NO_HIT:
             self.s0 = 1
         self.frames += 1
-        self._over = over if self.region == 'pal' else 0
+        self._over = over if self.region == "pal" or self.fds else 0
 
     def _overflow_cycle(self):
         """The cycle at which this frame's sprite evaluation finds a ninth
@@ -1923,6 +1987,12 @@ class Tracer:
                 return (self.bus & 0xfe) | self.mreg[_V_LATCH]
         elif addr >= 0x5000 and self.mapper == MMC5 and self.banked:
             return self._mmc5_read(addr)
+        elif self.fds and addr < 0x4100:
+            if addr == 0x4031:
+                self.f7_pending = True      # the transfer IRQ's time moved
+            val = self.fds.read(addr, self.cyc_total + self._rcyc, self.bus)
+            self.irq_line = self.fds.irq
+            return val
         # Nothing drives the bus here: it keeps the last byte the CPU put
         # on it, the high byte of the operand address. One game reads
         # level data through a $7Fxx pointer and gets $7F.
@@ -2317,6 +2387,17 @@ class Tracer:
             if val & 1:
                 self.pp_n = 0
             self.strobe = val & 1
+        elif self.fds and 0x4020 <= addr < 0xe000:
+            if addr >= 0x6000:
+                self.mem[addr] = val
+            elif addr < 0x4100:
+                if self.fds.write(addr, val, self.cyc_total + self._rcyc):
+                    self.f7_pending = True
+                self.irq_line = self.fds.irq
+                if addr == 0x4025 and (val ^ self.mreg[0]) & 8:
+                    self.mreg[0] = val & 8          # mirroring
+                    if self.cur_line >= 0:
+                        self.bank_log.append((self.cur_line + self._bank_next, tuple(self.mreg)))
         elif 0x6000 <= addr < 0x8000:
             if self.wram_wr:
                 self.mem[addr] = val
@@ -2376,10 +2457,18 @@ class Tracer:
         left = budget
         f7 = self.mapper == FME7 and self.banked
         vrc = self.vrc
+        fds = self.fds
         while True:
             self._fc_tick()
             cut = left
-            if f7:
+            if fds:
+                self.f7_pending = None
+                fds.sync(self.cyc_total, self._hook_ts())
+                self.irq_line = fds.irq
+                k = fds.due(self.cyc_total)
+                if k is not None:
+                    cut = min(cut, k)
+            elif f7:
                 self._f7_sync(self.cyc_total)
                 if self.f7_run and self.irq_en:
                     cut = min(cut, self.f7_cnt + 1)
@@ -2407,9 +2496,49 @@ class Tracer:
                     if over > 0:
                         left = over
                         continue
+                elif fds:
+                    fds.sync(self.cyc_total, self._hook_ts())
+                    self.irq_line = fds.irq
+                    if over > 0:
+                        left = over
+                        continue
                 return over
             over = self._exec_slice(cut)
             left = left - cut + over
+
+    def _hook_ts(self):
+        """FDS: the cycle FCEUmm's per-instruction IRQ hook ran at for the
+        instruction that ended the last slice: its start plus its base
+        cycles (the end, less a taken branch's cycles, an indexed page
+        crossing's and sprite DMA's, which that hook counts with the
+        next instruction)."""
+        ipc = getattr(self, '_last_ipc', -1)
+        now = self.cyc_total
+        if ipc < 0:
+            return now
+        mem = self.mem
+        op = mem[ipc]
+        ent = OPS[op]
+        if ent is None:
+            return now
+        kind, mode, cy, need, pen = ent
+        extra = 0
+        if mode == M_REL:
+            nxt = (ipc + 2) & 0xffff
+            if self.pc != nxt:
+                extra = 1 + ((self.pc ^ nxt) >> 8 != 0)
+        elif pen and mode in (M_ABX, M_ABY, M_INY):
+            if mode == M_INY:
+                zp = mem[ipc + 1]
+                base = mem[zp] | mem[(zp + 1) & 0xff] << 8
+            else:
+                base = mem[ipc + 1] | mem[ipc + 2] << 8
+            idx = self.x if mode == M_ABX else self.y
+            extra = (base & 0xff) + idx > 0xff
+        elif kind in (K_STA, K_STX, K_STY) and mode == M_ABS and \
+                mem[ipc + 1] | mem[ipc + 2] << 8 == 0x4014:
+            extra = self.dma_cycles
+        return now - extra
 
     def _fc_tick(self):
         """Raise the frame IRQ flag if its time has come; keep the next
@@ -2461,6 +2590,7 @@ class Tracer:
         last_back = -1
         last_cyc = 0
         burned = False
+        ipc = -1
         # (a CLI or PLP that ended the last slice still delays the IRQ)
         irq_now = 2 if self._irq_delay else (self.irq_line or self.dmc_irq or self.fc_irq)
         self._irq_delay = False
@@ -2694,7 +2824,7 @@ class Tracer:
                             # instruction of the loop (some loops wait for
                             # a value to change *between* two of them).
                             burned = True
-                            if self.region == 'pal':
+                            if self.region == 'pal' or self.fds:
                                 # PAL: whole turns of the loop only, so the
                                 # interrupt lands on the instruction, and
                                 # at the cycle, it would have without the
@@ -2759,6 +2889,11 @@ class Tracer:
                                          if mode == M_ABY or mode == M_INY else ea) >> 8) & 0xff
                         self._rcyc = cyc
                         val = io_read(ea)
+                        if self.f7_pending is True:     # FDS: a disk read moved an IRQ
+                            self.f7_pending = None
+                            if budget > cyc:
+                                early += budget - cyc
+                                budget = cyc
 
             # -- operation --
             if kind == K_LDA:
@@ -2772,7 +2907,7 @@ class Tracer:
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
-                        cyc += 513               # sprite DMA halts the CPU
+                        cyc += self.dma_cycles   # sprite DMA halts the CPU
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
@@ -2842,7 +2977,7 @@ class Tracer:
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
-                        cyc += 513               # sprite DMA halts the CPU
+                        cyc += self.dma_cycles   # sprite DMA halts the CPU
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
@@ -2862,7 +2997,7 @@ class Tracer:
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if ea == 0x4014:
-                        cyc += 513               # sprite DMA halts the CPU
+                        cyc += self.dma_cycles   # sprite DMA halts the CPU
                     elif ea == 0x4015 and self.dmc_start:
                         cyc += self._dmc_first(cyc, budget)
                     elif ea == 0x4017:
@@ -2927,7 +3062,7 @@ class Tracer:
                     # A read-modify-write on ROM puts the old value on the
                     # bus first; that is the write mappers react to.
                     self._rcyc = cyc
-                    io_write(ea, t if ea < 0x8000 else val)
+                    io_write(ea, t if ea < 0x8000 or self.fds else val)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     if self.vrc and self.f7_pending:
@@ -3000,6 +3135,7 @@ class Tracer:
 
         self._save(a, x, y, sp, pc, c, v, rz, rn)
         self.cyc_total += cyc
+        self._last_ipc = ipc
         self._irq_delay = irq_now == 2
         if early:
             self.dmc_next += early

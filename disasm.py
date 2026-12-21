@@ -169,6 +169,8 @@ def load_meta(path='labels.json'):
 def load_ines(path):
     with open(path, 'rb') as f:
         data = f.read()
+    if data[:4] == b'FDS\x1a' or data[:15] == b'\x01*NINTENDO-HVC*':
+        return load_fds(data)
     if data[:4] != b'NES\x1a':
         sys.exit('not an iNES file: bad magic')
     prg_banks = data[4]
@@ -223,6 +225,17 @@ def load_ines(path):
                   file=sys.stderr)
         rom['header_fix'] = fix
     return rom
+
+
+def load_fds(data):
+    """A Famicom Disk System image as a ROM dict: mapper 20, prg the
+    BIOS (from $ROB_FDS_BIOS: it is not part of rob), the sides of the
+    disk in 'fds' (as the drive reads them) and the image in 'fds_image'."""
+    import fds
+    return {'mapper': 20, 'prg_banks': 0, 'chr_banks': 0, 'flags6': 0, 'flags7': 0,
+            'header': data[:16] if data[:4] == b'FDS\x1a' else b'',
+            'prg': fds.load_bios(), 'chr': b'', 'fds': fds.sides_raw(data),
+            'fds_image': bytes(data), 'region': 'ntsc'}
 
 
 _FIXES = None

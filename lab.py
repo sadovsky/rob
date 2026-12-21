@@ -16,6 +16,8 @@ Input scripts are space-separated steps:
     pp1+pp5*30                           Power Pad buttons 1-12 (port 2)
     aim:120,96 trigger*3  aim:off        Zapper (port 2): aim at a picture
                                          pixel, pull the trigger; or point away
+    eject idle*30 side:1                 Famicom Disk System: take the disk
+                                         out, put side 1 (0-based) in
     movie:run.fm2  movie:run.fm2:0-5000  replay an FCEUX input movie (TAS)
 
 Save states make experiments start from a known point, and remember the
@@ -116,6 +118,8 @@ def parse_script(text):
             steps.append((tok, low[:4], int(a, 16), int(v, 16)))
         elif low == 'release':
             steps.append((tok, 'release', 0, 0))
+        elif low == 'eject' or low.startswith('side:'):
+            steps.append((tok, 'disk', low, 0))
         elif low.startswith('aim:'):
             if low == 'aim:off':
                 steps.append((tok, 'aim', None, None))
@@ -156,7 +160,7 @@ class Bench:
                             mirror=cdl.header_mirror(self.rom),
                             prg_ram=self.rom.get('prg_ram', 8),
                             submapper=cdl.vrc_submapper(self.rom),
-                            region=cdl.region_for(self.rom))
+                            region=cdl.region_for(self.rom), disk=self.rom.get('fds'))
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
         # A banked board with a single fixed 32 KB PRG (some MMC1 games) is
@@ -223,6 +227,8 @@ class Bench:
                 held[a] = b
             elif kind == 'release':
                 held = dict(freeze)
+            elif kind == 'disk':
+                t.disk(a)
             elif kind == 'aim':
                 self.plug('zapper')
                 t.aim = None if a is None else (a, b)
