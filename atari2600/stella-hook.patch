@@ -1,0 +1,60 @@
+diff --git a/stella/src/emucore/M6502.cxx b/stella/src/emucore/M6502.cxx
+index a53aadb..4407483 100644
+--- a/stella/src/emucore/M6502.cxx
++++ b/stella/src/emucore/M6502.cxx
+@@ -35,10 +35,11 @@
+   #define DISASM_NONE  0
+ #else
+   // Flags for disassembly types
+-  #define DISASM_CODE  0
++  // rob: told apart by the hooks below; System::peek ignores them in this build
++  #define DISASM_CODE  1
+   #define DISASM_GFX   0
+   #define DISASM_PGFX  0
+-  #define DISASM_DATA  0
++  #define DISASM_DATA  2
+   #define DISASM_ROW   0
+   #define DISASM_NONE  0
+ #endif
+@@ -46,6 +47,13 @@
+ 
+ #include "M6502.hxx"
+ 
++// rob: called before each opcode fetch, after each read and before each write, when set
++extern "C" {
++  void (*rob_on_exec)(unsigned pc) = 0;
++  void (*rob_on_read)(unsigned address, unsigned value, unsigned flags) = 0;
++  void (*rob_on_write)(unsigned address, unsigned value) = 0;
++}
++
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ M6502::M6502(uInt32 systemCyclesPerProcessorCycle, const Settings& settings)
+   : myExecutionStatus(0),
+@@ -162,6 +170,8 @@ inline uInt8 M6502::peek(uInt16 address, uInt8 flags)
+ #endif
+ 
+   uInt8 result = mySystem->peek(address, flags);
++  if(rob_on_read)
++    rob_on_read(address, result, flags);
+   myLastAccessWasRead = true;
+   myLastPeekAddress = address;
+   return result;
+@@ -189,6 +199,8 @@ inline void M6502::poke(uInt16 address, uInt8 value)
+   }
+ #endif
+ 
++  if(rob_on_write)
++    rob_on_write(address, value);
+   mySystem->poke(address, value);
+   myLastAccessWasRead = false;
+   myLastPokeAddress = address;
+@@ -238,6 +250,9 @@ bool M6502::execute(uInt32 number)
+       // Reset the peek/poke address pointers
+       myLastPeekAddress = myLastPokeAddress = myDataAddressForPoke = 0;
+ 
++      if(rob_on_exec)
++        rob_on_exec(PC);
++
+       // Fetch instruction at the program counter
+       IR = peek(PC++, DISASM_CODE);  // This address represents a code section
+ 

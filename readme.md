@@ -5,7 +5,7 @@
 An annotated 6502 disassembler for NES games. Point it at an iNES ROM and it
 produces a single self-contained HTML page with hyperlinked cross-references,
 auto-generated labels, and named NES hardware registers. Sibling tools for
-SNES, Genesis and Game Boy games are described further down.
+SNES, Genesis, Game Boy and Atari 2600 games are described further down.
 
 **This is a research project about annotated assembly**: how to recover and
 explain the structure of old software. No ROM images are distributed, and no
@@ -298,6 +298,28 @@ Not done yet: HTML output, memory read by OAM DMA and HDMA is not marked as
 data (the CPU does not fetch it), code copied to RAM is not listed, MBC1
 multicarts and MMM01 (bank 00 window not at offset 0) are not handled, and
 Super Game Boy mode is not offered.
+
+## Atari 2600 (`atari2600/`)
+
+The same kind of tools for the 6507 games of the Atari 2600, on the Stella
+core that stable-retro ships:
+
+```
+atari2600/build_core.sh                           # fetch, patch and build the core with the tracer linked in
+python3 atari2600/compare.py game.a26             # same RAM and picture as the unpatched core?
+python3 atari2600/lab.py game.a26 explore 20000 --trace game.trace.json
+python3 atari2600/disasm.py game.a26 --trace game.trace.json --labels game.labels.json \
+        --json game.json --text game.txt
+python3 atari2600/roundtrip.py game.a26 game.json
+python3 atari2600/lab.py game.a26 --listing game.json who GRP0 "idle*2" --from x.state
+```
+
+Every instruction that ran is shown with the part of the frame, scanlines and
+colour clocks it ran at, so display kernels, vertical blank and overscan code
+can be told apart at a glance, and data tables say which register their bytes
+ended up in. Bank switching (F8, F6, E0, Superchip RAM, DPC), the undocumented
+opcodes and the mirrored addresses all round-trip. See `atari2600/README.md`
+for building the core, reading a listing, and the limits.
 
 ## Tested on
 
