@@ -28,8 +28,22 @@ block lies:
     ; ---- side 0 disk $003a-$0049 at $003a-$0049: file 0 header ----
     ; ---- side 0 disk $004b-$0b4a at $6000-$6aff: file 3 'MAIN' PRG ----
 
+Names and comments come from a label file (--labels), a JSON object:
+
+    "$0018":     ["GameMode", "comment"]    RAM, any address below $6000 (or
+                                            adapter RAM no PRG file loads to)
+    "s0f06:c123": ["ReadPads", "comment"]   side 0, file 6 (index on the side),
+                                            at the address it loads to
+    "any:6000":  ["StageHeader", "comment"] an address several overlays load
+                                            to, as seen from other files
+    "_meta": {"title": ..., "annotation": [html, ...],
+              "table_calls": ["d002"],      routines like the BIOS's JumpEngine:
+                                            a code address table follows the jsr
+              "code": ["s1f04:7000", ...],  more places to decode from
+              "words": {"s0f06:c200": 12}}  runs of address words
+
 Usage:
-    fdslist.py DISK.fds [--script S] [-o out.html] [--json out.json]
+    fdslist.py DISK.fds [--script S] [--labels L] [-o out.html] [--json out.json]
     fdslist.py DISK.fds --roundtrip out.html
 $ROB_FDS_BIOS names the BIOS (DISKSYS.ROM) for tracing.
 """
@@ -237,7 +251,7 @@ def unpack(log):
 TERMINATORS = {'rts', 'rti', 'jmp', 'brk'}
 
 
-def decode(data, load, starts, others=()):
+def decode(data, load, starts, table_calls=(), extra=(), word_runs=None):
     """Instruction starts in `data` (loaded at `load`): `starts` (offsets
     known to be opcodes) and what static flow reaches from them inside
     the file. Returns ({offset: 'run'|'static'}, {offset: words} for
@@ -246,7 +260,11 @@ def decode(data, load, starts, others=()):
     code = {}
     covered = bytearray(n)
     words = {}
-    work = [(o, 'run') for o in sorted(starts, reverse=True)]
+    for o, k in (word_runs or {}).items():
+        words[o] = k
+        for j in range(o, min(n, o + 2 * k)):
+            covered[j] = 1
+    work = [(o, 'static') for o in extra] + [(o, 'run') for o in sorted(starts, reverse=True)]
     while work:
         off, how = work.pop()
         while 0 <= off < n:
@@ -283,16 +301,24 @@ def decode(data, load, starts, others=()):
                     off += 3 + 2 * k
                     how = how_next
                     continue
-                if mnem == 'jsr' and ea == JUMP_ENGINE:
+                if mnem == 'jsr' and (ea == JUMP_ENGINE or ea in table_calls):
                     # a table of code addresses: as far as the entries
                     # point into the file and are not code already
                     j = off + 3
                     cnt = 0
+                    low = 0x10000
                     while j + 2 <= n and not covered[j] and not covered[j + 1]:
                         w = data[j] | data[j + 1] << 8
-                        if not load <= w < load + n:
+                        if not RAM_LO <= w < RAM_HI or (ea == JUMP_ENGINE and not load <= w < load + n):
                             break
-                        work.append((w - load, 'static'))
+                        if j + load >= low:
+                            break           # the first routine it names starts here
+                        if off + 3 + load < w < low:
+                            low = w
+                        if load <= w < load + n:
+                            if data[w - load] not in disasm.OPCODES or w - load == j:
+                                break
+                            work.append((w - load, 'run' if w - load in starts else 'static'))
                         cnt += 1
                         j += 2
                     if cnt:
@@ -311,13 +337,35 @@ def decode(data, load, starts, others=()):
 # The listing
 # ---------------------------------------------------------------------
 class Book:
-    def __init__(self, path, log=None):
+    def __init__(self, path, log=None, labels=None):
         raw = open(path, 'rb').read()
         self.raw = raw
         self.disk = fds.parse(raw)
         self.title = os.path.splitext(os.path.basename(path))[0]
         self.log = log
         self.marks = unpack(log) if log else {}
+        self.readers = {k: {int(o): int(pc, 16) for o, pc in v.get('readers', {}).items()}
+                        for k, v in (log or {'files': {}})['files'].items()}
+        labels = labels or {}
+        self.meta = labels.get('_meta', {})
+        self.title = self.meta.get('title', self.title)
+        self.ram, self.any, self.hand = {}, {}, {}      # address (or (s, i, addr)) -> (name, comment)
+        for k, v in labels.items():
+            if k.startswith('$'):
+                self.ram[int(k[1:], 16)] = tuple(v)
+            elif k.startswith('any:'):
+                self.any[int(k[4:], 16)] = tuple(v)
+            elif not k.startswith('_'):
+                self.hand[self._key(k)] = tuple(v)
+        table_calls = {int(a, 16) for a in self.meta.get('table_calls', ())}
+        extra = collections.defaultdict(list)
+        for k in self.meta.get('code', ()):
+            s_, i_, a_ = self._key(k)
+            extra[(s_, i_)].append(a_)
+        runs = collections.defaultdict(dict)
+        for k, cnt in self.meta.get('words', {}).items():
+            s_, i_, a_ = self._key(k)
+            runs[(s_, i_)][a_] = cnt
         prg = [(s, i, f) for s, side in enumerate(self.disk['sides'])
                for i, f in enumerate(side['files']) if f['kind'] == 0]
         # Files whose address ranges meet another PRG file's are overlays:
@@ -339,7 +387,9 @@ class Book:
                     w = f['data'][o] | f['data'][o + 1] << 8
                     if f['load'] <= w < f['load'] + f['size']:
                         starts.add(w - f['load'])
-            dec, words = decode(f['data'], f['load'], starts)
+            dec, words = decode(f['data'], f['load'], starts, table_calls,
+                                [a - f['load'] for a in extra[(s, i)]],
+                                {a - f['load']: c for a, c in runs[(s, i)].items()})
             self.decoded[(s, i)] = (dec, words, data)
         # labels: (side, file) -> {addr: name}
         self.labels = {}
@@ -384,6 +434,11 @@ class Book:
                     if f['load'] <= w < f['load'] + f['size'] and w - f['load'] in dec:
                         tag = tagof(w)
                         names[w] = f'{nm}Handler' + (f'_{tag}' if tag else '')
+            for (hs, hi, a), (nm, _) in self.hand.items():
+                if (hs, hi) == (s, i):
+                    if not f['load'] <= a < f['load'] + f['size']:
+                        raise SystemExit(f'label {nm}: ${a:04x} is not in file s{s}f{i:02d}')
+                    names[a] = nm
             self.labels[(s, i)] = names
             for a in names:
                 if tagof(a):
@@ -402,6 +457,62 @@ class Book:
         for (s, i), names in self.labels.items():
             self.shared.update({a: n for a, n in names.items() if (s, i, a) not in self.private})
 
+    @staticmethod
+    def _key(k):
+        m = re.fullmatch(r's(\d+)f(\d+):([0-9a-f]{4})', k)
+        if not m:
+            raise SystemExit(f'label key {k!r}: want $ADDR, any:ADDR or sSfNN:ADDR')
+        return int(m[1]), int(m[2]), int(m[3], 16)
+
+    def index_refs(self):
+        """(side, file, addr) -> [(side, file, pc)] and RAM addr -> the
+        same, for every reference the decoded code makes."""
+        self.refs = collections.defaultdict(list)
+        self.ram_refs = collections.defaultdict(list)
+        for (s, i), (dec, words, _) in self.decoded.items():
+            f = self.disk['sides'][s]['files'][i]
+            data, load = f['data'], f['load']
+            for off in sorted(dec):
+                mnem, mode = disasm.OPCODES[data[off]]
+                if mode in ('imp', 'acc', 'imm'):
+                    continue
+                if mode == 'rel':
+                    d = data[off + 1]
+                    ea = load + off + 2 + (d - 256 if d & 0x80 else d)
+                else:
+                    ea = data[off + 1] | (data[off + 2] << 8 if disasm.MODE_LEN[mode] == 3 else 0)
+                self._ref(ea, (s, i), load + off, mode)
+            for o, k in words.items():
+                for j in range(k):
+                    if o + 2 * j + 1 < len(data):
+                        self._ref(data[o + 2 * j] | data[o + 2 * j + 1] << 8, (s, i), load + o + 2 * j, 'word')
+
+    def _ref(self, ea, here, pc, mode):
+        if ea in self.labels.get(here, {}):
+            self.refs[here + (ea,)].append(here + (pc,))
+        elif ea in self.shared:
+            for key, names in self.labels.items():
+                if ea in names:
+                    self.refs[key + (ea,)].append(here + (pc,))
+        elif ea < RAM_LO and not 0x2000 <= ea < RAM_LO:
+            self.ram_refs[ea].append(here + (pc,))
+
+    def where(self, s, i, pc):
+        """'Name+$3 (FILE)' for a code address."""
+        names = self.labels[(s, i)]
+        base = max((a for a in names if a <= pc), default=None)
+        return (names[base] + (f'+${pc - base:x}' if pc > base else '')) if base is not None else f'${pc:04x}'
+
+    def _refs_note(self, refs, here=None, cap=8):
+        seen = []
+        for s, i, pc in refs:
+            t = self.where(s, i, pc)
+            if here != (s, i):
+                t = self.disk['sides'][s]['files'][i]['name'].strip() + ':' + t
+            if t not in seen:
+                seen.append(t)
+        return ', '.join(seen[:cap]) + (f' and {len(seen) - cap} more' if len(seen) > cap else '')
+
     def name(self, addr, here):
         """(text, anchor) for an operand address, seen from file `here`."""
         own = self.labels.get(here, {})
@@ -409,6 +520,10 @@ class Book:
             return own[addr], f'{here[0]}_{here[1]}_{own[addr]}'
         if addr in self.shared:
             return self.shared[addr], self._anchor_shared(addr)
+        if addr in self.any:
+            return self.any[addr][0], f'any_{addr:04x}'
+        if addr in self.ram:
+            return self.ram[addr][0], f'ram_{addr:04x}'
         if addr in BIOS:
             return BIOS[addr], None
         if addr in HW:
@@ -424,7 +539,21 @@ class Book:
     # -- rows ---------------------------------------------------------
     def rows(self):
         """Yield ('mark'|'row'|'note', ...) for the whole image."""
+        self.index_refs()
         d = self.disk
+        if self.ram:
+            yield ('note', '; ======== RAM ========', None, None, None)
+            for a, (nm, com) in sorted(self.ram.items()):
+                yield ('ram', f'; ${a:04x} {nm}', nm, f'ram_{a:04x}', None)
+                yield from self._comment(com)
+                if self.ram_refs.get(a):
+                    yield from self._comment('used by: ' + self._refs_note(self.ram_refs[a]))
+        if self.any:
+            yield ('note', '\n; ======== Overlay addresses (what each file loaded there keeps at them) ========', None, None, None)
+            for a, (nm, com) in sorted(self.any.items()):
+                yield ('ram', f'; ${a:04x} {nm}', nm, f'any_{a:04x}', None)
+                yield from self._comment(com)
+        yield ('note', '', None, None, None)
         if d['header'] is not None:
             yield ('mark', '; ---- image header: 16 bytes ----', None, None, None)
             yield from self._bytes_rows(d['header'], 0, 'fwNES header')
@@ -464,6 +593,25 @@ class Book:
                 else:
                     yield from self._bytes_rows(t, a, None)
 
+    @staticmethod
+    def _comment(text, width=100):
+        import textwrap
+        for ln in textwrap.wrap(text, width):
+            yield ('note', f';     {ln}', None, None, None)
+
+    def _heading(self, s, i, a):
+        """The comment lines above a label's row."""
+        h = self.hand.get((s, i, a))
+        refs = self.refs.get((s, i, a))
+        if h:
+            yield ('note', '', None, None, None)
+            if len(h) > 1 and h[1]:
+                yield from self._comment(h[1])
+        if refs and (h or a not in range(0)):
+            t = self._refs_note(refs, (s, i))
+            if h or len(refs) > 0:
+                yield ('note', f'; from {t}', None, None, None)
+
     def _bytes_rows(self, data, base, label, per=16):
         for k in range(0, len(data), per):
             chunk = data[k:k + per]
@@ -477,10 +625,13 @@ class Book:
         data, load, n = f['data'], f['load'], f['size']
         names = self.labels[(s, i)]
         here = (s, i)
+        rd = self.readers.get(file_key(s, i), {})
         off = 0
         while off < n:
             a = load + off
             lab = names.get(a, '')
+            if lab:
+                yield from self._heading(s, i, a)
             if off in dec:
                 mnem, mode = disasm.OPCODES[data[off]]
                 ln = disasm.MODE_LEN[mode]
@@ -508,8 +659,25 @@ class Book:
             chunk = data[off:k]
             col = ' '.join(f'{x:02x}' for x in chunk[:4]) + (' ..' if len(chunk) > 4 else '')
             yield ('row', f'{a & 0xffff:04x}: {col:<14} {lab:<15} .byte   '
-                   + ', '.join(f'${x:02x}' for x in chunk), lab or None, here, None)
+                   + ', '.join(f'${x:02x}' for x in chunk) + self._read_by(rd, off, k, s, i),
+                   lab or None, here, None)
             off = k
+
+    def _read_by(self, rd, lo, hi, s, i):
+        """'   ; read by X' where the reading instruction changes."""
+        pcs = sorted({rd[o] for o in range(lo, hi) if o in rd})
+        if not pcs or set(pcs) == {rd.get(lo - 1)}:
+            return ''
+        out = []
+        for pc in pcs[:3]:
+            f = self.disk['sides'][s]['files'][i]
+            if f['load'] <= pc < f['load'] + f['size']:
+                out.append(self.where(s, i, pc))
+            else:
+                hits = [k for k, (dec, _, _) in self.decoded.items()
+                        if pc - self.disk['sides'][k[0]]['files'][k[1]]['load'] in dec]
+                out.append(self.where(*hits[0], pc) if len(hits) == 1 else f'${pc:04x}')
+        return '   ; read by ' + ', '.join(dict.fromkeys(out))
 
     def _operand(self, mnem, mode, b, pc, here):
         if mode in ('imp',):
@@ -525,7 +693,7 @@ class Book:
             ea = b[1] | b[2] << 8
         else:
             ea = b[1]
-        nm, anc = self.name(ea, here) if (len(b) == 3 or mode == 'rel') else (None, None)
+        nm, anc = self.name(ea, here)
         txt = nm or (f'${ea:04x}' if len(b) == 3 or mode == 'rel' else f'${ea:02x}')
         return {'zp': '{}', 'zpx': '{},X', 'zpy': '{},Y', 'abs': '{}', 'abx': '{},X',
                 'aby': '{},Y', 'ind': '({})', 'inx': '({},X)', 'iny': '({}),Y',
@@ -555,10 +723,15 @@ class Book:
             if kind == 'row' and lab:
                 idp = f' id="{here[0]}_{here[1]}_{lab}"' if here else ''
                 esc = esc.replace(html.escape(lab), f'<span{idp} class="l">{html.escape(lab)}</span>', 1)
+            elif kind == 'ram':
+                esc = f'<span class="c">; {line[2:7]} </span><span id="{here}" class="l">{html.escape(lab)}</span>'
             elif kind in ('mark', 'note'):
                 esc = f'<span class="c">{esc}</span>'
             rows.append(esc)
         stats = self.stats()
+        notes = ''.join(f'<li>{n}</li>' for n in self.meta.get('annotation', ()))
+        if notes:
+            notes = '<p><b>Annotation.</b></p><ul>' + notes + '</ul>'
         pre = '\n'.join(rows)
         return f'''<!DOCTYPE html>
 <html lang="en">
@@ -584,7 +757,7 @@ class Book:
 <body>
 <h1>{html.escape(self.title)} — disassembly</h1>
 <div class="preamble">
-<p><b>Machine-generated disassembly</b> of a Famicom Disk System image, one section per
+<p><b>{'Annotated' if self.hand else 'Machine-generated'} disassembly</b> of a Famicom Disk System image, one section per
 disk file, in disk order. {stats["code_bytes"]:,} bytes of {stats["prg_bytes"]:,} in PRG files
 are decoded as 6502 code ({stats["run_bytes"]:,} of them seen run), from an execution log of
 {(self.log or {}).get("frames", 0):,} frames. Each file is shown at the address it loads to;
@@ -594,7 +767,7 @@ not listed. The listing holds every byte of the image: <code>fdslist.py --roundt
 builds it back.</p>
 <p><b>Research project.</b> This is a research project about annotated assembly: how to recover
 and explain the structure of old software.</p>
-</div>
+{notes}</div>
 <pre>
 {pre}
 </pre>
@@ -612,7 +785,8 @@ and explain the structure of old software.</p>
                 code += ln
                 if how == 'run':
                     run += ln
-        return {'code_bytes': code, 'run_bytes': run, 'prg_bytes': prg}
+        return {'code_bytes': code, 'run_bytes': run, 'prg_bytes': prg,
+                'ram_names': len(self.ram), 'file_names': len(self.hand), 'overlay_names': len(self.any)}
 
     def json(self):
         files = []
@@ -633,6 +807,8 @@ and explain the structure of old software.</p>
                           'md5': hashlib.md5(self.raw).hexdigest(),
                           'header': self.disk['header'] is not None},
                 'stats': self.stats(), 'files': files,
+                'ram': {f'{a:04x}': list(v) for a, v in sorted(self.ram.items())},
+                'names': {f'{file_key(s, i)}:{a:04x}': list(v) for (s, i, a), v in sorted(self.hand.items())},
                 'bios_calls': dict(self.bios_calls.most_common()),
                 'bios_names': {f'{a:04x}': n for a, n in BIOS.items()},
                 'listing': self.text().splitlines()}
@@ -685,6 +861,7 @@ def main():
     ap.add_argument('disk')
     ap.add_argument('--script', help='input script to trace (lab.py language)')
     ap.add_argument('--cdl', help='execution log to read, or (with --script) to write')
+    ap.add_argument('--labels', help='names and comments (JSON, see above)')
     ap.add_argument('-o', '--out', help='listing (.html, or text for any other name)')
     ap.add_argument('--json')
     ap.add_argument('--roundtrip', metavar='LISTING')
@@ -705,7 +882,7 @@ def main():
             json.dump(log, open(args.cdl, 'w'))
     elif args.cdl:
         log = json.load(open(args.cdl))
-    book = Book(args.disk, log)
+    book = Book(args.disk, log, json.load(open(args.labels)) if args.labels else None)
     if args.out:
         with open(args.out, 'w') as f:
             f.write(book.html() if args.out.endswith('.html') else book.text())
