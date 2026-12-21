@@ -49,7 +49,7 @@ def native_units(mapper):
     return 4 if mapper in BANK32 else 2 if mapper in PAIRED else 1
 
 
-def register_name(mapper, addr):
+def register_name(mapper, addr, submapper=0):
     """What a write to ROM address addr does on this board."""
     if mapper in cdl_mod.RAMBO1:
         return ('RAMBO1_BankSelect', 'RAMBO1_BankData', 'RAMBO1_Mirroring', None,
@@ -73,6 +73,26 @@ def register_name(mapper, addr):
             if addr >= 0xa000 else None
     if mapper == cdl_mod.FME7:
         return ('FME7_Command', 'FME7_Data', 'S5B_Address', 'S5B_Data')[(addr >> 13) & 3]
+    if mapper in cdl_mod.VRC:
+        a = cdl_mod.vrc_register(mapper, submapper, addr)
+        reg, low = (a >> 12) - 8, a & 3
+        if mapper in cdl_mod.VRC6:
+            name = (('PrgBank16',) * 4, ('Pulse1Ctrl', 'Pulse1FreqLo', 'Pulse1FreqHi', 'SoundHalt'),
+                    ('Pulse2Ctrl', 'Pulse2FreqLo', 'Pulse2FreqHi', None),
+                    ('SawRate', 'SawFreqLo', 'SawFreqHi', 'Mirroring'), ('PrgBank8',) * 4,
+                    ('Chr0', 'Chr1', 'Chr2', 'Chr3'), ('Chr4', 'Chr5', 'Chr6', 'Chr7'),
+                    ('IrqLatch', 'IrqControl', 'IrqAck', None))[reg][low]
+            return name and 'VRC6_' + name
+        # VRC2 and VRC4 share mapper numbers; only VRC4 has the PRG mode and IRQ.
+        if 3 <= reg <= 6:
+            return f'VRC_Chr{2 * (reg - 3) + (low >> 1)}{"Hi" if low & 1 else "Lo"}'
+        if reg in (0, 2):
+            return 'VRC_PrgBank1' if reg else 'VRC_PrgBank0'
+        vrc2 = mapper == 22 or submapper == 3
+        if reg == 1:
+            return 'VRC_Mirroring' if low < 2 or vrc2 else 'VRC4_PrgMode'
+        return None if vrc2 else ('VRC4_IrqLatchLo', 'VRC4_IrqLatchHi',
+                                  'VRC4_IrqControl', 'VRC4_IrqAck')[low]
     return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank',
             66: 'GxROM_Bank', 34: 'BNROM_PrgBank', 241: 'BNROM_PrgBank'}.get(mapper)
 
@@ -197,9 +217,11 @@ def plan(rom, log=None, slots=None):
         m5 = mapper == cdl_mod.MMC5
         m5_fixed = m5 and mmc5_fixed_last(log, n8)
         f7 = mapper == cdl_mod.FME7             # $8000, $a000 and $c000 switch
+        v6 = mapper in cdl_mod.VRC6             # as FME-7, $8000-$bfff in one piece
+        f7 = f7 or v6
         m5_slots = (3 if m5_fixed else 4) if m5 else 3 if f7 else 2
 
-        # MMC3 has two PRG modes: the second-last bank fixed at $c000 (mode
+        # MMC3 (and VRC4) has two PRG modes: the second-last bank fixed at $c000 (mode
         # 0, usual) or at $8000 (mode 1). A game that runs it at $8000 is
         # in mode 1, and then $c000 is a switchable slot.
         mode1 = False
@@ -238,7 +260,8 @@ def plan(rom, log=None, slots=None):
                     if chunk[i] in (0x20, 0x4c) and 0xa0 <= chunk[i + 2] < 0xe0:
                         v[(chunk[i + 2] - 0xa0) >> 5] += 1
                 return 2 if v[1] > v[0] else 1
-            return u & 1 if mapper == 1 else _self_reference_slot(prg, u, nslots=m5_slots)
+            s = u & 1 if mapper == 1 else _self_reference_slot(prg, u, nslots=m5_slots)
+            return u & 1 if v6 and s < 2 else s
 
         def static_mate(u, s, t):
             """Unit expected in slot t while u sits in slot s."""
@@ -251,6 +274,8 @@ def plan(rom, log=None, slots=None):
                 return None
             if m5:
                 return n8 - 1 if m5_fixed and t == 3 and s != t else None
+            if v6 and s < 2 and t < 2:
+                return u ^ 1                     # other half of the 16 KB bank
             if f7:
                 return n8 - 1 if t == 3 and s != t else None
             if mode1:
@@ -279,7 +304,7 @@ def plan(rom, log=None, slots=None):
         # (sample or graphics data votes at random), goes where most of
         # the game's switchable banks the log did see live.
         usual = None
-        if maps and (mapper in cdl_mod.MMC3_LIKE or f7):
+        if maps and (mapper in cdl_mod.MMC3_LIKE + cdl_mod.VRC24 or f7):
             homes = collections.Counter()
             paired = 0
             for u, sc in score.items():
@@ -683,9 +708,9 @@ class Analysis:
 
     def plain(self, unit):
         """Units whose names need no bank tag: the fixed bank(s)."""
-        if self.mapper in cdl_mod.RAMBO1 or self.mapper == cdl_mod.FME7:    # $c000 switches
+        if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6:   # $c000 switches
             return unit == self.n8 - 1
-        if self.mapper in MMC3_LIKE or self.mapper in (1, 2, 71):
+        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or self.mapper in (1, 2, 71):
             return unit >= self.n8 - 2
         if self.mapper == cdl_mod.MMC2:
             return unit >= self.n8 - 3
@@ -822,7 +847,8 @@ class BankListing(disasm.Listing):
         return f'{name}_{tag}' if tag else name
 
     def store_name(self, addr):
-        return register_name(self.book.an.mapper, addr)
+        an = self.book.an
+        return register_name(an.mapper, addr, cdl_mod.vrc_submapper(an.rom))
 
     def name_of(self, addr):
         if 0x8000 <= addr <= 0xffff:

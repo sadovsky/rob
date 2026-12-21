@@ -25,7 +25,7 @@ PAT = bytes(0 if a & 4 == 0 else 0xff for a in range(0x800)) if movie != 'synthe
 
 def rob_run(k, n):
     t = cdl.Tracer(rom['prg'], rom['chr'], rom['mapper'], mirror=cdl.header_mirror(rom),
-                   prg_ram=rom.get('prg_ram', 8))
+                   prg_ram=rom.get('prg_ram', 8), submapper=cdl.vrc_submapper(rom))
     t.mem[:0x800] = PAT
     out = []
     for i in range(n):

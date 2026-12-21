@@ -197,6 +197,8 @@ def load_ines(path):
         rom['region'] = 'pal' if data[12] & 3 == 1 else 'ntsc'
     elif not any(data[12:16]):
         rom['region'] = 'pal' if data[9] & 1 else 'ntsc'
+    if flags7 & 0x0c == 0x08 and not any(data[12:16]):
+        rom['submapper'] = data[8] >> 4
     fix = header_fix(prg + chr_rom)
     if fix:
         # The board, and so how the tools run the game, from the
@@ -210,6 +212,8 @@ def load_ines(path):
             rom['flags6'] = (flags6 & ~9) | {'h': 0, 'v': 1, '4': 8}[m]
         if 'prg_ram' in fix:
             rom['prg_ram'] = fix['prg_ram']
+        if 'submapper' in fix:
+            rom['submapper'] = fix['submapper']
         if fix.get('region') in ('ntsc', 'pal'):
             rom['region'] = fix['region']
         if 'patch' in fix:
@@ -228,6 +232,7 @@ def header_fix(body):
     """Board corrections for dumps whose iNES header is wrong, from the
     JSON file named by $ROB_HEADER_FIXES: {"<crc32 of PRG+CHR, 8 hex
     digits>": {"mapper": N, "mirror": "h"|"v"|"4", "prg_ram": KB,
+    "submapper": N,
     "region": "ntsc"|"pal", "patch": {...}}} (see patched). Emulators keep such lists; rob reads one
     only when given it."""
     global _FIXES

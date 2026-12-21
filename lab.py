@@ -155,6 +155,7 @@ class Bench:
         self.t = cdl.Tracer(bytes(prg), self.rom['chr'], self.rom['mapper'], genie=live,
                             mirror=cdl.header_mirror(self.rom),
                             prg_ram=self.rom.get('prg_ram', 8),
+                            submapper=cdl.vrc_submapper(self.rom),
                             region=cdl.region_for(self.rom))
         self.t.mirror_v = bool(self.rom['flags6'] & 1)
         cdl.POWER_ON_RAM = None
