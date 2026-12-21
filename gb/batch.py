@@ -20,6 +20,7 @@ No ROM bytes are copied except as they appear in a listing.
 """
 import argparse
 import concurrent.futures
+import fcntl
 import gzip
 import json
 import os
@@ -94,6 +95,20 @@ def build(job):
                    "hand_labels": hand, "roundtrip": "ok" if not bad else "%d mismatches" % bad}
 
 
+def save_result(path, slug_, entry):
+    """Add one entry to a results.json, under a lock: another batch may be writing to it."""
+    with open(path, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        text = f.read()
+        results = json.loads(text) if text.strip() else {}
+        results[slug_] = entry
+        f.seek(0)
+        f.truncate()
+        json.dump(results, f, indent=1, sort_keys=True)
+        f.write("\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("roms")
@@ -113,12 +128,10 @@ def main():
         for sy in ("GB", "GBC"):
             print("### %s\n\n%s\n" % (sy, table(json.load(open(os.path.join(a.out, sy, "results.json"))))))
         return
-    results, games = {}, []
+    games = []
     for sy in ("GB", "GBC"):
         for d in ("traces", "labels", "json", "text"):
             os.makedirs(os.path.join(a.out, sy, d), exist_ok=True)
-        res_path = os.path.join(a.out, sy, "results.json")
-        results[sy] = json.load(open(res_path)) if os.path.exists(res_path) else {}
     seen = {}
     for fn in sorted(f for f in os.listdir(a.roms) if f.lower().endswith((".gb", ".gbc"))):
         s, sy = slug(fn), system(os.path.join(a.roms, fn))
@@ -146,16 +159,17 @@ def main():
                                         stdout=subprocess.DEVNULL))
     for p in running:
         p.wait()
+    # a cartridge the core cannot run leaves no trace (Gambatte has no MBC7, for one): its listing is from static analysis alone
+    untraced = [s for _, s, sy in games if not os.path.exists(os.path.join(a.out, sy, "traces", s + ".trace.json"))]
     with concurrent.futures.ProcessPoolExecutor(a.jobs) as pool:
         for s, sy, v in pool.map(build, [(a.roms, a.out, a.fold) + g for g in games]):
-            results[sy][s] = v
             c = v["code_bytes"]
             print("%-32s %-3s %-5s %4d KB  code %6d ran %6d flow %5d guess  %5d names  round trip %s" % (
                 s, sy, v["mapper"], v["size"] >> 10, c["ran"], c["flow"], c["guess"], v["names"], v["roundtrip"]),
                 flush=True)
-            with open(os.path.join(a.out, sy, "results.json"), "w") as f:
-                json.dump(results[sy], f, indent=1, sort_keys=True)
-                f.write("\n")
+            save_result(os.path.join(a.out, sy, "results.json"), s, v)
+    if untraced:
+        print("no trace, listed without running: " + ", ".join(untraced))
 
 
 if __name__ == "__main__":
