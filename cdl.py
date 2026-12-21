@@ -1247,8 +1247,12 @@ class Tracer:
             self.nt_seq = [0] * 0x1000
         self.nt_clock = max(self.nt_seq)
         self.dmc_addr = extra.get('dmc_addr', 0xc000)
+        # A state saved before the frame counter was kept says nothing about
+        # $4017. Take its IRQ as inhibited: the tracer that made the
+        # state never raised one, and a game that turned it off at boot
+        # would otherwise get interrupts it does not expect.
         self.fc_mode5, self.fc_inhibit, self.fc_irq, self.fc_next = extra.get(
-            'fc', (False, False, False, self.cyc_total + self.FC_FIRST))
+            'fc', (False, True, False, self.cyc_total + self.FC_FIRST))
         self._irq_delay = extra.get('irq_delay', False)
         self._over = extra.get('over', 0)
         self.by_lines = extra.get('by_lines', False)
