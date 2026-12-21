@@ -49,6 +49,7 @@
 #include "Random.hxx"
 #include "TIATables.hxx"
 #include "CartE0.hxx"
+#include "Driving.hxx"
 #include "SoundSDL.hxx"
 #undef private
 #undef protected
@@ -192,13 +193,20 @@ struct Extra {
     uint32_t random, start_scanline, frame_clocks, switches;
     int32_t p0, p1, m0, m1, bl, pf;
     uint8_t inpt4, inpt5, partial, pad;
-    int32_t paddle[2][8];
+    int32_t ctrl[2][8];
 };
 
-static void paddle_state(int port, int32_t *v, bool store)
+static void controller_state(int port, int32_t *v, bool store)
 {
     Controller &c = console->controller(port ? Controller::Right : Controller::Left);
-    if (c.type() != Controller::Paddles) { if (store) memset(v, 0, 8 * sizeof *v); return; }
+    if (store) memset(v, 0, 8 * sizeof *v);
+    if (c.type() == Controller::Driving) {
+        Driving &d = (Driving &)c;
+        if (store) { v[0] = d.myCounter; v[1] = d.myGrayIndex; v[2] = d.myLastYaxis; }
+        else { d.myCounter = v[0]; d.myGrayIndex = v[1]; d.myLastYaxis = v[2]; }
+        return;
+    }
+    if (c.type() != Controller::Paddles) return;
     Paddles &p = (Paddles &)c;
     if (store) {
         v[0] = p.myKeyRepeat0; v[1] = p.myKeyRepeat1; v[2] = p.myPaddleRepeat0; v[3] = p.myPaddleRepeat1;
@@ -228,8 +236,8 @@ extern "C" uint32_t rob_save(uint8_t *out, uint32_t cap)
     e.m0 = t.myM0Mask - &TIATables::MxMask[0][0][0]; e.m1 = t.myM1Mask - &TIATables::MxMask[0][0][0];
     e.bl = t.myBLMask - &TIATables::BLMask[0][0]; e.pf = t.myPFMask - &TIATables::PFMask[0][0];
     e.inpt4 = t.myINPT4; e.inpt5 = t.myINPT5; e.partial = t.myPartialFrameFlag;
-    paddle_state(0, e.paddle[0], true);
-    paddle_state(1, e.paddle[1], true);
+    controller_state(0, e.ctrl[0], true);
+    controller_state(1, e.ctrl[1], true);
     memcpy(out, &n, 4);
     memcpy(out + 4, d.data(), n);
     memcpy(out + 4 + n, &e, sizeof e);
@@ -258,8 +266,8 @@ extern "C" int rob_restore(const uint8_t *in, uint32_t size)
     t.myM0Mask = &TIATables::MxMask[0][0][0] + e.m0; t.myM1Mask = &TIATables::MxMask[0][0][0] + e.m1;
     t.myBLMask = &TIATables::BLMask[0][0] + e.bl; t.myPFMask = &TIATables::PFMask[0][0] + e.pf;
     t.myINPT4 = e.inpt4; t.myINPT5 = e.inpt5; t.myPartialFrameFlag = e.partial;
-    paddle_state(0, e.paddle[0], false);
-    paddle_state(1, e.paddle[1], false);
+    controller_state(0, e.ctrl[0], false);
+    controller_state(1, e.ctrl[1], false);
     memcpy(t.myCurrentFrameBuffer, in + 4 + n + sizeof e, FB);
     memcpy(t.myPreviousFrameBuffer, in + 4 + n + sizeof e + FB, FB);
     t.myFramePointer = t.myCurrentFrameBuffer + (e.partial ? e.frame_clocks : 0);

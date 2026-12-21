@@ -156,7 +156,7 @@ _made = False
 
 class Core:
     def __init__(self, rom_path, trace=False, controllers=None, scheme=None, event_cap=1 << 20):
-        """controllers: "joystick", "paddles" or "driving", for both ports, or a
+        """controllers: "joystick", "paddles" or "driving" (left and right turn it), for both ports, or a
         pair; by default what Stella's table of known cartridges says.
         scheme: a bank-switching scheme ("F8", "E0"...) instead of the one
         Stella detects."""

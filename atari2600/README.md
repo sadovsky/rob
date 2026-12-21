@@ -109,8 +109,10 @@ been seen in that one case only.
 - 6507 and TIA behaviour are Stella 3.9.3's: old, and not exact for some TIA
   tricks, but the same as the reference core.
 - NTSC cartridges; PAL ones run as Stella detects them, untested here.
-- Joysticks and paddles. The driving, keypad and booster controllers, light
-  gun and SaveKey are not scripted.
+- Joysticks, paddles and driving controllers. With `--controllers driving`, `<`
+  and `>` turn the wheel, one of its four positions every four frames, and `F`
+  is the button. Checked with a test program only, not with a driving game. The
+  keypad and booster controllers, light gun and SaveKey are not scripted.
 - `explore` finds what random play finds. Branches it never saw are `.` or `?`,
   and code behind a branch that always goes one way may be data.
 - One `Core` per process.
