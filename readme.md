@@ -365,7 +365,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and ninety-two of those were then annotated in depth by experiment with
+Six hundred and ninety-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -431,11 +431,11 @@ Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The Secret
 Scroll, Flying Warriors, Four Players' Tennis, Frankenstein: The Monster
 Returns, Freedom Force, Friday the 13th, Fun House, G.I. Joe, G.I. Joe:
 The Atlantis Factor, Galaga, Galaxy 5000, Gargoyle's Quest II, Gauntlet,
-Gauntlet II, Gemfire, Genghis Khan, George Foreman's KO Boxing,
-Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
-Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
-Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, The Goonies II,
-Gotcha! The Sport!, Gradius, Gradius II, Greg Norman's Golf Power,
+Gauntlet II, Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu
+Fuuma Den, Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School,
+Goal!, Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of
+Monsters, Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, The Goonies
+II, Gotcha! The Sport!, Gradius, Gradius II, Greg Norman's Golf Power,
 Gremlins 2: The New Batch, The Guardian Legend, Guerrilla War, Gumshoe,
 Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Hammerin' Harry, Harlem
 Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', High Speed, Hogan's
