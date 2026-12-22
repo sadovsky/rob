@@ -1957,6 +1957,10 @@ class Tracer:
                     and self.mapper != MMC2
                 if self.irq_en and self.mapper in RAMBO1:
                     late_irq = True
+                    # (and so a PPUMASK write shows a line later, as the
+                    # scroll does: FCEUmm draws Rolling Thunder's last
+                    # text line whole)
+                    self._mask_next = 1
                 if line and not mmc5:
                     # (the MMC3's IRQ reaches the CPU a few cycles later
                     # than it is taken here; RAMBO-1's is taken here a good
