@@ -61,6 +61,9 @@ Labels file (hand edited):
      "ram": {"80": {"name": "PlayerX", "size": 1, "comment": "..."},
              "S10": {"name": "Row_Colours", "size": 16}}}       (S00-S7F: cartridge RAM)
 
+A RAM key with a bank, "1:A6", is a name that only the code of that bank uses
+and goes before the plain one: for programs whose banks share the same cells.
+
 A "rom" entry may carry "data": "b" to end the row before it and show plain
 bytes, and "code": true to force a decode from that address.
 """
@@ -633,7 +636,11 @@ class Listing:
                 names[a] = "%s_%s" % (names[a], self._tag(a))
             seen[names[a]] = a
 
-    def _ram_sym(self, key, i):
+    def _ram_sym(self, key, i, bank=None):
+        if bank is not None:                    # a cell may have a name of its own in one bank
+            got = self._ram_sym("%X:%s" % (bank, key), i)
+            if got:
+                return got
         v = self.ram_names.get(key % i)
         if v:
             return v["name"], i
@@ -664,7 +671,7 @@ class Listing:
             elif not addr & 0x1000:
                 n = norm(addr, write)
                 if 0x80 <= n < 0x100:
-                    got = self._ram_sym("%02X", n)
+                    got = self._ram_sym("%02X", n, self.sp.bank(off))
                 else:
                     r = (WRITE_REGS if write else READ_REGS).get(n)
                     got = (r, n) if r else None
@@ -1023,7 +1030,7 @@ def query(path, cmd, n=40):
         key = by_name.get(cmd[1], cmd[1])
         for k, v in j["ram"].items():
             if v.get("name") == key:
-                key = k
+                key = k.split(":")[-1]
         for table, w in ((WRITE_REGS, "w"), (READ_REGS, "r")):
             for a, nm in table.items():
                 if nm == key and "%s:%02X" % (w, a) in j["xrefs"]:

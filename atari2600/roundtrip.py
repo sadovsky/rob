@@ -30,7 +30,7 @@ def check(rom, j):
                 sc.add(v["name"])
                 sym[v["name"]] = 0xF000 | int(k[1:], 16)
             else:
-                sym[v["name"]] = int(k, 16)
+                sym[v["name"]] = int(k.split(":")[-1], 16)   # "1:A6": a name for bank 1 only
     for k, n in j["names"].items():
         sym[n] = sp.bus(sp.parse(k))
 

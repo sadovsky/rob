@@ -74,6 +74,8 @@ after the picture); then scanlines and colour clocks.
   means it was masked, shifted or combined on the way. An addition or
   subtraction ends the trail, so a table with only "read by" may still be
   graphics. Of the instructions that read a byte only the first is kept.
+- a RAM name can belong to one bank (`"1:A6"` in the labels): four events of
+  one cartridge can give the same cell four names.
 - `lda $02,x` with a RAM pointer in x is common. When the trace saw it reach
   RAM the number stays a number, "RAM, x is the pointer".
 - `INPT4@3C`: the register or label, and the mirror address the ROM names it
