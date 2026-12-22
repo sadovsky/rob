@@ -1,0 +1,235 @@
+# HuCards BizHawk 2.11.1 runs with backup memory: the BRAM entries of its gamedb_pce_hucards.txt, by MD5
+86e3ed839f053bb99ebf1760439c3a3c  21-Emon - Mezase Hotel Ou!! (J)
+65ea7bebc2ecaeda8cee373ff2a83534  Adventure Island (J)
+74c5919e04cd3a73b491b9c37e75b545  Adventure Island (J) [b1]
+6de6635138b034e133720d11279b8ea7  Ballistix (J)
+9610910760ed0c034961866ceb7d4e23  Ballistix (U)
+ab08fbbd93bb7fda4aac972e034db308  Ballistix (U) [h1]
+52ac9b2e9f552558b8658cabae4639a3  Battle Lode Runner (J)
+ea65d1158337d9d56d22dc9366e8db29  Battle Lode Runner (J) [b1]
+bbd7c89395641ed0ec691453e9d790e9  Battle Lode Runner (J) [b2]
+5c6227a91d252a12bf2a0d3d5b5fe65d  Be Ball (J)
+3e9278ad703728247c40edad17c70bc9  Be Ball (J) [b1]
+bf3ccede158376d002fccef97d4fb747  Be Ball (J) [b2]
+c74856db0c5fc84f513c2905c5710a3d  Be Ball (J) [b3]
+04761094be302abfd6ceb0f38dbb78ce  Be Ball (J) [h1]
+e2052e10cbb199a841565772be6bb81a  Be Ball (Tai Sang Version) (J)
+8fa6e8e396d05330f22c04a80b4854d5  Be Ball Password and Backup RAM Generator (PD)
+f00d36670099ff22488315c94de39931  Blodia (J)
+bc445aaa9c19a1225a7aa2ae2d3c4bc1  Blodia (J) [b1]
+17a08fca7468a24039f1a6c97015807f  Bomberman '93 (J)
+e98cb14e6a16a68efc5e8fec227c4f7d  Bomberman '93 (J) [b1]
+d507dc2a353b1473d21b46281c87ee36  Bomberman '93 (J) [b2]
+e402b3cf93522804e950f9de6438b865  Bomberman '93 (J) [b3]
+795321485b7d58701cd5b661d6ad636a  Bomberman '93 (U)
+c52215f8732e785b849409fe4e01b6ed  Bomberman '93 (U) [h1]
+8930d24e64be677b898423a295b2bde0  Bomberman '93 Special (J) [!]
+98d5eae8acba9c6b4764d6688db9229c  Bomberman '93 Special (J) [h1]
+4bece0e426eec02f894399219f1951cf  Bomberman (J)
+35b6c20ec33c13c05da42fc03088c5bf  Bomberman (J) [b1]
+8b47e76bbfbbc7ea5c545baa004c7ac0  Bomberman (J) [b2]
+84cda3ae7fe2f157355b7c096d67b963  Bomberman (J) [p1]
+22945308eb41396f39c00444be9f251f  Bomberman (U)
+1123cade5ecf28a997ac7a8d7585b9e4  Bomberman (U) [h1]
+f69315152c7593f71275b274b0e58e1b  Bomberman Backup RAM Generator (PD)
+85e073902278ac45b52adfec1ab1535a  Bouken Danshaku Don - The Lost Sunheart (J)
+3a6d803ca332971755a6e3779eb96ed9  Bouken Danshaku Don - The Lost Sunheart (J) [h1]
+c316ad2e57400feaf16fcaff67935b00  Boxy Boy (U)
+ffb8360c8e0bee739a2a91c902a5e053  Boxy Boy (U) [h1]
+8aa27a2cdc063b278e063166a168a307  Bubblegum Crash! - Knight Sabers 2034 (J)
+356762bab25aa8e186cbd8bfa7269164  Bubblegum Crash! - Knight Sabers 2034 (J) [a1]
+1f04a5728ed6b48885ed84dd90c76b70  Bubblegum Crash! - Knight Sabers 2034 (J) [b1]
+2b7ccb3d86baa18f6402c176f3065082  CD-ROM System V1.00 (J)
+a645a0e7e12ad57c3b34271e6e67590e  CD-ROM System V1.00 (J) [b1]
+3a456f0eccff039eb5ff045f56ec1c3b  CD-ROM System V2.00 (J)
+4a2a32a17df3a9199213c8b9e7437e9c  CD-ROM System V2.00 (J) (reports V1) [h1]
+94279f315e8b52904f65ab3108542afe  CD-ROM System V2.00 (U)
+ffd159af6240051b15867476b6a9b808  CD-ROM System V2.01 (U)
+3cdd6614a918616bfc41c862e889dd79  CD-ROM System V2.10 (J)
+f544fee6dcd0162a40c2c612df360b2d  CD-ROM System V2.10 (J) (reports V1) [h1]
+34c93e053615758218fac19a3900723e  CD-ROM System V2.10 (J) [b1]
+fcd3e7f105514b61ff25dc3477f8b138  Champions Forever Boxing (U)
+1e481657ccf4069fd55359a1336bfcf0  Champions Forever Boxing (U) [b1]
+25b46448936a81c576f827efa68e7ddd  Champions Forever Boxing (U) [b2]
+bde2789967edd9f2197666dc750da972  Champions Forever Boxing (U) [h1]
+ff32565f935af07372e1dfd0ac7fbe78  Chew Man Fu (U)
+5f0fa8612104325376098ff5dc36359f  Chew Man Fu (U) [b1]
+3efb336a5eaa03168a8b561dc948e8d8  Chew Man Fu (U) [h1]
+230232534784e6b36c0e8b5df1572cbc  Chikuden Yatoubei - Kubikiri Yakata Yori (J)
+8649845540952b77baa7a8ad9b2ba36c  Chikuden Yatoubei - Kubikiri Yakata Yori (J) [a1]
+a02c4e74d78c7e02f1ff1dbf13aca711  Coryoon - Child of Dragon (J)
+355d6a12b2512361a49572ef0ee296a1  Coryoon - Child of Dragon (J) [a1]
+264815197b39f1a18da67ba157d3e9bc  Coryoon - Child of Dragon (J) [b1]
+b28c7a0f140b2f39757aabb9ce14815a  Crash by Bt Gardner (Beta) (PD)
+c6bbe89686bc563628debc40c90311b9  Crash by Bt Gardner (PD)
+656cbb6b1a4cff0255a80e31b0999d05  Crash by Bt Gardner (Pre-Release) (PD)
+a8ec2c386abeda4e3a995ae7d030d1b0  Crash by Bt Gardner V1.01 (PD)
+653c1be1f0f5e032bc3ec6b4e2823b98  Cratermaze (U)
+edc63e1eb3d14ebc907a5e9dfcc1c3f5  Cratermaze (U) [b1]
+6807e963c1909445c8ac9ee932ed2c86  Cratermaze (U) [h1]
+b45d198d7895d10e41f308427dab6b3f  Davis Cup Tennis (U)
+c2a6630d324e91d9e9681b97aa54615c  Davis Cup Tennis (U) [h1]
+f677b6d9475fca8a07b66068ead12c24  Devil Crash (J)
+75b0613ab04832d1c445df9119e94a3c  Devil Crash (J) [o1]
+92fbe89d4c87bf283dbfbeac69a64e6e  Devil's Crush (U)
+2e3ebd9d14ab8f4e7405a1663d4d1a18  Devil's Crush (U) [b1][o1]
+a8eb0d39967cce84339b0d7d33713d96  Devil's Crush (U) [h1]
+d9f5e1a621ea511acdb6de77785d3bc0  Devil's Crush (U) [o1]
+77cf3e53c5e4fbef73087893cdeec84f  Doraemon - Meikyuu Daisakusen (J)
+5e34f56ca08f1c029ef7ebb2c34928f7  Doraemon - Meikyuu Daisakusen (J) [b1]
+55153240fe1d0076c4f759b82f2d7e3e  Dragon's Curse (U)
+1d7fbd0f8aed6c7fe2cd2e66a17973fc  Dragon's Curse (U) [T+Fre99%_Raph99]
+89fd1cb05fbc53561371c78f27861a07  Dragon's Curse (U) [b1]
+f1c246fa1c667dc012a6ded88c25d2f4  Dragon's Curse (U) [b2]
+c483dbc7193b46e998ccb0c29dee1b40  Dragon's Curse (U) [b3]
+68d5336562a56599243e6cb3269567e2  Dragon's Curse (U) [b4]
+45e4911d70be5ed7b2024b9c9282fa14  Dragon's Curse (U) [h1]
+7b301f38b70f607a4fd43f5a56a00445  F1 Circus '91 - World Championship (J)
+43070c301c9500a5829fef40561e3640  F1 Circus '91 - World Championship (J) [b1]
+dbee888ee6812b02bc49b16eee59236a  F1 Circus '91 - World Championship (J) [b2]
+f4766f7fc37efccb1920b673ad168452  F1 Circus '91 - World Championship (J) [b3]
+7b697fce91e1fd46ca350e4203141586  F1 Circus '91 - World Championship (J) [b4]
+3fc53a0d8981eb60867d0876c0554e02  F1 Circus '92 - The Speed of Sound (J)
+555d0667d517f6648780518df76fe11f  F1 Circus '92 - The Speed of Sound (J) [o1]
+abe73a499d4006e3906e97c7d31fb4cc  F1 Circus (J)
+206a99b78d3239d2d84f8c7182efa83b  F1 Circus (J) [a1]
+23ece73eac29304b0300cebcf52841a4  Falcon (U)
+ff6a34f81d0c85d340ebc69f70e9cdc2  Falcon (U) [b1]
+329d07ce0226accf6c4f48c469590219  Falcon (U) [h1]
+fe5b3f899f0ee5994508f259bbb74cfe  Final Soldier (J)
+480ca621fa4bf07114c906506175b44d  Final Soldier (J) [a1]
+0c3ca1b7afbefd7df9c7d4576a749bfb  Final Soldier (J) [b1]
+b401c96d607e5d401ee0be78f813dbc7  Final Soldier (J) [b2]
+50243b5d19fc47ff3b2ccd55caf350ba  Final Soldier (J) [b3]
+788241d4d2bd794655af978581d7ef7d  Final Soldier (J) [b4]
+8aa1d97395f2c210ffbdb4db81614b6a  Final Soldier (J) [b5]
+838e1ae033f797bad4a122a593604a8f  Final Soldier Special Version (J)
+46e9d2ef0333444793874456a369b744  Final Soldier Special Version (J) [b1]
+4977af10c5295122b48252d0d7f0b5d9  Fire Pro Wrestling 3 - Legend Bout (J)
+0375bb2d4c270cf50a991b8253590e32  Fire Pro Wrestling 3 - Legend Bout Sounds
+1f82d7ccd607138a06bdcb17055e35e1  Gai Flame (J)
+9a253ae267a7dbd2c73d86ac6d804e6a  Gai Flame (J) [o1]
+6d2cb14fc3e1f65ceb135633d1694122  Games Express CD Card 1993 (J)
+4492abefdbc6759d7ba4a67173c28a2a  Games Express CD Card 1993 (J) [b1]
+4e2440576dee3b9fe25c3a000126a42b  Games Express CD Card 1993 (J) [o1]
+2e1accec7cdebedee1f699684549507a  Games Express CD Card 1993 (J) [o2]
+58daff928a279867cd0629185d2c0733  Gunboat (U)
+29cefd813b21e67bbac653454f48951a  Hisou Kihei X Serd (J)
+d88a3d1e91ecce20671b0c5da4dbf7b2  Hisou Kihei X Serd (J) [o1]
+c257e411cda69c988095166ba5223e4b  Honoo no Toukyuuji Dodge Danpei (J)
+cf3c65b99a222a4e72824eadc58c09cd  J. League Greatest Eleven (J)
+a29db4a303d20f8b9a92ac4b16cd79eb  J. League Greatest Eleven (J) [b1]
+9a9255cea330ed35f65ee10406c37c07  Jack Nicklaus' Greatest 18 Holes of Major Champ. Golf (J)
+cf2610a2be004edfa2faa487b81386e3  Jack Nicklaus' Turbo Golf (U)
+d05b29ca198912925b5d2980578d1a6c  Jack Nicklaus' Turbo Golf (U) [b1]
+53f9e4c7fbffd7966507fb26f4a507a0  Jack Nicklaus' Turbo Golf (U) [h1]
+4ddd59aff152e8fc1a4b510c9fedd4e0  Kattobi! Takuhaikun (J)
+1ed297c93e474d72a1f46fffdbf0f0c8  Kattobi! Takuhaikun (J) [o1]
+42d164b0ae86ae4dab3fdb7ca9f3bdb2  Kick Ball (J)
+9e4972790031f8abda7a567bca88254f  Kick Ball (J) [b1]
+c17e532f8a2d29c6331daa27410c8e3b  Kick Ball (J) [o1]
+79d305689a039f99faca0f9348d36e8f  Knight Rider Special (J)
+950d07f773e12100cfbb89e06eb687cf  Knight Rider Special (J) [b1]
+7b331387c80ba78baa5d40f9903f124e  Knight Rider Special (J) [h1]
+71c5cffeab1cb60a04b5e77a338117ac  Lady Sword (J)
+dbcd263d46998d509da8e62ab5a281d6  Lady Sword (J) [a1]
+d633712965e5f791136b75bda7f9980b  Lode Runner - Lost Labyrinth (J)
+5a4b96646ef109fdb8e7d9e10da02103  Lode Runner - Lost Labyrinth (J) [T+Eng_DavidShadoff]
+834520617ace45e305de1cf7aef3020f  Lode Runner - Lost Labyrinth (J) [b1]
+6fba2dd4c455bb9bafd6892ec204e2bd  Maniac Pro Wrestling - Asu he no Tatakai (J)
+480423adbfe4e9f50bb26f418dcae490  Momotarou Densetsu Gaiden - Dai 1 Shuu (J)
+4c3f3bbbe5a3f0ab2970adf55a867328  Momotarou Densetsu II (J)
+e8d8bca5fdd899121e7877a9d2658728  Momotarou Densetsu II (J) [o1]
+d2ea89603d76856603c85cb4ce7045ff  Momotarou Densetsu Turbo (J)
+2d5e9cf02c7acc3270435b1f7573e8e5  Momotarou Densetsu Turbo (J) [o1]
+ec7358edb3672a8aa8850623eec72a71  Momotarou Katsugeki (J)
+ed3f985efd35dcc03ba0d93654a12b40  Monster Pro Wrestling (J)
+27a74de42b861b4f0e12330bf34a944b  Monster Pro Wrestling (J) [a1]
+7eab60cce09d6352d90a2067e757a852  Monster Pro Wrestling (J) [b1]
+e39cf177ee4eb5e1eee2cc8ea440968e  Monster Pro Wrestling (J) [b2]
+de11f469adcb4465b49743fd2f1e3250  NHK Taiga Drama Taiheiki (J)
+7029f280c42ce2a25d435b8b1a3181d3  Naxat Stadium (J)
+70f8a8a8704602e94997f509323b9a56  Naxat Stadium (Tai Sang Version) (J)
+08ae173878d8a3783fa35e80c99a5dc4  Neutopia (J)
+a2fb2d6077651f91660d716097095240  Neutopia (J) [b1]
+3dea15bde4e7c9b7ccdebbe2561776d9  Neutopia (J) [o1]
+eb0789088fc70be42b2f994c1b66be21  Neutopia (U)
+c44b7c8924a89fa0d909259d88d21dda  Neutopia (U) [T+Fre95%_Raph99_Nebola_Airbud]
+077dce3344d6282b1646d81cac295db3  Neutopia (U) [a1]
+231fec9443f1757847aaa2da04303603  Neutopia (U) [h2]
+eac53419a1ee7346e8fffd01d044ade7  Neutopia (U) [o1][h1]
+d04cabf4a80ce7cef46b7700cd469487  Neutopia II (J)
+30578d6fed4dd0e0ca624d9669f96eef  Neutopia II (J) [o1]
+36678d3ec3b9eb534d9807be79587c8c  Neutopia II (U)
+e268e8346504b839588135f73536f900  Neutopia II (U) [b1]
+a29caf07b0baee9eff2eb29de879237b  Neutopia II (U) [o1]
+bc1330b97b1e5a60614378b5fe34afdf  Night Creatures (U)
+45851743188d69bb4d8aed8c132ea5c7  Night Creatures (U) [b1]
+e658e63f886560e9c388e2a9ee2eb349  Night Creatures (U) [b2]
+d3d67a165f433a50e7e27bfbf395e706  Parasol Stars - The Story of Bubble Bobble III (J)
+1b8461a673925230a9c93aed26094204  Parasol Stars - The Story of Bubble Bobble III (J) [b1]
+69255a7003d9a0b22c3ff8d106505459  Parasol Stars - The Story of Bubble Bobble III (J) [o1]
+9d7022e1b2d9165989b515d18f03b6d2  Parasol Stars - The Story of Bubble Bobble III (J) [o2]
+dce241d9642866f75810f6ac3e3c6a4d  Parasol Stars - The Story of Bubble Bobble III (U)
+9d599a43d2c69738f3562f58aeff8828  Populous (J)
+130a6d649d4498d6998d60211a18a4db  Populous (J) [a1]
+8955bae949774624f38193f83cb2aff1  Populous (J) [a1][o1]
+20bab320fe2506cd1454693528e8e044  Populous (J) [a2]
+72cf6ff37eacbfbf53edcb979192890d  Populous (J) [b1]
+6a2ce65a1cf3e2ee9230e865ba4c789b  Populous (J) [o1]
+8f74c1613de20375d58fbc4fd529fff2  Populous (J) [o2]
+7d3343c0e248cac189915ed6def0e81a  Power Eleven (J)
+46a5e5753910775cdc5e94869c8903c1  Power Eleven (J) [b1]
+5172e3ba6c149b0143a47daeca55fbd1  Power Eleven (J) [o1]
+d77a24f6fff7183ed377e7753fccefda  Power League '93 (J)
+0c042e30ff15e4608e49f364b5be2233  Power League III (J)
+9d8f9705b17b820a10c66dc7605a5703  Power League III (J) [o1]
+d7b057e7c35be8cb7b37084ffe805688  Power League IV (J)
+35c4d1d204eed571700d18a46e697f25  Power League V (J)
+2bc88bfe869b69ee8f2162f28f7fbbde  Power League V (J) [b1]
+28ee97d4331412aa25ff7e419792d20c  Power League V (J) [o1]
+bdda8c3ce16bce8080455535f992cbcb  Power Sports (J)
+609ed20ed6199a2456b1ebd4b519ba3f  Power Sports (J) [b1]
+ce4a782b15e9944aa1356a2a2ed4fbec  Sindibad - Chitei no Daimakyuu (J)
+0a1f29805cdac318b830ad45b976900d  Sindibad - Chitei no Daimakyuu (J) [o1]
+e78e5212d85d614060ae31135e4f4bfe  Soldier Blade (J)
+cbd5277e0d4addaa0d23869b85ca48e9  Soldier Blade (J) [b1]
+59d23b7af39ea827eceb1d7e2cc363c0  Soldier Blade (U)
+fc67dcef7df638fe041638c80b89a954  Soldier Blade (U) [h1]
+5283b6daae3e3c4523a86ef974cfeede  Soldier Blade Special - Caravan Stage (J) [!]
+7798dac32870699a62d00fbfd67ca8b5  Soukoban World (J)
+38179df8f4ac870017db21ebcbf53114  Super CD-ROM2 System V3.00 (J)
+fc3d75364ef8cccb4fa6b633e4bd5258  Super CD-ROM2 System V3.00 (J) [o1]
+cb65b86faabf0f4717cf8c84230b187c  Super CD-ROM2 System V3.00 (J) [o2]
+0fd6a4cfd78f2242025370d39aa3f287  Super CD-ROM2 System V3.00 (J) [o3]
+d3a12a001e22efb1436ec509d453a10f  Super CD-ROM2 System V3.00 (J) [o4]
+0754f903b52e3b3342202bdafb13efa5  Super CD-ROM2 System V3.00 (U)
+98d43a097a165b03df170fd5c2ad2c2f  Super CD-ROM2 System V3.01 (U) [b1]
+f365369bf476cebccb48f3a38fe39cc6  Super Momotarou Dentetsu (J)
+a6e4bd2ccc1e066985a76ae1cd1a3e2c  Super Momotarou Dentetsu (J) [o1]
+093ace8d5348cc81501ce292a7f34f62  Super Momotarou Dentetsu II (J)
+9d4a6ec408f563465d570de97d7c60b4  Super Momotarou Dentetsu II (J) [b1][o1]
+2d05f4f40432958474e2b06a51dbd3f0  Super Momotarou Dentetsu II (J) [o1]
+bdb29558fea5b2e7550087ad79718a4a  Susanoou Densetsu (J)
+189aec122ac913609c955c7c62aaa2e2  Tiger Road (U)
+4de641f0b4c81f7d6a162418166b361e  Tiger Road (U) [b1]
+156ff8a278c783f9a1f40534e4038668  Tiger Road (U) [b2]
+bfcdcb5d9f11780dd5ede405f5810e5e  Tiger Road (U) [h1]
+9ba841f0a773cb191b595f07563d1d38  Tiger Road (U) [h1][o1]
+819dbe8653a7c45f954c7f116d96c402  Tiger Road (U) [o1]
+5ea85e345f3970ec6edf45da758121a0  Timeball (U)
+0e74b80c40611d3fce3de68f4a95c95b  Timeball (U) [T+Fre1.0_FagEmul]
+2ca6c1ba002a6205987d07ae7443e73e  Timeball (U) [h1]
+15107f07c3b7a65a7e784add44349961  Tongueman's Logic (Final 1.0)
+e29c489f69b1fcbd37937fa4d31f9d0c  Tora eno Michi - Tiger Road (J)
+9267def66c891688b6e1cd39929717af  Tora eno Michi - Tiger Road (J) [b1]
+c939eeb04bca43d4f32339a620def580  Tora eno Michi - Tiger Road (J) [o1]
+6c75e08df27d78da7e6607782374576d  Tsuppari Oozumo - Heiseiban (J)
+597331c0b7cf491d042a055ed1e2ab9e  Usagi no Kuni no Kangaroo Race Wallaby!! (J)
+fd79fdbe30d4c0968ca1193ecc4e3ad8  Usagi no Kuni no Kangaroo Race Wallaby!! (J) [b1]
+fbc57ea17dac33031a44966d52697f2d  Usagi no Kuni no Kangaroo Race Wallaby!! (J) [b1][o1]
+154345d1228d3b84236ec99c75d29c8b  Usagi no Kuni no Kangaroo Race Wallaby!! (J) [o1]
+e413c2a7769831419c4efc9782dc4f97  World Sports Competition (U)
+240d01b268a6793d3938eae8e512865c  World Sports Competition (U) [b1]
+8aaad7004680ebede55b2c39af87bb3b  Yo, Bro (U)
+788069154f3db58dd9a2a3246dc9ffef  Yo, Bro (U) [h1]

@@ -28,6 +28,7 @@ The core is built by build_core.sh. A .sgx file runs as a SuperGrafx game.
 import argparse
 import atexit
 import ctypes as C
+import hashlib
 import os
 import shutil
 import struct
@@ -85,6 +86,13 @@ class Event:
         return "f%d %s %04X = %02X  at %s  %s" % (self.frame, self.kind, self.addr, self.value, at, regs)
 
 
+def has_bram(rom):
+    """Does BizHawk give this card backup memory? Only those its database marks (bram.txt); some games run differently."""
+    md5 = hashlib.md5(rom).hexdigest()
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bram.txt")) as f:
+        return any(line.startswith(md5) for line in f)
+
+
 class Core:
     def __init__(self, rom_path, trace=False, video=False, settings=None, event_cap=1 << 18):
         if not os.path.exists(LIB):
@@ -101,7 +109,8 @@ class Core:
             self.rom = self.rom[512:]
         self.frame = 0
         lib.rob_setting.argtypes = [C.c_char_p, C.c_char_p]
-        for k, v in (settings or {}).items():
+        settings = dict({"pce.disable_bram_hucard": "0" if has_bram(self.rom) else "1"}, **(settings or {}))
+        for k, v in settings.items():
             lib.rob_setting(k.encode(), v.encode())
         lib.rob_open.argtypes = [C.c_char_p, C.c_uint32, C.c_int]
         self.system = "SuperGrafx" if rom_path.lower().endswith(".sgx") else "PC Engine"

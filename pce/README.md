@@ -18,8 +18,9 @@ python3 pce/pce.py game.pce --compare   # do tracing and drawing leave the game 
 The core is the Mednafen revision BizHawk 2.11.1 ships. `huc6280-hook.patch`
 adds function pointers to the CPU (instruction, memory, interrupt), null until
 a tracer is attached, and silences a debug message; `rob.cpp` is the front end and the tracer, in place of
-BizHawk's wrapper. Sound is not resampled, since nobody listens. Backup RAM is
-off, as BizHawk has it for games its database does not mark.
+BizHawk's wrapper. Sound is not resampled, since nobody listens. Backup memory
+is on for the cards BizHawk's database marks (`bram.txt`) and off for the rest,
+as in BizHawk.
 
 ## A session
 
