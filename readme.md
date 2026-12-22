@@ -343,6 +343,13 @@ as TurboNyma: a tracer, coverage-guided play, a bank-by-bank listing that
 assembles back to the ROM, and a batch script. Same commands as `sms/`; see
 [`pce/README.md`](pce/README.md).
 
+## Game Boy Advance (`gba/`)
+
+ARM and Thumb tools on the mGBA revision BizHawk 2.11.1 ships: a tracer,
+coverage-guided play, a listing with literal pools, jump tables and code that
+runs from RAM traced back to the ROM, a round-trip check, and a batch script.
+Same commands as `gb/` and `pce/`; see [`gba/README.md`](gba/README.md).
+
 ## Atari 2600 (`atari2600/`)
 
 The same kind of tools for the 6507 games of the Atari 2600, on the Stella

@@ -41,3 +41,5 @@ games/*
 *.sav
 *.pce
 *.sgx
+*.gba
+gba_bios.bin

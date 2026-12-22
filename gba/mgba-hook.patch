@@ -1,0 +1,107 @@
+diff --git a/src/arm/arm.c b/src/arm/arm.c
+index 0b92d7f..a633c57 100644
+--- a/src/arm/arm.c
++++ b/src/arm/arm.c
+@@ -198,7 +198,11 @@ static const uint16_t conditionLut[16] = {
+ 	0x0000 // NV
+ };
+ 
++extern int rob_on;
++void rob_exec(struct ARMCore* cpu, uint32_t addr, uint32_t opcode, int thumb);
++
+ static inline void ARMStep(struct ARMCore* cpu) {
++	if (UNLIKELY(rob_on)) rob_exec(cpu, cpu->gprs[ARM_PC] - WORD_SIZE_ARM, cpu->prefetch[0], 0);
+ 	uint32_t opcode = cpu->prefetch[0];
+ 	cpu->prefetch[0] = cpu->prefetch[1];
+ 	cpu->gprs[ARM_PC] += WORD_SIZE_ARM;
+@@ -218,6 +222,7 @@ static inline void ARMStep(struct ARMCore* cpu) {
+ }
+ 
+ static inline void ThumbStep(struct ARMCore* cpu) {
++	if (UNLIKELY(rob_on)) rob_exec(cpu, cpu->gprs[ARM_PC] - WORD_SIZE_THUMB, cpu->prefetch[0] & 0xFFFF, 1);
+ 	uint32_t opcode = cpu->prefetch[0];
+ 	cpu->prefetch[0] = cpu->prefetch[1];
+ 	cpu->gprs[ARM_PC] += WORD_SIZE_THUMB;
+diff --git a/src/gba/memory.c b/src/gba/memory.c
+index 17dbc41..084ca08 100644
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -29,6 +29,11 @@ static uint8_t _deadbeef[4] = { 0x10, 0xB7, 0x10, 0xE7 }; // Illegal instruction
+ static const uint32_t _agbPrintFunc = 0x4770DFFA; // swi 0xFA; bx lr
+ 
+ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t region);
++
++extern int rob_on;
++void rob_read(struct ARMCore* cpu, uint32_t addr, int size, int count);
++void rob_write(struct ARMCore* cpu, uint32_t addr, int size, uint32_t value);
++#define ROB(CALL) if (UNLIKELY(rob_on)) CALL
+ static int32_t GBAMemoryStall(struct ARMCore* cpu, int32_t wait);
+ static int32_t GBAMemoryStallVRAM(struct GBA* gba, int32_t wait, int extra);
+ 
+@@ -480,6 +485,7 @@ uint32_t GBALoadBad(struct ARMCore* cpu) {
+ }
+ 
+ uint32_t GBALoad32(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
++	ROB(rob_read(cpu, address, 4, 1));
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	uint32_t value = 0;
+@@ -539,6 +545,7 @@ uint32_t GBALoad32(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
+ }
+ 
+ uint32_t GBALoad16(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
++	ROB(rob_read(cpu, address, 2, 1));
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	uint32_t value = 0;
+@@ -654,6 +661,7 @@ uint32_t GBALoad16(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
+ }
+ 
+ uint32_t GBALoad8(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
++	ROB(rob_read(cpu, address, 1, 1));
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	uint32_t value = 0;
+@@ -829,6 +837,7 @@ uint32_t GBALoad8(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
+ 	mLOG(GBA_MEM, GAME_ERROR, "Bad memory Store32: 0x%08X", address);
+ 
+ void GBAStore32(struct ARMCore* cpu, uint32_t address, int32_t value, int* cycleCounter) {
++	ROB(rob_write(cpu, address, 4, value));
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	int wait = 0;
+@@ -881,6 +890,7 @@ void GBAStore32(struct ARMCore* cpu, uint32_t address, int32_t value, int* cycle
+ }
+ 
+ void GBAStore16(struct ARMCore* cpu, uint32_t address, int16_t value, int* cycleCounter) {
++	ROB(rob_write(cpu, address, 2, value));
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	int wait = 0;
+@@ -1026,6 +1036,7 @@ void GBAStore16(struct ARMCore* cpu, uint32_t address, int16_t value, int* cycle
+ }
+ 
+ void GBAStore8(struct ARMCore* cpu, uint32_t address, int8_t value, int* cycleCounter) {
++	ROB(rob_write(cpu, address, 1, value));
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	int wait = 0;
+@@ -1511,6 +1522,7 @@ uint32_t GBALoadMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum L
+ 	if (region < GBA_REGION_SRAM) {
+ 		address &= 0xFFFFFFFC;
+ 	}
++	ROB(rob_read(cpu, address, 4, popcount32(mask)));
+ 	int wait = memory->waitstatesSeq32[region] - memory->waitstatesNonseq32[region];
+ 
+ 	switch (region) {
+@@ -1633,6 +1645,10 @@ uint32_t GBAStoreMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum
+ 	if (region < GBA_REGION_SRAM) {
+ 		address &= 0xFFFFFFFC;
+ 	}
++	if (UNLIKELY(rob_on)) {
++		uint32_t at = address;
++		for (i = 0; i < 16; ++i) if (mask & (1 << i)) { rob_write(cpu, at, 4, cpu->gprs[i]); at += 4; }
++	}
+ 	int wait = memory->waitstatesSeq32[region] - memory->waitstatesNonseq32[region];
+ 
+ 	switch (region) {
