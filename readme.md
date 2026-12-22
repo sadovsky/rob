@@ -365,7 +365,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Six hundred and ninety-three of those were then annotated in depth by experiment with
+Six hundred and ninety-four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -498,55 +498,56 @@ Mission, Ring King, River City Ransom, Road Fighter, Road Runner,
 RoadBlasters, Robin Hood: Prince of Thieves, Robo Warrior, RoboCop,
 RoboCop 2, RoboCop 3, Robodemons, Rock 'n Ball, Rocket Ranger, The
 Rocketeer, Rockin' Kats, Rod Land, Rollerball, Rollerblade Racer,
-RollerGames, Rolling Thunder, Romance of the Three Kingdoms, Romance of
-the Three Kingdoms II, Rush'n Attack, Rygar, S.C.A.T.: Special Cybernetic
-Attack Team, Secret Scout in the Temple of Demise, Section Z, Seicross,
-Shadow of the Ninja, Shadowgate, Shatterhand, Shingen the Ruler, Shinobi,
-Shockwave, Shooting Range, Side Pocket, Silent Assault, Silent Service,
-Silkworm, Silver Surfer, The Simpsons: Bart vs. the Space Mutants, The
-Simpsons: Bart vs. the World, The Simpsons: Bartman Meets Radioactive Man,
-Skate or Die 2: The Search for Double Trouble, Skate or Die!, Ski or Die,
-Sky Kid, Sky Shark, Slalom, Smash T.V., The Smurfs, Snake Rattle 'n' Roll,
-Snake's Revenge, Snoopy's Silly Sports Spectacular, Snow Bros., Soccer,
-Solar Jetman: Hunt for the Golden Warpship, Solomon's Key, Solstice, Space
-Shuttle Project, Spelunker, Spider-Man: Return of the Sinister Six, Spot:
-The Video Game, Spy Hunter, Spy vs. Spy, Sqoon, Stack-Up, Stadium Events,
-Star Force, Star Soldier, Star Trek: 25th Anniversary, Star Trek: The Next
-Generation, Star Voyager, Star Wars, Star Wars: The Empire Strikes Back,
-Starship Hector, StarTropics, Stealth ATF, Stinger, Street Fighter 2010,
-Strider, Stunt Kids, Summer Carnival '92 - Recca, Super C, Super Cars,
-Super Dodge Ball, Super Glove Ball, Super Mario Bros., Super Mario Bros.
-2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint,
-Super Spy Hunter, Super Turrican, Superman, Swamp Thing, Sword Master,
-Swords and Serpents, Tag Team Wrestling, TaleSpin, Target: Renegade, Tecmo
-Baseball, Tecmo Bowl, Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World
-Wrestling, Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II:
-The Arcade Game, Teenage Mutant Ninja Turtles: Tournament Fighters,
-Tennis, The Terminator, Terminator 2: Judgment Day, Terra Cresta, Tetris,
-Tetris 2, The Three Stooges, Thunder & Lightning, Thunderbirds,
-Thundercade, Tiger-Heli, Tiles of Fate, Time Lord, Times of Lore, Tiny
-Toon Adventures, Tiny Toon Adventures 2: Trouble in Wackyland, Tiny Toon
-Adventures Cartoon Workshop, TMNT III: The Manhattan Project, To the
-Earth, Toki, Tom & Jerry (and Tuffy), Tombs & Treasure, Toobin', Top Gun,
-Top Gun: The Second Mission, Total Recall, Totally Rad, Touch Down Fever,
-Toxic Crusaders, Track & Field, Track & Field II, Treasure Master, Trog!,
-Trojan, Trolls in Crazyland, Trolls on Treasure Island, Twin Cobra, Twin
-Eagle, Ufouria: The Saga, Ultima: Exodus, Ultima: Quest of the Avatar,
-Ultima: Warriors of Destiny, Ultimate Air Combat, Ultimate Basketball,
-Ultimate League Soccer, The Ultimate Stuntman, Uncharted Waters,
-Uninvited, The Untouchables, Urban Champion, Ushio to Tora, Vegas Dream,
-Venice Beach Volleyball, Vice: Project Doom, Videomation, Vindicators,
-Volleyball, Wacky Races, The Wall Street Kid, Wally Bear and the NO! Gang,
-Wario's Woods, Wayne Gretzky Hockey, Wayne's World, Werewolf: The Last
-Warrior, Where in Time Is Carmen Sandiego?, Who Framed Roger Rabbit, Whomp
-'Em, Widget, Wild Gunman, Willow, Winter Games, Wizardry: Proving Grounds
-of the Mad Overlord, Wizardry: The Knight of Diamonds, Wizards & Warriors,
-Wizards & Warriors III, Wolverine, World Champ, World Class Track Meet,
-World Games, Wrath of the Black Manta, Wrecking Crew, Wurm: Journey to the
-Center of the Earth, WWF King of the Ring, WWF Steel Cage Challenge,
-Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie, The Young
-Indiana Jones Chronicles, Zanac, Zelda II: The Adventure of Link, Zen:
-Intergalactic Ninja, Zoda's Revenge: StarTropics II, Zombie Nation.
+RollerGames, Rolling Thunder, Rolling Thunder (Japan), Romance of the
+Three Kingdoms, Romance of the Three Kingdoms II, Rush'n Attack, Rygar,
+S.C.A.T.: Special Cybernetic Attack Team, Secret Scout in the Temple of
+Demise, Section Z, Seicross, Shadow of the Ninja, Shadowgate, Shatterhand,
+Shingen the Ruler, Shinobi, Shockwave, Shooting Range, Side Pocket, Silent
+Assault, Silent Service, Silkworm, Silver Surfer, The Simpsons: Bart vs.
+the Space Mutants, The Simpsons: Bart vs. the World, The Simpsons: Bartman
+Meets Radioactive Man, Skate or Die 2: The Search for Double Trouble,
+Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., The
+Smurfs, Snake Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports
+Spectacular, Snow Bros., Soccer, Solar Jetman: Hunt for the Golden
+Warpship, Solomon's Key, Solstice, Space Shuttle Project, Spelunker,
+Spider-Man: Return of the Sinister Six, Spot: The Video Game, Spy Hunter,
+Spy vs. Spy, Sqoon, Stack-Up, Stadium Events, Star Force, Star Soldier,
+Star Trek: 25th Anniversary, Star Trek: The Next Generation, Star Voyager,
+Star Wars, Star Wars: The Empire Strikes Back, Starship Hector,
+StarTropics, Stealth ATF, Stinger, Street Fighter 2010, Strider, Stunt
+Kids, Summer Carnival '92 - Recca, Super C, Super Cars, Super Dodge Ball,
+Super Glove Ball, Super Mario Bros., Super Mario Bros. 2, Super Mario
+Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
+Hunter, Super Turrican, Superman, Swamp Thing, Sword Master, Swords and
+Serpents, Tag Team Wrestling, TaleSpin, Target: Renegade, Tecmo Baseball,
+Tecmo Bowl, Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling,
+Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade
+Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Tennis, The
+Terminator, Terminator 2: Judgment Day, Terra Cresta, Tetris, Tetris 2,
+The Three Stooges, Thunder & Lightning, Thunderbirds, Thundercade,
+Tiger-Heli, Tiles of Fate, Time Lord, Times of Lore, Tiny Toon Adventures,
+Tiny Toon Adventures 2: Trouble in Wackyland, Tiny Toon Adventures Cartoon
+Workshop, TMNT III: The Manhattan Project, To the Earth, Toki, Tom & Jerry
+(and Tuffy), Tombs & Treasure, Toobin', Top Gun, Top Gun: The Second
+Mission, Total Recall, Totally Rad, Touch Down Fever, Toxic Crusaders,
+Track & Field, Track & Field II, Treasure Master, Trog!, Trojan, Trolls in
+Crazyland, Trolls on Treasure Island, Twin Cobra, Twin Eagle, Ufouria: The
+Saga, Ultima: Exodus, Ultima: Quest of the Avatar, Ultima: Warriors of
+Destiny, Ultimate Air Combat, Ultimate Basketball, Ultimate League Soccer,
+The Ultimate Stuntman, Uncharted Waters, Uninvited, The Untouchables,
+Urban Champion, Ushio to Tora, Vegas Dream, Venice Beach Volleyball, Vice:
+Project Doom, Videomation, Vindicators, Volleyball, Wacky Races, The Wall
+Street Kid, Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky
+Hockey, Wayne's World, Werewolf: The Last Warrior, Where in Time Is Carmen
+Sandiego?, Who Framed Roger Rabbit, Whomp 'Em, Widget, Wild Gunman,
+Willow, Winter Games, Wizardry: Proving Grounds of the Mad Overlord,
+Wizardry: The Knight of Diamonds, Wizards & Warriors, Wizards & Warriors
+III, Wolverine, World Champ, World Class Track Meet, World Games, Wrath of
+the Black Manta, Wrecking Crew, Wurm: Journey to the Center of the Earth,
+WWF King of the Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz,
+Yo! Noid, Yoshi, Yoshi's Cookie, The Young Indiana Jones Chronicles,
+Zanac, Zelda II: The Adventure of Link, Zen: Intergalactic Ninja, Zoda's
+Revenge: StarTropics II, Zombie Nation.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
