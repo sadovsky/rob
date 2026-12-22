@@ -741,10 +741,13 @@ class Listing:
         """The naming function for the instruction at `off`."""
         ins = self.ins[off]
 
+        def at(t, addr):
+            """The name, unless the bank is listed at another slot than the one this instruction means."""
+            return self.names.get(t) if t is not None and self.bk.bus(t) == addr else None
+
         def sym(addr, kind):
             if kind in "tv":
-                t = self.tgt.get(off)
-                return self.names.get(t) if t is not None else None
+                return at(self.tgt.get(off), addr)
             if kind == "i":
                 return port_name(addr, ins.rw, self.gg)
             if addr >= 0xC000:
@@ -752,11 +755,9 @@ class Listing:
             if kind == "m":
                 if ins.rw == "w":
                     return {0: "cmBank0", 0x4000: "cmBank1", 0x8000: "cmBank2"}.get(addr) if self.codemasters else None
-                t = self.dref.get(off)
-                return self.names.get(t) if t is not None else None
+                return at(self.dref.get(off), addr)
             if kind == "w":
-                t = self.dref.get(off)
-                return self.names.get(t) if t is not None else None
+                return at(self.dref.get(off), addr)
             return None
         return sym
 
@@ -780,6 +781,9 @@ class Listing:
                     c = "bank varies: " + ", ".join(self.bk.fmt(t) for t in sorted(seen)) if seen else "bank not known"
                 elif a in self.tgt and self.bk.slot(a) != self.bk.slot(self.tgt[a]) and self.tgt[a] not in self.names:
                     c = "-> " + self.bk.fmt(self.tgt[a])
+                for t, addr in ((self.tgt.get(a), ins.target), (self.dref.get(a), ins.mem or ins.imm16)):
+                    if not c and t is not None and addr is not None and self.bk.bus(t) != addr:
+                        c = "%s, with bank %02X at $%04X" % (self.names.get(t, self.bk.fmt(t)), t >> 14, addr & 0xC000)
                 if not c and ins.mem is not None and ins.mem != canon(ins.mem):
                     c = "mirror of $%04X" % canon(ins.mem)
                 out.append([a, ins.size, "c" + TIER[self.tier[a]], ins.text(self.sym_at(a)), c])
@@ -788,7 +792,7 @@ class Listing:
             if a in self.tables:
                 for i, t in enumerate(self.tables[a]):
                     w = self.rom[a + i * 2] | self.rom[a + i * 2 + 1] << 8
-                    n = self.names.get(t) if t is not None else None
+                    n = self.names.get(t) if t is not None and self.bk.bus(t) == w else None
                     out.append([a + i * 2, 2, "t", "dw   %s" % (n or "$%04X" % w),
                                 "" if t is not None else "bank not known"])
                 a += len(self.tables[a]) * 2
