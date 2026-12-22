@@ -154,6 +154,20 @@ def _load_lib():
 _made = False
 
 
+class _NoTrace:
+    """The library of a Core made without trace=True: its rob_trace_* calls raise."""
+
+    def __init__(self, lib):
+        self._lib = lib
+
+    def __getattr__(self, name):
+        if name.startswith("rob_trace_"):
+            raise RuntimeError(f"{name}: this Core has no tracer; make it with Core(rom, trace=True)")
+        fn = getattr(self._lib, name)
+        setattr(self, name, fn)
+        return fn
+
+
 class Core:
     def __init__(self, rom_path, trace=False, controllers=None, scheme=None, event_cap=1 << 20):
         """controllers: "joystick", "paddles" or "driving" (left and right turn it), for both ports, or a
@@ -193,6 +207,8 @@ class Core:
         self.trace = trace
         if trace:
             lib.rob_trace_init(event_cap)
+        else:                       # the tracer's arrays do not exist: say so instead of crashing
+            self.lib = _NoTrace(lib)
 
     # ---- running -----------------------------------------------------------
     def run(self, pad=0, frames=1, reset=False, select=False):
