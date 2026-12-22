@@ -5,7 +5,7 @@
 An annotated 6502 disassembler for NES games. Point it at an iNES ROM and it
 produces a single self-contained HTML page with hyperlinked cross-references,
 auto-generated labels, and named NES hardware registers. Sibling tools for
-SNES, Genesis, Game Boy, Master System, Game Gear and Atari 2600 games are
+SNES, Genesis, Game Boy, Master System, Game Gear, TurboGrafx-16 and Atari 2600 games are
 described further down.
 
 **This is a research project about annotated assembly**: how to recover and
@@ -335,6 +335,13 @@ Z80 tools for Sega's 8-bit consoles, on the Genesis Plus GX revision BizHawk
 2.11.1 ships: a tracer, coverage-guided play, a bank-by-bank listing that
 assembles back to the ROM, and a batch script. Same commands as `gb/`; see
 [`sms/README.md`](sms/README.md).
+
+## TurboGrafx-16 / PC Engine (`pce/`)
+
+HuC6280 tools for HuCard games, on the Mednafen revision BizHawk 2.11.1 ships
+as TurboNyma: a tracer, coverage-guided play, a bank-by-bank listing that
+assembles back to the ROM, and a batch script. Same commands as `sms/`; see
+[`pce/README.md`](pce/README.md).
 
 ## Atari 2600 (`atari2600/`)
 

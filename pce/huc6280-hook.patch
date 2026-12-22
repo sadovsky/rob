@@ -1,0 +1,120 @@
+diff --git a/src/pce/huc6280.cpp b/src/pce/huc6280.cpp
+index 3bf0f40..aad6fc3 100644
+--- a/src/pce/huc6280.cpp
++++ b/src/pce/huc6280.cpp
+@@ -615,6 +615,8 @@ NO_INLINE void HuC6280::RunSub(void)
+            SetMPR(7, 0);
+            PC=RdMem(0xFFFE);
+            PC|=RdMem(0xFFFF)<<8;
++	   if(rob_int)
++	    rob_int();
+            P=I_FLAG;
+ 	   REDOPIMCACHE();
+            IRQSample &= ~IQRESET;
+@@ -645,10 +647,10 @@ NO_INLINE void HuC6280::RunSub(void)
+ 	    // Total: 8 cycles(7 ADDCYC(1), 1 LASTCYCLE)
+ 
+ 	    ADDCYC(1);	// Cycle 1
+-	    RdMem(PC);	//	Dummy read
++	    RdMemRaw(PC);	//	Dummy read
+ 
+ 	    ADDCYC(1);	// Cycle 2
+-	    RdMem(PC + 1); //	Dummy read
++	    RdMemRaw(PC + 1); //	Dummy read
+ 
+ 	    ADDCYC(1);	// Cycle 3
+ 	    PUSH(PC>>8); //	Push PCH
+@@ -669,6 +671,8 @@ NO_INLINE void HuC6280::RunSub(void)
+ 	    PC|=RdMem(tmpa + 1) << 8; // Fect vector PCH
+ 
+ 	    LastCycle();	// Cycle 8(internal operation?)
++	    if(rob_int)
++	     rob_int();
+ 
+             if(DebugMode && ADDBT)
+              ADDBT(old_PC, PC, tmpa);
+@@ -679,6 +683,9 @@ NO_INLINE void HuC6280::RunSub(void)
+ 	 }
+          PC &= 0xFFFF;     // Our cpu core can only handle PC going about 8192 bytes over, so make sure it never gets that far...
+ 
++	 if(MDFN_UNLIKELY(rob_exec != NULL))
++	  rob_exec(PC);
++
+ 	 lastop = RdOp(PC);
+ 
+ 	 PC++;
+diff --git a/src/pce/huc6280.h b/src/pce/huc6280.h
+index 77a87f0..82c5fee 100644
+--- a/src/pce/huc6280.h
++++ b/src/pce/huc6280.h
+@@ -7,6 +7,11 @@ using namespace Mednafen;
+ 
+ namespace MDFN_IEN_PCE
+ {
++// rob: hooks for an outside tracer (rob.cpp), null until one is attached
++extern void (*rob_mem)(int type, uint32 address, uint32 value);
++extern void (*rob_exec)(uint32 pc);
++extern void (*rob_int)(void);
++
+ class alignas(128) HuC6280
+ {
+ 	public:
+@@ -391,8 +396,17 @@ class alignas(128) HuC6280
+         }
+ 
+ 
+-	// Logical
++	// rob: data accesses are reported, opcode fetches are not
+ 	INLINE uint8 RdMem(unsigned int address)
++	{
++	 const uint8 v = RdMemRaw(address);
++	 if(MDFN_UNLIKELY(rob_mem != NULL))
++	  rob_mem(2, address & 0xFFFF, v);
++	 return v;
++	}
++
++	// Logical
++	INLINE uint8 RdMemRaw(unsigned int address)
+ 	{
+ 	 if(FastPageR[address >> 13])
+ 	  return *(uint8*)(FastPageR[address >> 13] + address);
+@@ -406,7 +420,7 @@ class alignas(128) HuC6280
+ 	// Logical
+ 	INLINE uint8 RdOp(unsigned int address)
+ 	{
+-	 return RdMem(address);
++	 return RdMemRaw(address);
+ 	}
+ 
+ 	// Logical
+@@ -415,6 +429,8 @@ class alignas(128) HuC6280
+ 	 uint8 wmpr = MPR[address >> 13];
+ 
+ 	 LastLogicalWriteAddr = address;
++	 if(MDFN_UNLIKELY(rob_mem != NULL))
++	  rob_mem(4, address & 0xFFFF, V);
+ 
+ 	 WriteMap[wmpr]((wmpr << 13) | (address & 0x1FFF), V);
+ 	}
+@@ -423,6 +439,8 @@ class alignas(128) HuC6280
+ 	// Must not modify address(upper bit is abused for ST0/ST1/ST2 handling).
+ 	INLINE void WrMemPhysical(uint32 address, uint8 data)
+ 	{
++	 if(MDFN_UNLIKELY(rob_mem != NULL))
++	  rob_mem(4, address & 0x1FFF, data);
+ 	 WriteMap[(address >> 13) & 0xFF](address, data);
+ 	}
+ 
+diff --git a/src/pce/vce.cpp b/src/pce/vce.cpp
+index 298a7f8..0efd48d 100644
+--- a/src/pce/vce.cpp
++++ b/src/pce/vce.cpp
+@@ -63,7 +63,7 @@ bool VCE::WS_Hook(int32 vdc_cycles)
+ 
+  if((to_steal + ws_counter) > 455 * 64)
+  {
+-  printf("WS Over: Wanted: %d, could: %d\n", to_steal, 455 * 64 - ws_counter);
++  //printf("WS Over: Wanted: %d, could: %d\n", to_steal, 455 * 64 - ws_counter);
+   to_steal = 455 * 64 - ws_counter;
+ 
+   if(to_steal < 0)
