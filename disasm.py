@@ -166,6 +166,22 @@ def load_meta(path='labels.json'):
 # ---------------------------------------------------------------------------
 # iNES loader
 # ---------------------------------------------------------------------------
+def is_nes2(header):
+    """Is this a NES 2.0 header? (Bytes 8-15 then have defined meanings; in
+    the older iNES format they are unused, and old dumps keep junk there.)
+    Byte 9 is nonzero only for ROMs past 4 MB, so there it means junk."""
+    return header[7] & 0x0c == 0x08 and header[9] == 0
+
+
+def header_mapper(header):
+    """The mapper number a 16-byte iNES or NES 2.0 header names."""
+    if is_nes2(header):
+        return (header[6] >> 4) | (header[7] & 0xf0) | ((header[8] & 0x0f) << 8)
+    if any(header[12:16]):             # old dumps keep junk in bytes 7-15
+        return header[6] >> 4
+    return (header[6] >> 4) | (header[7] & 0xf0)
+
+
 def load_ines(path):
     with open(path, 'rb') as f:
         data = f.read()
@@ -177,9 +193,8 @@ def load_ines(path):
     chr_banks = data[5]
     flags6 = data[6]
     flags7 = data[7]
-    mapper = (flags6 >> 4) | (flags7 & 0xf0)
-    if any(data[12:16]):               # old dumps keep junk in bytes 7-15
-        mapper = flags6 >> 4
+    mapper = header_mapper(data)
+    nes2 = is_nes2(data)
     has_trainer = bool(flags6 & 0x04)
     prg_size = prg_banks * 16384
     chr_size = chr_banks * 8192
@@ -195,11 +210,11 @@ def load_ines(path):
     # 3 Dendy), else iNES byte 9 bit 0 when bytes 12-15 are clean (old
     # dumps keep junk there). Few dumps set it; cdl.region_for lets the
     # caller say otherwise.
-    if flags7 & 0x0c == 0x08:
+    if nes2:
         rom['region'] = 'pal' if data[12] & 3 == 1 else 'ntsc'
     elif not any(data[12:16]):
         rom['region'] = 'pal' if data[9] & 1 else 'ntsc'
-    if flags7 & 0x0c == 0x08 and not any(data[12:16]):
+    if nes2:
         rom['submapper'] = data[8] >> 4
     fix = header_fix(prg + chr_rom)
     if fix:

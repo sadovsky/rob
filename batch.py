@@ -59,9 +59,7 @@ def scan_collection(rom_dir):
             h = f.read(16)
         if h[:4] != b'NES\x1a':
             continue
-        mapper = (h[6] >> 4) | (h[7] & 0xf0)
-        if any(h[12:16]):
-            mapper = h[6] >> 4
+        mapper = disasm.header_mapper(h)
         if os.environ.get('ROB_HEADER_FIXES'):     # board corrections (see load_ines)
             with open(path, 'rb') as f:
                 body = f.read()[16 + (512 if h[6] & 4 else 0):]
