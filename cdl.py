@@ -206,7 +206,11 @@ VRC24 = (21, 22, 23, 25)                    # Konami VRC2 and VRC4 (22: VRC2 onl
 VRC6 = (24, 26)                             # Konami VRC6 (its sound is ignored)
 VRC = VRC24 + VRC6
 FDS = 20                                    # Famicom Disk System (RAM adapter, BIOS)
-CYCLE_IRQ = (FME7,) + VRC                   # an IRQ counted in CPU cycles
+N163 = 19                                   # Namco 129/163: CHR ROM or RAM as nametables, cycle IRQ
+NAMCO = (N163, 210)                         # 210: Namco 175 and 340, the 163 without IRQ or sound
+LZ_RAM = 153                                # Bandai LZ93D50 with work RAM and 512 KB PRG
+FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB banks, cycle IRQ
+CYCLE_IRQ = (FME7,) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
 BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32 + (MMC2, MMC5) + CYCLE_IRQ
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
@@ -265,10 +269,33 @@ _VRC_LINES = {
 }
 
 
+# Namco 129/163, 175 and 340 registers as kept in Tracer.mreg.
+_N_CHR = 0              # eight 1 KB CHR banks ($8000-$bfff)
+_N_NT = 8               # 163: the four nametables ($c000-$dfff): $e0 up = CIRAM
+_N_PRG = 12             # $8000, $a000, $c000 (bits 0-5)
+_N_CHRRAM = 15          # 163: $e800 bits 6 and 7 set keep CIRAM out of $0000, $1000
+_N_MIRROR = 16          # 340: $e000 bits 6-7: page 0, vertical, page 1, horizontal
+_N_ADDR = 17            # 163: $f800: chip RAM address, and the work RAM protection
+_N_WRAM = 18            # 175: $c000 bit 0: work RAM enabled
+_N_SIZE = 19
+
+# Bandai FCG registers as kept in Tracer.mreg.
+_B_CHR = 0              # eight 1 KB CHR banks (153: bit 0 is the outer PRG bank;
+                        # 157: bit 3 is the clock of the cartridge's EEPROM)
+_B_PRG = 8              # 16 KB bank at $8000
+_B_MIRROR = 9           # 0 vertical, 1 horizontal, 2 and 3 single-screen
+_B_CTRL = 10            # $xxxd: EEPROM lines (153: bit 5 = work RAM enabled)
+_B_SIZE = 11
+
+
 def vrc_submapper(rom):
-    """The NES 2.0 submapper of a VRC2/VRC4 ROM, 0 when not known. The one
-    battery-backed game among those on mapper 21 is on the VRC4c board."""
+    """The NES 2.0 submapper of a ROM whose board number covers several
+    boards (VRC2/VRC4, Namco 175/340, Bandai FCG), 0 when not known. The one
+    battery-backed game among those on mapper 21 is on the VRC4c board; on
+    mapper 210 the games with a battery are those on the 175."""
     sub = rom.get('submapper', 0)
+    if not sub and rom['mapper'] == 210:
+        return 1 if rom.get('flags6', 0) & 2 else 2
     if not sub and rom['mapper'] == 21 and rom.get('flags6', 0) & 2:
         return 2
     return sub
@@ -283,6 +310,80 @@ def vrc_register(mapper, submapper, addr):
     if mapper in (22, 25, 26):              # the two lines are crossed
         low = (low >> 1) | ((low << 1) & 2)
     return (addr & 0xf000) | low
+
+
+class Eeprom:
+    """A serial EEPROM on two lines, clock and data (I2C): the 256-byte
+    24C02, or the 128-byte X24C01, which has no device address (its first
+    byte is the word address and the read bit). A write is done at once:
+    the chip's few milliseconds of write time are not modelled."""
+    def __init__(self, size):
+        self.mem = bytearray(b'\xff' * size)
+        self.scl = self.sda = self.out = 1
+        self.state, self.next = 'idle', 'idle'
+        self.n = self.shift = self.addr = self.byte = 0
+        self.nack = False
+
+    _KEEP = ('scl', 'sda', 'out', 'state', 'next', 'n', 'shift', 'addr', 'byte', 'nack')
+
+    def snapshot(self):
+        return bytes(self.mem), tuple(getattr(self, k) for k in self._KEEP)
+
+    def restore(self, snap):
+        self.mem[:] = snap[0]
+        for k, v in zip(self._KEEP, snap[1]):
+            setattr(self, k, v)
+
+    def lines(self, scl, sda):
+        """The CPU sets both lines."""
+        if scl and self.scl:
+            if self.sda and not sda:                    # start
+                self.state, self.n, self.shift = 'device', 0, 0
+                self.out, self.nack = 1, False
+            elif sda and not self.sda:                  # stop
+                self.state, self.out = 'idle', 1
+        elif scl:
+            if self.state != 'idle':
+                if self.n < 8:
+                    self.shift = (self.shift << 1 | sda) & 0xff
+                elif self.state == 'read' and sda:
+                    self.nack = True                    # the reader wants no more
+                self.n += 1
+        elif self.scl and self.state != 'idle':
+            if self.n == 8:
+                if self.state == 'read':
+                    self.out = 1
+                else:
+                    self._take(self.shift)
+            elif self.n == 9:
+                self.n = self.shift = 0
+                self.out = 1
+                self.state = 'idle' if self.nack else self.next
+                if self.state == 'read':
+                    self.byte = self.mem[self.addr]
+                    self.addr = (self.addr + 1) % len(self.mem)
+            if self.state == 'read' and self.n < 8:
+                self.out = self.byte >> (7 - self.n) & 1
+        self.scl, self.sda = scl, sda
+
+    def _take(self, b):
+        """A byte has come in: act on it and acknowledge."""
+        small = len(self.mem) == 128
+        if self.state == 'device':
+            if not small and b & 0xf0 != 0xa0:
+                self.state = 'idle'                     # another device's address
+                return
+            if small:
+                self.addr = b >> 1
+            self.next = 'read' if b & 1 else 'write' if small else 'word'
+        elif self.state == 'word':
+            self.addr = b
+            self.next = 'write'
+        else:
+            self.mem[self.addr] = b
+            page = 4 if small else 8                    # the address wraps in a page
+            self.addr = self.addr & -page | (self.addr + 1) % page
+        self.out = 0
 
 
 def header_mirror(rom):
@@ -403,7 +504,8 @@ class Tracer:
         # over from the other mode cannot be drawn by mistake.
         # Boards whose mirroring is wired, or follows the CHR registers,
         # need no such guess: writes are mirrored from the start.
-        self.nt_wired = mapper in FIXED_MIRROR and mirror in ('v', 'h')
+        self.nt_wired = (mapper in FIXED_MIRROR or mapper == 210 and submapper == 1) \
+            and mirror in ('v', 'h')
         # Famicom Disk System: prg is the BIOS ($e000-$ffff), disk the
         # sides of the disk (fds.sides_raw); $6000-$dfff is RAM.
         self.fds = fds_mod.Drive(disk) if mapper == FDS else None
@@ -418,10 +520,19 @@ class Tracer:
         # applied to whichever bank is mapped there, as the device does.
         self.genie_live = [genie_mod.decode(c) for c in genie]
         self.banked = mapper in BANKED_MAPPERS
-        self.submapper = submapper          # VRC2/VRC4 boards only
+        self.submapper = submapper          # boards that share a mapper number
+        # Namco and Bandai boards: an IRQ counter of their own kind.
+        self.cc = mapper in NAMCO + FCG and self.banked
+        self.fcg = mapper in FCG and self.banked
+        self.n163 = mapper == N163 and self.banked
+        self.chip_ram = bytearray(128)      # Namco 163: its sound RAM, or a save
+        self.eeproms = [Eeprom(n) for n in {16: (256,), 157: (256, 128), 159: (128,)}.get(mapper, ())
+                        if submapper != 4]
         self.vrc = mapper in VRC and self.banked
         self.cycle_irq = mapper in CYCLE_IRQ and self.banked or mapper == FDS
         self.wram = mapper not in NO_WRAM or (mapper == 21 and submapper == 2)
+        if self.fcg and mapper != LZ_RAM:
+            self.wram = False
         self.bus = 0
         self.rom = bytes(prg)
         if self.banked:
@@ -565,6 +676,10 @@ class Tracer:
         # passes below zero. Value, the cycle it had it at, counting?
         self.f7_cnt, self.f7_at, self.f7_run = 0, 0, False
         self.f7_pending = None      # a counter command written, not yet applied
+        # Namco 163: 15 bits counting up, IRQ and stop at $7fff. Bandai: 16
+        # bits counting down, IRQ at zero (f7_cnt, f7_at, f7_run as FME-7's);
+        # the LZ93D50 takes the count from a latch at each control write.
+        self.cc_latch = 0
         # VRC4 and VRC6: an 8-bit counter counting up (irq_cnt), clocked by
         # a prescaler every 341 / 3 CPU cycles, or every cycle in cycle
         # mode; the IRQ comes when it passes 255, and it restarts from
@@ -643,6 +758,16 @@ class Tracer:
                 self.mreg = [0] * 14
             elif self.vrc:
                 self.mreg = [0] * _V_SIZE
+            elif self.mapper in NAMCO:
+                self.mreg = [0] * _N_SIZE
+                self.mreg[_N_NT:_N_NT + 4] = [0xe0, 0xe1, 0xe0, 0xe1] if self.mirror == 'v' \
+                    else [0xe0, 0xe0, 0xe1, 0xe1]
+                self._cart_ram()
+            elif self.fcg:
+                self.mreg = [0] * _B_SIZE
+                if self.mapper == LZ_RAM:       # its one game hangs on RAM full of zeros
+                    self.mem[0x6000:0x8000] = b'\xff' * 0x2000
+                self._cart_ram()
             self._remap()
             self.pc = m[0xfffc] | (m[0xfffd] << 8)
 
@@ -703,6 +828,15 @@ class Tracer:
         elif m == FME7:
             self._f7_map6000()
             want = tuple(b & 0x3f for b in r[_F7_PRG:_F7_PRG + 3]) + (n8 - 1,)
+        elif m in NAMCO:
+            want = tuple(b & 0x3f for b in r[_N_PRG:_N_PRG + 3]) + (n8 - 1,)
+        elif m in FCG:
+            last = n8 // 2 - 1
+            b = r[_B_PRG] & 0x0f
+            if m == LZ_RAM and n8 > 32:     # the outer bank moves both windows
+                b |= (r[_B_CHR] & 1) << 4
+                last = (r[_B_CHR] & 1) << 4 | 0x0f
+            want = (b * 2, b * 2 + 1, last * 2, last * 2 + 1)
         elif m in VRC6:
             want = (r[0] * 2, r[0] * 2 + 1, r[1], n8 - 1)
         elif m in VRC24:
@@ -806,8 +940,133 @@ class Tracer:
             self.f7_pending = None          # (applied already: only the slice ends)
         elif self.vrc:
             self._vrc_command(now)
+        elif self.cc:
+            self._cc_command(now)
         else:
             self._f7_command(now)
+
+    # ---- Namco 163/175/340 and Bandai FCG ------------------------------
+    def _cart_ram(self):
+        """Whether work RAM answers, from the register that enables it."""
+        if self.mapper == LZ_RAM:
+            self.wram = self.wram_wr = bool(self.mreg[_B_CTRL] & 0x20)
+        elif self.mapper == 210:
+            self.wram = self.wram_wr = self.submapper == 1 and bool(self.mreg[_N_WRAM] & 1)
+        elif self.n163:
+            self.wram_wr = False            # (each write is checked: see _io_write)
+
+    def _namco_write(self, addr, val):
+        """A write to a Namco register from $8000 up."""
+        r = self.mreg
+        i = (addr - 0x8000) >> 11           # one register every $800 bytes
+        if i < 8:
+            r[_N_CHR + i] = val
+        elif i < 12:
+            if self.n163:
+                r[_N_NT + i - 8] = val
+            else:
+                if i == 8:
+                    r[_N_WRAM] = val
+                    self._cart_ram()
+                return
+        elif i < 15:
+            r[_N_PRG + i - 12] = val & 0x3f
+            if i == 12:
+                r[_N_MIRROR] = val >> 6
+            elif i == 13:
+                r[_N_CHRRAM] = val >> 6
+        else:
+            r[_N_ADDR] = val
+            return
+        self._remap()
+
+    def _chip_step(self):
+        """The Namco 163's RAM address after an access: up to $7f if bit 7 says so."""
+        a = self.mreg[_N_ADDR]
+        if a & 0x80 and a & 0x7f != 0x7f:
+            self.mreg[_N_ADDR] = a + 1
+
+    def _fcg_write(self, addr, val):
+        """A write to a Bandai register. The FCG-1/2 has them at $6000 and
+        writes its counter directly; the LZ93D50 at $8000, with a latch."""
+        i = addr & 15
+        r = self.mreg
+        direct = addr < 0x8000
+        if i < 10:
+            r[i] = val if i < 8 else val & (0x0f if i == 8 else 3)
+            if self.mapper == 157 and i < 4:
+                self._eeprom_lines()
+        elif i < 13:
+            self.f7_pending = (('control', 'lo', 'hi')[i - 10] + ('_now' if direct else ''), val)
+            return
+        else:
+            if i == 13 and not direct:
+                r[_B_CTRL] = val
+                if self.mapper == LZ_RAM:
+                    self._cart_ram()
+                else:
+                    self._eeprom_lines()
+            return
+        self._remap()
+
+    def _eeprom_lines(self):
+        c = self.mreg[_B_CTRL]
+        sda = 1 if c & 0x80 else c >> 6 & 1     # bit 7: the chip lets go of the line
+        # The line is low while anyone holds it low, an EEPROM included: a
+        # game that lets go during the acknowledge bit makes no stop.
+        sda &= min(e.out for e in self.eeproms) if self.eeproms else 1
+        for k, e in enumerate(self.eeproms):    # 157's second has its own clock
+            e.lines(c >> 5 & 1 if not k else self.mreg[_B_CHR] >> 3 & 1, sda)
+
+    def _cc_sync(self, now):
+        """Bring the Namco or Bandai cycle counter up to `now`."""
+        if self.f7_run:
+            gone = now - self.f7_at
+            if self.n163:
+                self.f7_cnt += gone
+                if self.f7_cnt >= 0x7fff:
+                    self.f7_cnt = 0x7fff
+                    self.f7_run = False
+                    self.irq_line = True
+            else:
+                if gone >= self.f7_cnt:
+                    self.irq_line = True
+                self.f7_cnt = (self.f7_cnt - gone) & 0xffff
+        self.f7_at = now
+
+    def _cc_command(self, now):
+        """Apply a counter write made at cycle `now`."""
+        self._cc_sync(now)
+        cmd, val = self.f7_pending
+        self.f7_pending = None
+        if self.n163:                       # both writes acknowledge
+            self.irq_line = False
+            if cmd == 'lo':
+                self.f7_cnt = self.f7_cnt & 0x7f00 | val
+            else:
+                self.f7_cnt = self.f7_cnt & 0xff | (val & 0x7f) << 8
+                self.f7_run = bool(val & 0x80)
+        elif cmd[:7] == 'control':
+            self.irq_line = False
+            self.f7_run = bool(val & 1)
+            if cmd == 'control':
+                self.f7_cnt = self.cc_latch
+        elif cmd == 'lo':
+            self.cc_latch = self.cc_latch & 0xff00 | val
+        elif cmd == 'hi':
+            self.cc_latch = self.cc_latch & 0xff | val << 8
+        elif cmd == 'lo_now':
+            self.f7_cnt = self.f7_cnt & 0xff00 | val
+        else:
+            self.f7_cnt = self.f7_cnt & 0xff | val << 8
+
+    def _ciram_chr(self, a):
+        """Namco 163: where in vram pattern address a is, when its bank
+        number ($e0 up) picks the console's own nametable RAM; else None."""
+        v = self.mreg[_N_CHR + (a >> 10)]
+        if v < 0xe0 or self.mreg[_N_CHRRAM] >> (a >> 12) & 1:
+            return None
+        return 0x2000 + 0x400 * (v & 1) + (a & 0x3ff)
 
     def _f7_command(self, now):
         """Apply a write to commands 13-15 made at cycle `now`."""
@@ -1116,6 +1375,10 @@ class Tracer:
             return r[_F7_MIRROR] & 1
         if self.vrc and r[_V_MIRROR] & 2:
             return r[_V_MIRROR] & 1
+        if self.fcg and r[_B_MIRROR] & 2:
+            return r[_B_MIRROR] & 1
+        if self.mapper == 210 and self.submapper != 1 and not r[_N_MIRROR] & 1:
+            return r[_N_MIRROR] >> 1
         return None
 
     def _reg_vertical(self, regs=None):
@@ -1136,13 +1399,22 @@ class Tracer:
             return not r[_F7_MIRROR] & 1
         if self.vrc:
             return not r[_V_MIRROR] & 1
+        if self.fcg:
+            return not r[_B_MIRROR] & 1
+        if self.mapper == 210 and self.banked:
+            return r[_N_MIRROR] == 1
         if self.fds:
             return not r[0] & 8                 # $4025 bit 3: horizontal
         return None
 
     def nt_page(self, k, regs=None):
         """The physical nametable (0 or 1) logical table k (0-3) is under
-        the mirroring in effect, or None when that is not known."""
+        the mirroring in effect, or None when that is not known. Namco 163:
+        8 and up is a CHR ROM bank shown as a nametable (bank + 8, so that
+        page * $400 + $2000 lies past the 16 KB of video memory)."""
+        if self.n163:
+            v = (self.mreg if regs is None else regs)[_N_NT + k]
+            return v & 1 if v >= 0xe0 or not self.chr else 8 + v % (len(self.chr) >> 10)
         if self.mapper in TXS_NT and self.banked:
             # The board decodes a nametable fetch like a pattern fetch at
             # the same address less $2000: bit 7 of the CHR register that
@@ -1169,7 +1441,7 @@ class Tracer:
         tables are kept apart (and mirrored when drawn) until the game has
         switched mirroring, after which the mirroring decides."""
         p = self.nt_page((va >> 10) & 3) if self.nt_active else self.one_screen_page()
-        return va if p is None else 0x2000 | (p << 10) | (va & 0x3ff)
+        return va if p is None else 0x2000 + (p << 10) + (va & 0x3ff)
 
     def _nt_write_fold(self, va):
         vert = self._reg_vertical()
@@ -1346,6 +1618,13 @@ class Tracer:
         elif self.vrc:
             self._vrc_write(addr, val)
             return
+        elif m in NAMCO:
+            self._namco_write(addr, val)
+            return
+        elif self.fcg:
+            if self.submapper != 4:
+                self._fcg_write(addr, val)
+            return
         else:
             return                          # MMC5: ROM writes do nothing
         self._remap()
@@ -1410,6 +1689,9 @@ class Tracer:
             extra['f7'] = (self.f7_cnt, self.f7_at, self.f7_run, bytes(ram))
         if self.vrc:
             extra['vrc'] = (self.vrc_acc, self.vrc_at, self.vrc_ea, self.vrc_cyc)
+        if self.cc:
+            extra['cc'] = (self.f7_cnt, self.f7_at, self.f7_run, self.cc_latch,
+                           bytes(self.chip_ram), [e.snapshot() for e in self.eeproms])
         if self.tq:
             extra['tq_ram'] = bytes(self.chr[-0x2000:])
         if self.fds:
@@ -1450,6 +1732,12 @@ class Tracer:
             self.vrc_acc, self.vrc_at, self.vrc_ea, self.vrc_cyc = extra.get(
                 'vrc', (0, self.cyc_total, False, False))
             self.f7_pending = None
+        if self.cc:
+            self.f7_cnt, self.f7_at, self.f7_run, self.cc_latch, self.chip_ram[:], ee = extra['cc']
+            for e, x in zip(self.eeproms, ee):
+                e.restore(x)
+            self.f7_pending = None
+            self._cart_ram()
         if 'nt_seq' in extra and not self.nt_active:
             import array
             self.nt_seq = list(array.array('I', extra['nt_seq']))
@@ -1929,13 +2217,17 @@ class Tracer:
                 va = self.vaddr & 0x3fff
                 if 0x2000 <= va < 0x3f00:
                     va = self._nt_fold(va)
-                if va >= 0x3f00:
+                if 0x3f00 <= va < 0x4000:
                     val = self.vram[_pal(va)]
                 else:
                     val = self.vbuf
                     if 0 <= self.vbuf_off < len(self.chr_data):
                         self.chr_data[self.vbuf_off] = 1
-                    if va < 0x2000 and self.chr:
+                    at = self._ciram_chr(va) if va < 0x2000 and self.n163 and self.chr else None
+                    if va >= 0x4000 or at is not None:      # Namco 163
+                        self.vbuf_off = va - 0x4000
+                        self.vbuf = self._nt_byte(va if at is None else at)
+                    elif va < 0x2000 and self.chr:
                         self.vbuf_off = self.chr_offset(va)
                         self.vbuf = self.chr[self.vbuf_off]
                     else:
@@ -1981,12 +2273,26 @@ class Tracer:
                         if self.slots[s] == self.f7_at6000:
                             self.data[(s << 13) + addr - 0x6000] = 1
                 return self.mem[addr]
+            if self.eeproms:
+                # Bit 4: the EEPROMs' data line. (157's bit 3 is the bar code
+                # reader, with no card in it.)
+                bit = 0x10 if all(e.out for e in self.eeproms) else 0
+                return self.bus & (0xe7 if self.mapper == 157 else 0xef) | bit
             if self.mapper == 22 and addr < 0x7000:
                 # VRC2's one-bit latch; the other lines are not driven.
                 # (Some games test it. FCEUmm has only open bus here.)
                 return (self.bus & 0xfe) | self.mreg[_V_LATCH]
         elif addr >= 0x5000 and self.mapper == MMC5 and self.banked:
             return self._mmc5_read(addr)
+        elif addr >= 0x4800 and self.n163:
+            if addr < 0x5000:
+                val = self.chip_ram[self.mreg[_N_ADDR] & 0x7f]
+                self._chip_step()
+                return val
+            n = self.f7_cnt
+            if self.f7_run:
+                n = min(0x7fff, n + self.cyc_total + self._rcyc - self.f7_at)
+            return n & 0xff if addr < 0x5800 else n >> 8
         elif self.fds and addr < 0x4100:
             if addr == 0x4031:
                 self.f7_pending = True      # the transfer IRQ's time moved
@@ -2057,12 +2363,17 @@ class Tracer:
                 wx = ox + x
                 k = k0 ^ ((wx >> 8) & 1) ^ (ky << 1) if page is None else page
                 va = 0x2000 + 0x400 * k + ty * 32 + ((wx & 255) >> 3)
-                t = bg + self.vram[self._nt_shown(va)] * 16 + fy
+                t = bg + self._nt_byte(self._nt_shown(va)) * 16 + fy
                 if (self.chr_read(t) | self.chr_read(t + 8)) & (0x80 >> (wx & 7)):
                     return x
             return None
         finally:
             self.chr_ctx = ctx
+
+    def _nt_byte(self, at):
+        """The nametable byte kept at `at` (see _nt_fold): past the video
+        memory it is CHR ROM shown as a nametable (Namco 163)."""
+        return self.vram[at] if at < 0x4000 else self.chr[at - 0x4000]
 
     def _nt_shown(self, va):
         """Where the nametable byte the PPU fetches at va is kept. While
@@ -2084,6 +2395,10 @@ class Tracer:
         read it back through PPUDATA (packed screens, in one game)."""
         if not self.chr:
             return self.vram[a]
+        if self.n163:
+            at = self._ciram_chr(a)
+            if at is not None:
+                return self.vram[at]
         return self.chr[self.chr_offset(a)]
 
     def chr_offset(self, a):
@@ -2126,6 +2441,10 @@ class Tracer:
             return self._mmc5_chr(a) % n
         if m == FME7 and self.banked:
             return (r[a >> 10] * 0x400 + (a & 0x3ff)) % n
+        if self.mapper in NAMCO and self.banked:
+            return (r[_N_CHR + (a >> 10)] * 0x400 + (a & 0x3ff)) % n
+        if self.fcg:
+            return (r[_B_CHR + (a >> 10)] * 0x400 + (a & 0x3ff)) % n
         if self.vrc:                            # (22: the lowest bit is not wired)
             return ((r[_V_CHR + (a >> 10)] >> (m == 22)) * 0x400 + (a & 0x3ff)) % n
         if not self.banked:                     # CNROM: the bank is copied into vram
@@ -2331,9 +2650,15 @@ class Tracer:
                     if va < 0x3000 and not self.nt_active:
                         self.nt_clock += 1
                         self.nt_seq[va - 0x2000] = self.nt_clock
-                if va >= 0x3f00:
+                if 0x3f00 <= va < 0x4000:
                     va = _pal(va)
-                if va < 0x2000 and self.tq:
+                if va < 0x2000 and self.n163 and self.chr:
+                    at = self._ciram_chr(va)            # nametable RAM as patterns
+                    if at is not None:
+                        self.vram[at] = val
+                elif va >= 0x4000:                      # CHR ROM as a nametable
+                    pass
+                elif va < 0x2000 and self.tq:
                     off = self.chr_offset(va)
                     if off >= len(self.chr) - 0x2000:
                         self.chr[off] = val         # TQROM's CHR RAM
@@ -2402,6 +2727,13 @@ class Tracer:
         elif 0x6000 <= addr < 0x8000:
             if self.wram_wr:
                 self.mem[addr] = val
+            elif self.n163:
+                # $f800 must hold $4x, with the 2 KB window's bit clear.
+                wp = self.mreg[_N_ADDR]
+                if wp & 0xf0 == 0x40 and not wp >> ((addr >> 11) & 3) & 1:
+                    self.mem[addr] = val
+            elif self.fcg and self.submapper in (0, 4) and self.mapper == 16:
+                self._fcg_write(addr, val)
             elif self.mapper == 22 and addr < 0x7000:
                 self.mreg[_V_LATCH] = val & 1
             if 0x7ffd <= addr <= 0x7fff and self.mapper == 34 and self.chr:
@@ -2419,6 +2751,12 @@ class Tracer:
                 self.mreg[0] = (val >> 3) & (1 if self.mapper == 79 else 7)
                 self.mreg[9] = val & 7
                 self._remap()
+        elif 0x4800 <= addr < 0x6000 and self.n163:
+            if addr < 0x5000:
+                self.chip_ram[self.mreg[_N_ADDR] & 0x7f] = val
+                self._chip_step()
+            else:
+                self.f7_pending = ('lo' if addr < 0x5800 else 'hi', val)
         elif 0x5000 <= addr < 0x6000 and self.mapper == MMC5 and self.banked:
             self._mmc5_write(addr, val)
         elif addr >= 0x8000 and len(self.chr) > 0x2000:
@@ -2458,6 +2796,7 @@ class Tracer:
         left = budget
         f7 = self.mapper == FME7 and self.banked
         vrc = self.vrc
+        cc = self.cc
         fds = self.fds
         while True:
             self._fc_tick()
@@ -2479,6 +2818,12 @@ class Tracer:
                 self._vrc_sync(self.cyc_total)
                 if self.irq_en:
                     cut = min(cut, self._vrc_due())
+            elif cc:
+                if self.f7_pending:
+                    self._cc_command(self.cyc_total)
+                self._cc_sync(self.cyc_total)
+                if self.f7_run and not self.irq_line:
+                    cut = min(cut, 0x7fff - self.f7_cnt if self.n163 else self.f7_cnt)
             if self.dmc_left and self.dmc_irq_en and not self.dmc_loop:
                 cut = min(cut, max(1, self.dmc_next
                                    + (self.dmc_left - 1) * self.dmc_period + 1))
@@ -2492,8 +2837,8 @@ class Tracer:
                     if over > 0:            # it stopped early
                         left = over
                         continue
-                elif vrc:
-                    self._vrc_sync(self.cyc_total)
+                elif vrc or cc:
+                    (self._vrc_sync if vrc else self._cc_sync)(self.cyc_total)
                     if over > 0:
                         left = over
                         continue
@@ -3066,8 +3411,8 @@ class Tracer:
                     io_write(ea, t if ea < 0x8000 or self.fds else val)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
-                    if self.vrc and self.f7_pending:
-                        self._vrc_command(self.cyc_total + cyc)
+                    if (self.vrc or self.cc) and self.f7_pending:
+                        self._irq_command(self.cyc_total + cyc)
                         if budget > cyc:
                             early += budget - cyc
                             budget = cyc
@@ -3353,11 +3698,11 @@ def genie_offsets(addr, size, mapper=None):
     """PRG offsets that can appear at CPU address addr ($8000-$ffff)."""
     if size <= 0x8000:
         return [(addr - 0x8000) % size]
-    if mapper in (2, 30, 71) and addr >= 0xc000:      # UxROM: last 16 KB fixed
+    if mapper in (2, 30, 71, 16, 157, 159) and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper in MMC3_LIKE and addr >= 0xe000:        # MMC3: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
-    if mapper in CYCLE_IRQ and addr >= 0xe000:        # FME-7, VRC: last 8 KB fixed
+    if mapper in CYCLE_IRQ and mapper not in FCG and addr >= 0xe000:        # FME-7, VRC: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper == MMC2 and addr >= 0xa000:             # MMC2: last 24 KB fixed
         return [size - 0x6000 + (addr - 0xa000)]
@@ -3365,7 +3710,7 @@ def genie_offsets(addr, size, mapper=None):
     # in any slot (even $e000, though games mostly leave the last there).
     if mapper in (7, 11, 66, 34, 241):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
-    if mapper in (1, 2, 30, 71):                      # 16 KB windows
+    if mapper in (1, 2, 30, 71) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
     return list(range(addr & 0x1fff, size, 0x2000))
 

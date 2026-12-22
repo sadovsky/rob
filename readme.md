@@ -117,7 +117,10 @@ python3 banked.py game.nes --score           # grade static-only analysis
   AxROM, Color Dreams, GxROM, BNROM (and mapper 241, BNROM with work RAM), NINA-03/06, Camerica, MMC2, Sunsoft
   FME-7 with its cycle-counting IRQ (its sound channels are ignored), Konami
   VRC2 and VRC4 (mappers 21, 22, 23 and 25) and VRC6 (24 and 26, without its
-  sound or its CHR and nametable modes) with their scanline IRQ, and MMC5
+  sound or its CHR and nametable modes) with their scanline IRQ, Namco 129/163
+  (19) with CHR ROM as nametables, its RAM and its cycle IRQ but not its
+  sound, Namco 175 and 340 (210), Bandai FCG-1/2 and LZ93D50 (16, 153, 157
+  and 159) with their cycle IRQ and serial EEPROMs, and MMC5
   with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
   and records every arrangement of banks the game used, and which slots
   ran code under each. MMC5's vertical split, extended attributes and
@@ -560,6 +563,12 @@ Metroid.
   chip to different address lines. A NES 2.0 submapper (or `"submapper": N`
   in the corrections file, see below) says which; with none, all the
   wirings are decoded at once, as FCEUmm does.
+- **Namco 175 or 340, FCG-1/2 or LZ93D50**: mappers 210 and 16 cover two
+  chips each, told apart by the NES 2.0 submapper. With none, a 210 game
+  is taken as a 175 if it has a battery and a 340 if not, and a mapper 16
+  game's registers answer at both chips' addresses.
+- **EEPROMs** start erased (all `$ff`) and keep their contents in save
+  states only. The Datach bar code reader (157) never sees a card.
 - **Wrong headers**: some dumps name the wrong board in their iNES
   header. Every tool reads the board from the header unless
   `ROB_HEADER_FIXES` names a JSON file of corrections, keyed by the CRC32

@@ -36,7 +36,7 @@ import cdl as cdl_mod
 import disasm
 from cdl import BANK32, MMC3_LIKE, BANKED_MAPPERS
 
-PAIRED = (1, 2, 71, 232)            # boards that move 16 KB at a time
+PAIRED = (1, 2, 71, 232) + cdl_mod.FCG            # boards that move 16 KB at a time
 
 
 def supported(rom):
@@ -73,6 +73,21 @@ def register_name(mapper, addr, submapper=0):
             if addr >= 0xa000 else None
     if mapper == cdl_mod.FME7:
         return ('FME7_Command', 'FME7_Data', 'S5B_Address', 'S5B_Data')[(addr >> 13) & 3]
+    if mapper in cdl_mod.NAMCO:
+        i = (addr - 0x8000) >> 11
+        n163 = mapper == cdl_mod.N163
+        if i < 8:
+            return f'Namco_Chr{i}'
+        if i < 12:
+            return f'N163_Nametable{i - 8}' if n163 else 'N175_RamEnable' if i == 8 else None
+        return ('Namco_PrgBank0', 'Namco_PrgBank1', 'Namco_PrgBank2',
+                'N163_RamAddress' if n163 else None)[i - 12]
+    if mapper in cdl_mod.FCG:
+        i = addr & 15
+        if i < 8:
+            return ('FCG_OuterPrgBank' if mapper == cdl_mod.LZ_RAM else f'FCG_Chr{i}')
+        return ('FCG_PrgBank', 'FCG_Mirroring', 'FCG_IrqControl', 'FCG_IrqLo', 'FCG_IrqHi',
+                'FCG_RamEnable' if mapper == cdl_mod.LZ_RAM else 'FCG_Eeprom', None, None)[i - 8]
     if mapper in cdl_mod.VRC:
         a = cdl_mod.vrc_register(mapper, submapper, addr)
         reg, low = (a >> 12) - 8, a & 3
@@ -195,7 +210,7 @@ def plan(rom, log=None, slots=None):
     if mapper in BANK32:
         for b in range(0, n8, 4):
             add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
-    elif mapper in (2, 71):
+    elif mapper in (2, 71, 16, 157, 159):
         for b in range(0, n8 - 2, 2):
             add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
         add((None, None, n8 - 2, n8 - 1), (2, 3))
@@ -211,21 +226,22 @@ def plan(rom, log=None, slots=None):
         add((None, n8 - 3, n8 - 2, n8 - 1), (1, 2, 3))
     else:
         maps = log.maps if log is not None else {}
-        big = mapper == 1 and len(prg) > 0x40000
+        mmc1 = mapper in (1, cdl_mod.LZ_RAM)    # 16 KB banks, 512 KB in two halves
+        big = mmc1 and len(prg) > 0x40000
         # MMC5 can put any bank anywhere: only a last bank the game never
         # moves counts as fixed, and the others may live in any slot below.
         m5 = mapper == cdl_mod.MMC5
         m5_fixed = m5 and mmc5_fixed_last(log, n8)
         f7 = mapper == cdl_mod.FME7             # $8000, $a000 and $c000 switch
         v6 = mapper in cdl_mod.VRC6             # as FME-7, $8000-$bfff in one piece
-        f7 = f7 or v6
+        f7 = f7 or v6 or mapper in cdl_mod.NAMCO
         m5_slots = (3 if m5_fixed else 4) if m5 else 3 if f7 else 2
 
         # MMC3 (and VRC4) has two PRG modes: the second-last bank fixed at $c000 (mode
         # 0, usual) or at $8000 (mode 1). A game that runs it at $8000 is
         # in mode 1, and then $c000 is a switchable slot.
         mode1 = False
-        if not m5 and not f7 and mapper != 1:
+        if not m5 and not f7 and not mmc1:
             k = n8 - 2
             at = [0, 0]
             for units, (em, rm) in maps.items():
@@ -240,7 +256,7 @@ def plan(rom, log=None, slots=None):
                 return 3 if u == n8 - 1 else None
             if mode1:
                 return {n8 - 2: 0, n8 - 1: 3}.get(u)
-            if mapper == 1:
+            if mmc1:
                 if u >= n8 - 2 or (big and u in (30, 31)):
                     return 2 + (u & 1)
                 return None
@@ -260,12 +276,12 @@ def plan(rom, log=None, slots=None):
                     if chunk[i] in (0x20, 0x4c) and 0xa0 <= chunk[i + 2] < 0xe0:
                         v[(chunk[i + 2] - 0xa0) >> 5] += 1
                 return 2 if v[1] > v[0] else 1
-            s = u & 1 if mapper == 1 else _self_reference_slot(prg, u, nslots=m5_slots)
+            s = u & 1 if mmc1 else _self_reference_slot(prg, u, nslots=m5_slots)
             return u & 1 if v6 and s < 2 else s
 
         def static_mate(u, s, t):
             """Unit expected in slot t while u sits in slot s."""
-            if mapper == 1:
+            if mmc1:
                 if (s ^ t) == 1:
                     return u ^ 1                 # other half of the 16 KB bank
                 if s < 2:
@@ -339,7 +355,7 @@ def plan(rom, log=None, slots=None):
                     s = max(cand, key=votes.get)
                 elif s not in cand:
                     s = max(cand, key=lambda k: ran_in[u][k])
-            if sc and 0 < max(sc) < 4 and mapper != 1 and fixed_slot(u) is None \
+            if sc and 0 < max(sc) < 4 and not mmc1 and fixed_slot(u) is None \
                     and not (usual == 'pair' and s == (u & 1)) and not mode1:
                 # (in MMC3 mode 1 the vote's $8000/$a000 are not the
                 # switchable pair, $a000/$c000: it has no say)
@@ -708,9 +724,9 @@ class Analysis:
 
     def plain(self, unit):
         """Units whose names need no bank tag: the fixed bank(s)."""
-        if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6:   # $c000 switches
+        if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6 + cdl_mod.NAMCO:   # $c000 switches
             return unit == self.n8 - 1
-        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or self.mapper in (1, 2, 71):
+        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or self.mapper in (1, 2, 71) + cdl_mod.FCG:
             return unit >= self.n8 - 2
         if self.mapper == cdl_mod.MMC2:
             return unit >= self.n8 - 3

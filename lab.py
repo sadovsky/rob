@@ -538,6 +538,8 @@ def render(t, scroll=True, emphasis=True):
     from PIL import Image
     rd = _chr_reader(t)
     v = t.vram
+    if getattr(t, 'n163', False):            # its CHR ROM can be a nametable: see nt_page
+        v = bytes(v) + bytes(t.chr)
     cache = {}
     # Banks change mid-frame on boards with raster splits: draw each tile
     # row and each sprite with the banks in effect at its scanline.
