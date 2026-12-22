@@ -1,0 +1,74 @@
+diff --git a/core/system.c b/core/system.c
+index 93ff6b8..f334e9b 100644
+--- a/core/system.c
++++ b/core/system.c
+@@ -52,7 +52,7 @@ uint8 system_bios;
+ uint32 system_clock;
+ int16 SVP_cycles = 800; 
+ 
+-static uint8 pause_b;
++uint8 pause_b;   /* rob: not static, saved with states by rob.c */
+ static EQSTATE eq[2];
+ static int16 llp,rrp;
+ 
+diff --git a/core/z80/z80.c b/core/z80/z80.c
+index 74d5053..d951ec6 100644
+--- a/core/z80/z80.c
++++ b/core/z80/z80.c
+@@ -617,22 +617,30 @@ INLINE void BURNODD(int cycles, int opcodes, int cyclesum)
+ /***************************************************************
+  * Input a byte from given I/O port
+  ***************************************************************/
+-#define IN(port) z80_readport(port)
++/* rob: hooks for an outside tracer (rob.c), null until one is attached */
++void (*rob_z80_exec)(unsigned int pc) = 0;
++void (*rob_z80_int)(unsigned int vector) = 0;
++void (*rob_z80_mem)(int type, unsigned int addr, unsigned int value) = 0;
++INLINE UINT8 rob_rm(UINT32 a) { UINT8 v = z80_readmem(a); if (rob_z80_mem) rob_z80_mem(2, a, v); return v; }
++INLINE void rob_wm(UINT32 a, UINT8 v) { if (rob_z80_mem) rob_z80_mem(4, a, v); z80_writemem(a, v); }
++INLINE UINT8 rob_in(UINT32 a) { UINT8 v = z80_readport(a); if (rob_z80_mem) rob_z80_mem(8, a & 0xff, v); return v; }
++INLINE void rob_out(UINT32 a, UINT8 v) { if (rob_z80_mem) rob_z80_mem(16, a & 0xff, v); z80_writeport(a, v); }
++#define IN(port) rob_in(port)
+ 
+ /***************************************************************
+  * Output a byte to given I/O port
+  ***************************************************************/
+-#define OUT(port,value) z80_writeport(port,value)
++#define OUT(port,value) rob_out(port,value)
+ 
+ /***************************************************************
+  * Read a byte from given memory location
+  ***************************************************************/
+-#define RM(addr) z80_readmem(addr)
++#define RM(addr) rob_rm(addr)
+ 
+ /***************************************************************
+  * Write a byte to given memory location
+  ***************************************************************/
+-#define WM(addr,value) z80_writemem(addr,value)
++#define WM(addr,value) rob_wm(addr,value)
+ 
+ /***************************************************************
+  * Read a word from given memory location
+@@ -3425,11 +3433,13 @@ void z80_run(unsigned int cycles)
+     if (Z80.irq_state && IFF1 && !Z80.after_ei)
+     {
+       take_interrupt();
++      if (rob_z80_int) rob_z80_int(PCD);
+       if (Z80.cycles >= cycles) return;
+     }
+ 
+     Z80.after_ei = FALSE;
+     R++;
++    if (rob_z80_exec) rob_z80_exec(PCD);
+     EXEC_INLINE(op,ROP());
+   }
+ } 
+@@ -3471,6 +3481,7 @@ void z80_set_nmi_line(unsigned int state)
+     IFF1 = 0;
+     PUSH( pc );
+     PCD = 0x0066;
++    if (rob_z80_int) rob_z80_int(PCD);
+     WZ=PCD;
+ 
+     USE_CYCLES(11*15);

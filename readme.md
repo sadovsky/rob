@@ -5,7 +5,8 @@
 An annotated 6502 disassembler for NES games. Point it at an iNES ROM and it
 produces a single self-contained HTML page with hyperlinked cross-references,
 auto-generated labels, and named NES hardware registers. Sibling tools for
-SNES, Genesis, Game Boy and Atari 2600 games are described further down.
+SNES, Genesis, Game Boy, Master System, Game Gear and Atari 2600 games are
+described further down.
 
 **This is a research project about annotated assembly**: how to recover and
 explain the structure of old software. No ROM images are distributed, and no
@@ -324,6 +325,13 @@ Not done yet: HTML output, memory read by OAM DMA and HDMA is not marked as
 data (the CPU does not fetch it), code copied to RAM is not listed, MBC1
 multicarts and MMM01 (bank 00 window not at offset 0) are not handled, and
 Super Game Boy mode is not offered.
+
+## Master System / Game Gear (`sms/`)
+
+Z80 tools for Sega's 8-bit consoles, on the Genesis Plus GX revision BizHawk
+2.11.1 ships: a tracer, coverage-guided play, a bank-by-bank listing that
+assembles back to the ROM, and a batch script. Same commands as `gb/`; see
+[`sms/README.md`](sms/README.md).
 
 ## Atari 2600 (`atari2600/`)
 
