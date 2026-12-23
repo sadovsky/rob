@@ -508,7 +508,7 @@ class Book:
         for s, i, pc in refs:
             t = self.where(s, i, pc)
             if here != (s, i):
-                t = self.disk['sides'][s]['files'][i]['name'].strip() + ':' + t
+                t = self.disk['sides'][s]['files'][i]['name'].strip(' \0') + ':' + t
             if t not in seen:
                 seen.append(t)
         return ', '.join(seen[:cap]) + (f' and {len(seen) - cap} more' if len(seen) > cap else '')
