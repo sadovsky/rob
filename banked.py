@@ -36,7 +36,7 @@ import cdl as cdl_mod
 import disasm
 from cdl import BANK32, MMC3_LIKE, BANKED_MAPPERS
 
-PAIRED = (1, 2, 71, 232) + cdl_mod.FCG            # boards that move 16 KB at a time
+PAIRED = (1, 2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161) + cdl_mod.FCG    # boards that move 16 KB at a time
 
 
 def supported(rom):
@@ -50,7 +50,23 @@ def native_units(mapper):
 
 
 def register_name(mapper, addr, submapper=0):
-    """What a write to ROM address addr does on this board."""
+    """What a write to ROM address addr does on this board (the Taito
+    X1-005's registers sit just below the ROM)."""
+    if mapper == cdl_mod.X1_005:
+        if addr & 0xff70 != 0x7e70:
+            return None
+        return (('X1005_Chr0', 'X1005_Chr1', 'X1005_Chr2', 'X1005_Chr3', 'X1005_Chr4', 'X1005_Chr5')
+                + (None,) * 2 + ('X1005_RamEnable',) * 2 + ('X1005_PrgBank0',) * 2
+                + ('X1005_PrgBank1',) * 2 + ('X1005_PrgBank2',) * 2)[addr & 15]
+    if addr < 0x8000:
+        return None
+    if mapper == 76:
+        return ('N108_BankSelect', 'N108_BankData')[addr & 1] if addr < 0xa000 else None
+    if mapper == cdl_mod.VRC1:
+        return ('VRC1_PrgBank0', 'VRC1_Control', 'VRC1_PrgBank1', None, 'VRC1_PrgBank2', None,
+                'VRC1_Chr0', 'VRC1_Chr1')[(addr >> 12) - 8]
+    if mapper == cdl_mod.HC161:
+        return 'HC161_Bank'
     if mapper in cdl_mod.RAMBO1:
         return ('RAMBO1_BankSelect', 'RAMBO1_BankData', 'RAMBO1_Mirroring', None,
                 'RAMBO1_IrqLatch', 'RAMBO1_IrqMode', 'RAMBO1_IrqDisable',
@@ -66,10 +82,10 @@ def register_name(mapper, addr, submapper=0):
         return 'Camerica_PrgBank' if addr >= 0xc000 else 'Camerica_Mirroring'
     if mapper == 232:
         return 'Quattro_PrgBank' if addr >= 0xc000 else 'Quattro_Block'
-    if mapper == cdl_mod.MMC2:
+    if mapper in cdl_mod.CHR_LATCH:
         # (MMC5's registers sit at $5000-$5fff, not under the ROM.)
-        return ('MMC2_PrgBank', 'MMC2_Chr0FD', 'MMC2_Chr0FE', 'MMC2_Chr1FD',
-                'MMC2_Chr1FE', 'MMC2_Mirroring')[(addr >> 12) - 0xa] \
+        return ('MMC2_' if mapper == cdl_mod.MMC2 else 'MMC4_') + (
+            'PrgBank', 'Chr0FD', 'Chr0FE', 'Chr1FD', 'Chr1FE', 'Mirroring')[(addr >> 12) - 0xa] \
             if addr >= 0xa000 else None
     if mapper == cdl_mod.FME7:
         return ('FME7_Command', 'FME7_Data', 'S5B_Address', 'S5B_Data')[(addr >> 13) & 3]
@@ -210,7 +226,7 @@ def plan(rom, log=None, slots=None):
     if mapper in BANK32:
         for b in range(0, n8, 4):
             add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
-    elif mapper in (2, 71, 16, 157, 159):
+    elif mapper in (2, 71, cdl_mod.MMC4, cdl_mod.HC161, 16, 157, 159):
         for b in range(0, n8 - 2, 2):
             add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
         add((None, None, n8 - 2, n8 - 1), (2, 3))
@@ -234,7 +250,7 @@ def plan(rom, log=None, slots=None):
         m5_fixed = m5 and mmc5_fixed_last(log, n8)
         f7 = mapper == cdl_mod.FME7             # $8000, $a000 and $c000 switch
         v6 = mapper in cdl_mod.VRC6             # as FME-7, $8000-$bfff in one piece
-        f7 = f7 or v6 or mapper in cdl_mod.NAMCO
+        f7 = f7 or v6 or mapper in cdl_mod.NAMCO + cdl_mod.PRG8X3
         m5_slots = (3 if m5_fixed else 4) if m5 else 3 if f7 else 2
 
         # MMC3 (and VRC4) has two PRG modes: the second-last bank fixed at $c000 (mode
@@ -724,9 +740,11 @@ class Analysis:
 
     def plain(self, unit):
         """Units whose names need no bank tag: the fixed bank(s)."""
-        if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6 + cdl_mod.NAMCO:   # $c000 switches
+        if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6 + cdl_mod.NAMCO \
+                + cdl_mod.PRG8X3:           # $c000 switches
             return unit == self.n8 - 1
-        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or self.mapper in (1, 2, 71) + cdl_mod.FCG:
+        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or \
+                self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161) + cdl_mod.FCG:
             return unit >= self.n8 - 2
         if self.mapper == cdl_mod.MMC2:
             return unit >= self.n8 - 3

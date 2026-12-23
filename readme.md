@@ -113,8 +113,10 @@ python3 banked.py game.nes --score           # grade static-only analysis
 ```
 
 - The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ and its
-  TLSROM and Namco 108 variants, Tengen RAMBO-1 (mappers 64 and 158), UxROM,
-  AxROM, Color Dreams, GxROM, BNROM (and mapper 241, BNROM with work RAM), NINA-03/06, Camerica, MMC2, Sunsoft
+  TLSROM and Namco 108 variants (206, and 76 with its 2 KB CHR banks), Tengen RAMBO-1 (mappers 64 and 158), UxROM,
+  AxROM, Color Dreams, GxROM, BNROM (and mapper 241, BNROM with work RAM), NINA-03/06, Camerica, MMC2 and
+  MMC4 (9 and 10), Konami VRC1 (75), Taito X1-005 with a nametable per CHR bank
+  (207), the Irem and Jaleco discrete board (78), Sunsoft
   FME-7 with its cycle-counting IRQ (its sound channels are ignored), Konami
   VRC2 and VRC4 (mappers 21, 22, 23 and 25) and VRC6 (24 and 26, without its
   sound or its CHR and nametable modes) with their scanline IRQ, Namco 129/163
@@ -124,7 +126,7 @@ python3 banked.py game.nes --score           # grade static-only analysis
   with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
   and records every arrangement of banks the game used, and which slots
   ran code under each. MMC5's vertical split, extended attributes and
-  sound are not emulated; `lab.py` draws MMC2's self-switching CHR latches
+  sound are not emulated; `lab.py` draws MMC2's and MMC4's self-switching CHR latches
   by replaying the PPU's pattern fetches.
 - From that, each 8 KB unit of PRG gets a home address and the set of
   units that are always mapped beside it. One disassembly pass runs per
@@ -597,6 +599,10 @@ Metroid.
   chips each, told apart by the NES 2.0 submapper. With none, a 210 game
   is taken as a 175 if it has a battery and a 340 if not, and a mapper 16
   game's registers answer at both chips' addresses.
+- **Mapper 78** covers two boards that mirror the nametables differently,
+  told apart by the NES 2.0 submapper (1: one of two single screens, 3:
+  horizontal or vertical). With none, the header's four-screen flag means 3.
+  Its bus conflicts are not emulated.
 - **EEPROMs** start erased (all `$ff`) and keep their contents in save
   states only. The Datach bar code reader (157) never sees a card.
 - **Wrong headers**: some dumps name the wrong board in their iNES
