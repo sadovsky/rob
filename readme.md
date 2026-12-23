@@ -379,7 +379,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and thirty of those were then annotated in depth by experiment with
+Seven hundred and thirty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -442,12 +442,12 @@ All-Star Softball, Dynowarz: Destruction of Spondylus, Déjà Vu, Elevator
 Action, Eliminator Boat Duel, Elite, Excitebike, F-1 Sensation, F-15 City
 War, F-15 Strike Eagle, Family Feud, The Fantastic Adventures of Dizzy,
 Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final
-Fantasy, Final Fantasy III, Fire 'n Ice, Fist of the North Star, Flight of
-the Intruder, The Flintstones: The Rescue of Dino & Hoppy, The
-Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The Secret
-Scroll, Flying Warriors, Four Players' Tennis, Frankenstein: The Monster
-Returns, Freedom Force, Friday the 13th, Fun House, G.I. Joe, G.I. Joe:
-The Atlantis Factor, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganso
+Fantasy, Final Fantasy II, Final Fantasy III, Fire 'n Ice, Fist of the
+North Star, Flight of the Intruder, The Flintstones: The Rescue of Dino &
+Hoppy, The Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The
+Secret Scroll, Flying Warriors, Four Players' Tennis, Frankenstein: The
+Monster Returns, Freedom Force, Friday the 13th, Fun House, G.I. Joe, G.I.
+Joe: The Atlantis Factor, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganso
 Saiyuuki: Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet
 II, Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
 Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
