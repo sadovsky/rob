@@ -454,10 +454,24 @@ class Listing:
             self._guess()
 
     def _called(self, f, to, lr):
-        """Was a computed jump a call? If lr points behind a bl or mov lr,pc, it was; bx rN stubs count."""
-        d = (lr & ~1) - BASE
-        return 4 <= d < self.size and (self.half(d - 2) & 0xF800 == 0xF800 or self.word(d - 4 & ~3) & 0x0FFFFFF0 in (0x012FFF10, 0x01A0F000)
-                                       or self.word(d - 4 & ~3) & 0x0F000000 == 0x0B000000)
+        """Was a computed jump a call? The return address alone does not say: it may be left from an earlier call. It counts if
+        it points right behind the jump (mov lr, pc / bx rN), or behind a bl to the small stub that holds the jump."""
+        a, r = (f & ~1) - BASE, (lr & ~1) - BASE
+        if not (0 <= a < self.size and 4 <= r < self.size):
+            return False
+        t = self.thumb.get(a, bool(f & 1))
+        if t and self.half(a) & 0xFF87 == 0x4687:            # mov pc, rN: a jump table
+            return False
+        if r == a + (2 if t else 4):
+            return True
+        for th, b in ((True, r - 4), (False, r - 4)):
+            if b & (1 if th else 3):
+                continue
+            if (self.half(b) & 0xF800 == 0xF000 and self.half(b + 2) & 0xF800 == 0xF800) if th else self.word(b) >> 24 & 15 == 11:
+                d = self.ins(b, th).target
+                if d is not None and 0 <= a - (d - BASE) <= 16:
+                    return True
+        return False
 
     def _after(self, a, t):
         """What a single traced instruction leads to."""
@@ -861,6 +875,9 @@ def query(path, cmd, n):
         for k, name in list(j["names"].items()) + [(k, v.get("name")) for k, v in j["ram"].items()]:
             if name == cmd[1]:
                 t = k
+        for v, name in HW.items():
+            if name == t:
+                t = "%08X" % v
         by = {fmt(it[0]): it for it in j["items"] if it[2][0] in "cw"}
         word = {"c": "call", "j": "jump", "d": "computed", "t": "table", "p": "address"}
         for f, k in j["xrefs"].get(t, []):

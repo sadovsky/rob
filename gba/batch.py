@@ -70,8 +70,7 @@ def build(job):
     with open(labels) as f:
         lab = json.load(f)
     j = disasm.Listing(rom, disasm.load_trace(os.path.join(out, "traces", s + ".trace.json")), lab).to_json()
-    with gzip.GzipFile(os.path.join(out, "json", s + ".json.gz"), "wb", mtime=0) as f:
-        f.write(json.dumps(j, separators=(",", ":")).encode())
+    write_listing(os.path.join(out, "json", s + ".json.gz"), json.dumps(j, separators=(",", ":")).encode())
     with open(os.path.join(out, "text", s + ".txt"), "w") as f:
         f.write("\n".join(disasm.render(j, rom=rom)) + "\n")
     bad, _ = roundtrip.check(rom, j)
@@ -82,6 +81,17 @@ def build(job):
                    "traced_instructions": m["traced_instructions"], "jump_tables": m["jump_tables"],
                    "routines": m["routines"], "arm": m["arm"], "names": len(j["names"]),
                    "hand_labels": hand, "roundtrip": "ok" if not bad else "%d mismatches" % bad}
+
+
+def write_listing(path, data):
+    """Write a gzip file and read it back before it takes the old one's place."""
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as raw, gzip.GzipFile(path, "wb", mtime=0, fileobj=raw) as f:     # the header keeps the real name
+        f.write(data)
+    with gzip.open(tmp, "rb") as f:
+        if f.read() != data:
+            raise OSError("%s did not reach the disk whole" % path)
+    os.replace(tmp, path)
 
 
 def save_result(path, slug_, entry):

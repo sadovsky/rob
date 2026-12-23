@@ -158,8 +158,8 @@ class Listing:
             (self.far if kind == FAR else self.ind).setdefault(f, set()).add(t)
         self.targets = set(t for ts in self.ind.values() for t in ts)
         self.table_callees_trace = set()
-        self.inline_args = {}       # routine -> bytes of arguments its callers put after the call
         self.table_callees_static = set()
+        self.far_callees = {}       # routine that takes an address and a bank from the 3 bytes after its call -> does it come back?
         self.noreturn = set()       # call instructions that do not come back (inline data follows)
         self.switchers_given = set(parse(s) for s in self.labels.get("_meta", {}).get("bank_switch", []))
         self.switchers_found = set()
@@ -288,9 +288,11 @@ class Listing:
                     break
                 nxt = a + ins.size
                 if ins.flow in ("call", "rst") and t is not None:
-                    if t in self.inline_args:
-                        a = nxt + self.inline_args[t]
-                        continue
+                    if t in self.far_callees:
+                        if self._inline(nxt, work, added) and self.far_callees[t]:
+                            a = nxt + 3
+                            continue
+                        break
                     if t in self.table_callees:
                         self._table(nxt, a, tier, work)
                         break
@@ -306,6 +308,11 @@ class Listing:
 
     def _undo(self, added):
         for a in added:
+            if isinstance(a, tuple) and a[0] == "i":
+                del self.inlines[a[1]]
+                for k in range(3):
+                    self.owner[a[1] + k] = 0
+                continue
             if isinstance(a, tuple):
                 t = self.tables.pop(a[1])
                 for k in range(len(t) * 2):
@@ -318,6 +325,32 @@ class Listing:
             self.bank_after.pop(a, None)
             for k in range(ins.size):
                 self.owner[a + k] = 0
+
+    def _far_target(self, a):
+        """The place that an address and a bank number at `a` name, or None."""
+        if a + 2 >= self.size:
+            return None
+        w = self.rom[a] | self.rom[a + 1] << 8
+        if w < 0x4000:
+            return w if w >= 0x40 else None
+        t = self.rom[a + 2] * 0x4000 + (w & 0x3FFF)
+        return t if w < 0x8000 and self.rom[a + 2] and t < self.size else None
+
+    def _inline(self, start, work, added):
+        """The address and bank after a call to a far-call routine."""
+        t = self._far_target(start)
+        if t is None or any(self.owner[start + k] for k in range(3)):
+            return False
+        self.inlines[start] = t
+        for k in range(3):
+            self.owner[start + k] = 2
+        added.append(("i", start))
+        self._jump_targets.add(t)
+        if t in self._ran:
+            work.append((t, None))
+        else:
+            self._deferred.append(t)
+        return True
 
     def _table(self, start, site, tier, work):
         """The words after a call to a table-jump routine: entries until something else starts."""
@@ -366,12 +399,13 @@ class Listing:
         self.dref = {}              # instruction offset -> ROM offset of its memory operand / pointer
         self.unknown_bank = set()   # instructions whose operand in $4000-$7FFF has no known bank
         self.tables = {}            # offset of first word -> [target offset or None, ...]
+        self.inlines = {}           # offset of the address and bank after a far call -> target offset
         self.bank_after = {}        # instruction offset -> ROM bank known to be mapped after it
         self.names = {}
         self.xrefs = {}             # key (offset int, or "ram:XXXX") -> [(from offset, kind)]
         self.entries = set()
         self.misaligned = 0
-        self.table_callees = self.table_callees_trace | self.table_callees_static
+        self.table_callees = (self.table_callees_trace | self.table_callees_static) - set(self.far_callees)
         self.switchers = self.switchers_given | self.switchers_found
         self._jump_targets = set(self.targets) | self._stops
         self._deferred = []
@@ -401,7 +435,7 @@ class Listing:
                 if self._deferred[k] not in self.ins:
                     self._descend([self._deferred[k]], FLOW, strict=1, min_count=1)
                 k += 1
-            tj = self._static_table_callees() - self.table_callees - set(self.inline_args)
+            tj = self._static_table_callees() - self.table_callees - set(self.far_callees)
             sw = self._static_switchers() - self.switchers
             stops = set(self.tgt.values()) - self._stops
             if not tj and not sw and not stops:
@@ -420,7 +454,7 @@ class Listing:
         the routine's `jp hl` went, it is a table jump; otherwise the call just
         does not come back to that byte."""
         rom = self.rom
-        votes, gaps = {}, {}
+        votes, far = {}, {}
         for a in self._ran:
             op = rom[a]
             if op == 0xCD or (op & 0xE7) == 0xC4:
@@ -438,6 +472,15 @@ class Listing:
             if t is None:
                 continue
             v = votes.setdefault(t, [0, 0, 0])
+            if r not in self._ran and self.isdata[r]:
+                n = far.setdefault(t, [0, 0, 0, 0])
+                x = self._far_target(r)
+                n[0] += 1
+                n[1] += x in self._ran and self.isdata[r + 2]
+                n[2] += r + 3 in self._ran
+                # a table instead: a fixed-bank first word, or a second word that was jumped to as well
+                w2 = rom[r + 2] | rom[r + 3] << 8 if r + 3 < self.size else 0
+                n[3] += rom[r + 1] < 0x40 or any(y in self.targets for y in self.ind_targets_by_bus.get(w2, ()))
             if r in self._ran:
                 v[0] += 1
             elif self.isdata[r]:
@@ -446,19 +489,13 @@ class Listing:
                 w = rom[r] | rom[r + 1] << 8
                 if any(x in self.targets for x in self.ind_targets_by_bus.get(w, ())):
                     v[2] += 1
-                n = next((k for k in range(1, 5) if r + k in self._ran), None)
-                if n and w == bus(r + n):
-                    n = -1                      # a table whose first entry is the code right behind it
-                gaps.setdefault(t, []).append(n)
-        for t, ns in gaps.items():
-            # The callers go on after the same few bytes: they are arguments (a far
-            # call's address and bank, say), not a table. None: that call never came back.
-            back = [n for n in ns if n]
-            if len(back) >= 3 and back[0] > 0 and len(set(back)) == 1 and \
-                    len(back) * 4 >= len(ns) * 3 and not votes[t][0]:
-                self.inline_args[t] = back[0]
         for t, (ret, data, jump) in votes.items():
-            if data and not ret and jump and t not in self.inline_args:
+            n, hits, back, table = far.get(t, (0, 0, 0, 0))
+            # Address and bank: they name a place that ran, at every call seen. Code behind the 3 bytes settles it (a table
+            # has an even size); without that, several calls that cannot be tables.
+            if data and not ret and hits == n and n and (back or n > 1 and not table and self.size > 0x8000):
+                self.far_callees[t] = back > 0
+            elif data and not ret and jump:
                 self.table_callees_trace.add(t)
 
     def _static_switchers(self):
@@ -552,6 +589,9 @@ class Listing:
         for f, ts in self.ind.items():
             for t in ts:
                 x.setdefault(t, []).append((f, "d"))
+        for start, t in self.inlines.items():
+            x.setdefault(t, []).append((start, "c"))
+            self.entries.add(t)
         for start, entries in self.tables.items():
             for i, t in enumerate(entries):
                 if t is not None:
@@ -651,7 +691,7 @@ class Listing:
         rom_lab = {parse(k): v for k, v in self.labels.get("rom", {}).items()}
         marks = sorted(set(a for a in self.names if isinstance(a, int)) | set(self.reader) | set(rom_lab) |
                        set(range(0x4000, self.size, 0x4000)))
-        starts = sorted(set(self.ins) | set(self.tables))
+        starts = sorted(set(self.ins) | set(self.tables) | set(self.inlines))
         hdr = {a: (n, c) for a, n, _, c in HEADER}
         a = 0
         while a < self.size:
@@ -665,6 +705,12 @@ class Listing:
                     c = "-> " + fmt(self.tgt[a])
                 out.append([a, ins.size, "c" + TIER[self.tier[a]], ins.text(self.sym_at(a)), c])
                 a += ins.size
+                continue
+            if a in self.inlines:
+                t = self.inlines[a]
+                out.append([a, 2, "t", "dw   %s" % (self.names.get(t) or "$%04X" % (self.rom[a] | self.rom[a + 1] << 8)), "-> " + fmt(t)])
+                out.append([a + 2, 1, "t", "db   $%02X" % self.rom[a + 2], "its bank"])
+                a += 3
                 continue
             if a in self.tables:
                 for i, t in enumerate(self.tables[a]):
@@ -766,7 +812,8 @@ class Listing:
                           traced_instructions=len(self._ran), jump_tables=len(self.tables),
                           unknown_bank_transfers=len(self.unknown_bank), misaligned=self.misaligned,
                           bank_switch_routines=sorted(fmt(s) for s in self.switchers),
-                          table_jump_routines=sorted(fmt(s) for s in self.table_callees)),
+                          table_jump_routines=sorted(fmt(s) for s in self.table_callees),
+                          far_call_routines=sorted(fmt(s) for s in self.far_callees)),
             "names": {fmt(a): n for a, n in sorted(self.names.items())},
             "pre": {fmt(a): self.comment_block(a) for a in sorted(labelled) if self.comment_block(a)},
             "xrefs": {(fmt(a) if isinstance(a, int) else a[4:]): [[fmt(f), k] for f, k in sorted(set(v))]
