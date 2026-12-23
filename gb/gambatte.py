@@ -323,6 +323,10 @@ class Core:
         return struct.pack("<IQI", self.frame, self.cycles, self._overflow) + self._statebuf.raw
 
     def load(self, state):
+        if state[:6] == b"ROBGB1":      # the bytes of a file from save_file
+            state = zlib.decompress(state[6:])
+        if len(state) != self._statelen + 16:
+            raise ValueError("not a state of this core: %d bytes, expected %d" % (len(state), self._statelen + 16))
         self.frame, self.cycles, self._overflow = struct.unpack_from("<IQI", state)
         if not self.lib.gambatte_newstateload(self.g, state[16:], len(state) - 16):
             raise RuntimeError("state load failed")
@@ -337,7 +341,7 @@ class Core:
         data = open(path, "rb").read()
         if data[:6] != b"ROBGB1":
             raise ValueError("%s is not a state written by gambatte.py" % path)
-        self.load(zlib.decompress(data[6:]))
+        self.load(data)
 
     # ---- memory ------------------------------------------------------------
     def area(self, name):
