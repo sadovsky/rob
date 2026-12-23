@@ -379,7 +379,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and forty-one of those were then annotated in depth by experiment with
+Seven hundred and forty-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -406,21 +406,21 @@ Double Dragon, Beauty and the Beast, Bee 52, Beetlejuice, Best of the
 Best: Championship Karate, Bible Adventures, Big Nose Freaks Out, Big Nose
 the Caveman, Bigfoot, Bikkuri Nekketsu Shin Kiroku, Bill & Ted's Excellent
 Video Game Adventure, Bill Elliott's NASCAR Challenge, Binary Land, Bionic
-Commando, Blades of Steel, Blaster Master, Bo Jackson Baseball, Bomberman,
-Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His Blob, Bram
-Stoker's Dracula, BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky
-O'Hare, The Bugs Bunny Birthday Blowout, The Bugs Bunny Crazy Castle, Bump
-'n' Jump, Burai Fighter, BurgerTime, Cabal, Caesar's Palace, California
-Games, Capcom's Gold Medal Challenge '92, Captain America and the
-Avengers, Captain Planet and the Planeteers, Captain SkyHawk, Captain
-Tsubasa, Casino Kid, Casino Kid 2, Castelian, Castle of Deceit, Castle of
-Dragon, Castlequest, Castlevania, Castlevania II: Simon's Quest,
-Castlevania III: Dracula's Curse, Caveman Games, Challenge of the Dragon,
-Championship Bowling, Championship Pool, Championship Rally, The
-Chessmaster, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue
-Rangers 2, Chubby Cherub, Circus Caper, Circus Charlie, City Connection,
-Clash at Demonhead, Cliffhanger, Clu Clu Land, Cobra Command, Cobra
-Triangle, Code Name: Viper, Color a Dinosaur, Commando, Conan: The
+Commando, Blades of Steel, Blaster Master, Bo Jackson Baseball, Bokosuka
+Wars, Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and
+His Blob, Bram Stoker's Dracula, BreakThru, Bubble Bobble, Bubble Bobble
+Part 2, Bucky O'Hare, The Bugs Bunny Birthday Blowout, The Bugs Bunny
+Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal, Caesar's
+Palace, California Games, Capcom's Gold Medal Challenge '92, Captain
+America and the Avengers, Captain Planet and the Planeteers, Captain
+SkyHawk, Captain Tsubasa, Casino Kid, Casino Kid 2, Castelian, Castle of
+Deceit, Castle of Dragon, Castlequest, Castlevania, Castlevania II:
+Simon's Quest, Castlevania III: Dracula's Curse, Caveman Games, Challenge
+of the Dragon, Championship Bowling, Championship Pool, Championship
+Rally, The Chessmaster, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale
+Rescue Rangers 2, Chubby Cherub, Circus Caper, Circus Charlie, City
+Connection, Clash at Demonhead, Cliffhanger, Clu Clu Land, Cobra Command,
+Cobra Triangle, Code Name: Viper, Color a Dinosaur, Commando, Conan: The
 Mysteries of Time, Conflict, Conquest of the Crystal Palace, Contra,
 Contra Force, Cool World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street
 Challenge, Crisis Force, Crystal Mines, Crystalis, Cyberball, Cybernoid:
