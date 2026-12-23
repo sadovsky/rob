@@ -952,6 +952,11 @@ def main():
     print("code bytes: ran %d, flow %d, guess %d of %d; %d names, %d jump tables, %d transfers with unknown bank" % (
         m["code_bytes"]["ran"], m["code_bytes"]["flow"], m["code_bytes"]["guess"], len(rom), len(j["names"]),
         m["jump_tables"], m["unknown_bank_transfers"]))
+    lost = sorted(x for x in lst._ran if x not in lst.ins)
+    if lost:
+        print("warning: %d traced addresses overlap other traced code or do not decode (first: %s). One bad address, from a "
+              "run that crashed after a poke, can cost all jump tables: check these and the code just before them." % (
+                  len(lost), ", ".join(fmt(x) for x in lost[:6])))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(j, f, separators=(",", ":"))
