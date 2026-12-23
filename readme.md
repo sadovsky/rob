@@ -379,7 +379,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and thirty-five of those were then annotated in depth by experiment with
+Seven hundred and thirty-six of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -503,9 +503,9 @@ Soccer Hen, NES Open Tournament Golf, NES Play Action Football, New
 Ghostbusters II, The New Zealand Story, NFL Football, A Nightmare on Elm
 Street, Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja
 Gaiden III, Ninja Kid, Nintendo World Cup, Noah's Ark, Nobunaga's
-Ambition, Nobunaga's Ambition II, North & South, Operation Secret Storm,
-Operation Wolf, Over Horizon, Overlord, P'radikus Conflict, P.O.W.:
-Prisoners of War, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
+Ambition, Nobunaga's Ambition II, North & South, Nuts & Milk, Operation
+Secret Storm, Operation Wolf, Over Horizon, Overlord, P'radikus Conflict,
+P.O.W.: Prisoners of War, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
 Paperboy, Paperboy 2, Parasol Stars: The Story of Bubble Bobble III,
 Parodius, Pesterminator: The Western Exterminator, Peter Pan & The
 Pirates, Phantom Fighter, Pictionary, Pinball, Pinball Quest, Pinbot, Pipe
