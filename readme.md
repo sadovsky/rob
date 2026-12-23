@@ -379,7 +379,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and six of those were then annotated in depth by experiment with
+Seven hundred and seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -415,16 +415,16 @@ Planeteers, Captain SkyHawk, Casino Kid, Casino Kid 2, Castelian, Castle
 of Deceit, Castle of Dragon, Castlequest, Castlevania, Castlevania II:
 Simon's Quest, Castlevania III: Dracula's Curse, Caveman Games, Challenge
 of the Dragon, Championship Bowling, Championship Pool, Championship
-Rally, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers
-2, Chubby Cherub, Circus Caper, Circus Charlie, City Connection, Clash at
-Demonhead, Cliffhanger, Clu Clu Land, Cobra Command, Cobra Triangle, Code
-Name: Viper, Color a Dinosaur, Commando, Conan: The Mysteries of Time,
-Conflict, Conquest of the Crystal Palace, Contra, Contra Force, Cool
-World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street Challenge, Crisis
-Force, Crystal Mines, Crystalis, Cyberball, Cybernoid: The Fighting
-Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman, Darkwing
-Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days of
-Thunder, Deadly Towers, Deathbots, Defender II, Defender of the Crown,
+Rally, The Chessmaster, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale
+Rescue Rangers 2, Chubby Cherub, Circus Caper, Circus Charlie, City
+Connection, Clash at Demonhead, Cliffhanger, Clu Clu Land, Cobra Command,
+Cobra Triangle, Code Name: Viper, Color a Dinosaur, Commando, Conan: The
+Mysteries of Time, Conflict, Conquest of the Crystal Palace, Contra,
+Contra Force, Cool World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street
+Challenge, Crisis Force, Crystal Mines, Crystalis, Cyberball, Cybernoid:
+The Fighting Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman,
+Darkwing Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days
+of Thunder, Deadly Towers, Deathbots, Defender II, Defender of the Crown,
 Defenders of Dynatron City, Demon Sword, Desert Commander, Destination
 Earthstar, Destiny of an Emperor, Devil World, Dick Tracy, Die Hard, Dig
 Dug II, Digger: The Legend of the Lost City, Dirty Harry, Dizzy the
