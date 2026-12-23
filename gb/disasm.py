@@ -156,6 +156,9 @@ class Listing:
         for e in self.trace["edges"]:
             f, t, kind = e[0], e[1], e[2] if len(e) > 2 else INDIRECT
             (self.far if kind == FAR else self.ind).setdefault(f, set()).add(t)
+        self.interrupt_returns = self._interrupt_returns()
+        for f in self.interrupt_returns:
+            del self.ind[f]
         self.targets = set(t for ts in self.ind.values() for t in ts)
         self.table_callees_trace = set()
         self.table_callees_static = set()
@@ -165,6 +168,19 @@ class Listing:
         self.switchers_found = set()
         self._stops = set()         # jump and call targets of the previous pass: a jump table ends at one
         self.analyze()
+
+    def _interrupt_returns(self):
+        """Plain `ret`s that end an interrupt (`ei` ... `ret`). Older traces list them as jumps to wherever the interrupt broke in:
+        many places, most of them reached anyway by the instruction before. Such a `ret` follows `pop af` or stands at the vector."""
+        many = [f for f, ts in self.ind.items() if len(ts) >= 25 and self.rom[f] in (0xC9, 0xC0, 0xC8, 0xD0, 0xD8)]
+        if not many:
+            return []
+        after = set()
+        for a in self._ran:
+            if self.rom[a] not in (0xC3, 0x18, 0xC9, 0xD9, 0xE9):
+                after.add(a + sm83.decode(self.rom, a).size)
+        return sorted(f for f in many if (self.rom[f - 1] == 0xF1 or f < 0x68 or len(self.ind[f]) >= 400) and
+                      sum(t in after for t in self.ind[f]) >= 0.8 * len(self.ind[f]))
 
     # ---- addresses ---------------------------------------------------------
     def resolve(self, off, addr, known_bank=None):
@@ -813,7 +829,8 @@ class Listing:
                           unknown_bank_transfers=len(self.unknown_bank), misaligned=self.misaligned,
                           bank_switch_routines=sorted(fmt(s) for s in self.switchers),
                           table_jump_routines=sorted(fmt(s) for s in self.table_callees),
-                          far_call_routines=sorted(fmt(s) for s in self.far_callees)),
+                          far_call_routines=sorted(fmt(s) for s in self.far_callees),
+                          interrupt_returns=[fmt(s) for s in self.interrupt_returns]),
             "names": {fmt(a): n for a, n in sorted(self.names.items())},
             "pre": {fmt(a): self.comment_block(a) for a in sorted(labelled) if self.comment_block(a)},
             "xrefs": {(fmt(a) if isinstance(a, int) else a[4:]): [[fmt(f), k] for f, k in sorted(set(v))]
