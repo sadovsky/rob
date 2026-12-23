@@ -578,7 +578,10 @@ def render(t, scroll=True, emphasis=True):
     # scanline's background tiles left to right and then the sprites for
     # the next line, and run the frame twice: the latches at the top of a
     # frame are wherever the previous frame left them.
-    mmc2 = t.mapper == cdl.MMC2 and t.banked
+    # MMC4's $0000 latch takes any row, as the $1000 one does
+    # (https://www.nesdev.org/wiki/MMC4).
+    mmc2 = t.mapper in cdl.CHR_LATCH and t.banked
+    any_row = t.mapper == cdl.MMC4
     latch = list(regs_at(0)[6:8]) if mmc2 else None
 
     def latched(line):
@@ -586,7 +589,7 @@ def render(t, scroll=True, emphasis=True):
         return r[:6] + tuple(latch) + r[8:]
 
     def fetched(addr, n, row):
-        if n in (0xfd, 0xfe) and (addr or row == 0):
+        if n in (0xfd, 0xfe) and (addr or row == 0 or any_row):
             latch[addr >> 12] = n - 0xfd
     tall = bool(t.ctrl & 0x20)
     sp = 0x1000 if t.ctrl & 8 else 0

@@ -2112,7 +2112,7 @@ class Listing:
         if mode == 'imm':
             t = f'#{fmt_byte(val)}'
             return t, html.escape(t)
-        if val >= 0x8000 and mnemonic in ('sta', 'stx', 'sty') \
+        if val >= 0x6000 and mnemonic in ('sta', 'stx', 'sty') \
                 and mode in ('abs', 'abx', 'aby'):
             reg = self.store_name(val)
             if reg:

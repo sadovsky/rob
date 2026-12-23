@@ -193,13 +193,20 @@ UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2
 
 
 # Boards whose PRG is bank-switched, as emulated here.
-MMC3_LIKE = (4, 118, 119, 206, 64, 158)
+MMC3_LIKE = (4, 118, 119, 206, 76, 64, 158)
+N108 = (206, 76)                            # Namco 108: no modes, mirroring register or IRQ
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 185, 206, 232)
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 185, 206, 76, 232)
 BANK32 = (7, 11, 34, 241, 66, 79, 113)           # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
+MMC4 = 10                                   # FxROM: MMC2 with 16 KB at $8000 and work RAM
+CHR_LATCH = (MMC2, MMC4)
+VRC1 = 75                                   # Konami VRC1: 8 KB PRG and 4 KB CHR banks, no IRQ
+X1_005 = 207                                # Taito X1-005, CHR bank bit 7 picking the nametable
+PRG8X3 = (VRC1, X1_005)                     # $8000, $a000 and $c000 switch, no IRQ
+HC161 = 78                                  # Irem and Jaleco discrete board (see vrc_submapper)
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
 FME7 = 69                                   # Sunsoft FME-7: ROM or RAM at $6000, cycle IRQ
 VRC24 = (21, 22, 23, 25)                    # Konami VRC2 and VRC4 (22: VRC2 only)
@@ -211,12 +218,14 @@ NAMCO = (N163, 210)                         # 210: Namco 175 and 340, the 163 wi
 LZ_RAM = 153                                # Bandai LZ93D50 with work RAM and 512 KB PRG
 FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB banks, cycle IRQ
 CYCLE_IRQ = (FME7,) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
-BANKED_MAPPERS = (1, 2, 71, 232) + MMC3_LIKE + BANK32 + (MMC2, MMC5) + CYCLE_IRQ
+BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
+    + CYCLE_IRQ
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
-# on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch.
-NO_WRAM = (2, 7, 9, 11, 21, 22, 24, 66, 71, 79, 113, 119, 206, 232)
+# on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
+# mapper 207 has 128 bytes inside the chip (see _X_RAM).
+NO_WRAM = (2, 7, 9, 11, 21, 22, 24, 66, 71, 75, 76, 78, 79, 113, 119, 206, 207, 232)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -237,6 +246,19 @@ _M5_IRQPEND = 31        # IRQ pending ($5204 bit 7 read)
 _M5_INFRAME = 32        # PPU is drawing ($5204 bit 6 read)
 _M5_LINE = 33           # scanline counter
 _M5_SIZE = 34
+
+# Konami VRC1 registers as kept in Tracer.mreg.
+# (https://www.nesdev.org/wiki/VRC1)
+_K_PRG = 0              # $8000, $a000, $c000: 8 KB banks
+_K_MODE = 3             # $9000: bit 0 horizontal, bits 1 and 2 the CHR banks' bit 4
+_K_CHR = 4              # $e000, $f000: 4 KB CHR banks (bits 0-3)
+
+# Taito X1-005 registers as kept in Tracer.mreg. The chip ignores A7, so
+# $7ef0-$7eff answer at $7e70-$7e7f too.
+# (https://www.nesdev.org/wiki/INES_Mapper_207 and .../wiki/Taito_X1-005)
+_X_CHR = 0              # two 2 KB banks (bit 7: nametable), four 1 KB ones
+_X_RAM = 6              # $7ef8: $a3 opens the 128 bytes at $7f00, twice over
+_X_PRG = 7              # $7efa, $7efc, $7efe: 8 KB banks
 
 # FME-7 registers as kept in Tracer.mreg: 0-12 are the chip's commands 0-12.
 _F7_WRAM = 8            # $6000: bit 6 clear = ROM bank, else bit 7 = RAM enabled
@@ -290,10 +312,15 @@ _B_SIZE = 11
 
 def vrc_submapper(rom):
     """The NES 2.0 submapper of a ROM whose board number covers several
-    boards (VRC2/VRC4, Namco 175/340, Bandai FCG), 0 when not known. The one
-    battery-backed game among those on mapper 21 is on the VRC4c board; on
-    mapper 210 the games with a battery are those on the 175."""
+    boards (VRC2/VRC4, Namco 175/340, Bandai FCG, mapper 78), 0 when not
+    known. The one battery-backed game among those on mapper 21 is on the
+    VRC4c board; on mapper 210 the games with a battery are those on the 175.
+    On mapper 78, 1 switches between two single screens and 3 between
+    horizontal and vertical; an old header sets the four-screen flag for 3
+    (https://www.nesdev.org/wiki/INES_Mapper_078)."""
     sub = rom.get('submapper', 0)
+    if not sub and rom['mapper'] == HC161:
+        return 3 if rom.get('flags6', 0) & 8 else 1
     if not sub and rom['mapper'] == 210:
         return 1 if rom.get('flags6', 0) & 2 else 2
     if not sub and rom['mapper'] == 21 and rom.get('flags6', 0) & 2:
@@ -513,7 +540,7 @@ class Tracer:
         # Sprite DMA: 513 cycles (the console: 513 or 514). FDS runs take
         # FCEUmm's 512, as its long loads show the difference.
         self.dma_cycles = 512 if self.fds else 513
-        self.nt_active = (mapper in TXS_NT or mapper in CYCLE_IRQ or self.nt_wired
+        self.nt_active = (mapper in TXS_NT + (X1_005,) or mapper in CYCLE_IRQ or self.nt_wired
                           or self.fds is not None)
         self._nt_mode = None                # last vertical/horizontal mode seen
         # Game Genie codes whose address can hold more than one ROM byte:
@@ -725,7 +752,8 @@ class Tracer:
         self._pic = False
         self.oam_page = 2
         self.mreg = [0] * 10
-        self.one_screen = self.mapper in (1, 7) + CYCLE_IRQ and self.banked
+        self.one_screen = (self.mapper in (1, 7) + CYCLE_IRQ
+                           or self.mapper == HC161 and self.submapper != 3) and self.banked
         self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
         if self.fds:
             # The RAM adapter powers up with its 32 KB of RAM clear (as in
@@ -740,7 +768,7 @@ class Tracer:
                     self.mreg = [0] * 13
                     self.mreg[12] = len(self.rom) // 0x2000 - 2
                 self.mreg[8] = 1
-            elif self.mapper == MMC2:
+            elif self.mapper in CHR_LATCH:
                 # Which of each window's two CHR banks the latches start on
                 # is not defined; the first $FD/$FE tile drawn settles it.
                 self.mreg[6] = self.mreg[7] = 1
@@ -793,7 +821,7 @@ class Tracer:
         r = self.mreg
         m = self.mapper
         n8 = self.nunits
-        if m in (2, 71):
+        if m in (2, 71, MMC4, HC161):
             b = r[0] * 2
             want = (b, b + 1, n8 - 2, n8 - 1)
         elif m in BANK32:
@@ -825,6 +853,10 @@ class Tracer:
             want = (r[0], n8 - 3, n8 - 2, n8 - 1)
         elif m == MMC5:
             want = self._mmc5_units()
+        elif m == VRC1:
+            want = tuple(r[_K_PRG:_K_PRG + 3]) + (n8 - 1,)
+        elif m == X1_005:
+            want = tuple(r[_X_PRG:_X_PRG + 3]) + (n8 - 1,)
         elif m == FME7:
             self._f7_map6000()
             want = tuple(b & 0x3f for b in r[_F7_PRG:_F7_PRG + 3]) + (n8 - 1,)
@@ -1371,6 +1403,8 @@ class Tracer:
             return r[9]
         if self.mapper == 1 and self.banked and (r[2] & 3) < 2:
             return r[2] & 1
+        if self.mapper == HC161 and self.submapper != 3:
+            return r[1]
         if self.mapper == FME7 and self.banked and r[_F7_MIRROR] & 2:
             return r[_F7_MIRROR] & 1
         if self.vrc and r[_V_MIRROR] & 2:
@@ -1387,14 +1421,18 @@ class Tracer:
         if self.nt_wired:
             return self.mirror == 'v'
         r = self.mreg if regs is None else regs
+        if self.mapper == HC161 and self.submapper == 3:
+            return bool(r[1])           # (whatever the header's flags say)
         if self.mirror == '4' or self.one_screen_page(regs) is not None:
             return None
         if self.mapper == 1 and self.banked:
             return (r[2] & 3) == 2
         if self.mapper in (4, 119, 64) and r[9] & 2:
             return not r[9] & 1
-        if self.mapper == MMC2 and self.banked:
+        if self.mapper in CHR_LATCH and self.banked:
             return not r[5] & 1
+        if self.mapper == VRC1:
+            return not r[_K_MODE] & 1
         if self.mapper == FME7 and self.banked:
             return not r[_F7_MIRROR] & 1
         if self.vrc:
@@ -1415,6 +1453,8 @@ class Tracer:
         if self.n163:
             v = (self.mreg if regs is None else regs)[_N_NT + k]
             return v & 1 if v >= 0xe0 or not self.chr else 8 + v % (len(self.chr) >> 10)
+        if self.mapper == X1_005:
+            return (self.mreg if regs is None else regs)[_X_CHR + (k >> 1)] >> 7
         if self.mapper in TXS_NT and self.banked:
             # The board decodes a nametable fetch like a pattern fetch at
             # the same address less $2000: bit 7 of the CHR register that
@@ -1546,7 +1586,7 @@ class Tracer:
             else:
                 return
         elif m in MMC3_LIKE:
-            if m == 206:                    # Namco 108: no modes, mirroring or IRQ
+            if m in N108:
                 if addr >= 0xa000:
                     return
                 if not addr & 1:
@@ -1578,6 +1618,15 @@ class Tracer:
                 return
         elif m == 2:
             r[0] = val
+        elif m == HC161:                    # CCCC MPPP
+            r[0] = val & 7
+            r[1] = val >> 3 & 1
+            r[9] = val >> 4                 # CHR bank
+        elif m == VRC1:
+            i = (addr >> 12) - 8
+            if i in (3, 5):
+                return
+            r[(0, 3, 1, 0, 2, 0, 4, 5)[i]] = val & 0x0f
         elif m == 71:
             if addr < 0xc000:
                 return
@@ -1598,9 +1647,10 @@ class Tracer:
             r[9] = val & 3
         elif m in (34, 241):             # BNROM; 241 is the same with work RAM
             r[0] = val
-        elif m == MMC2:
-            # $a000 PRG bank, $b000/$c000 CHR $0000 for latch FD/FE,
-            # $d000/$e000 CHR $1000 for latch FD/FE, $f000 mirroring.
+        elif m in CHR_LATCH:
+            # $a000 PRG bank (MMC2: 8 KB, MMC4: 16 KB), $b000/$c000 CHR
+            # $0000 for latch FD/FE, $d000/$e000 CHR $1000 for latch FD/FE,
+            # $f000 mirroring.
             if addr < 0xa000:
                 return
             i = (addr >> 12) - 0xa
@@ -1628,6 +1678,25 @@ class Tracer:
         else:
             return                          # MMC5: ROM writes do nothing
         self._remap()
+
+    def _x1_write(self, addr, val):
+        """A write to $6000-$7fff on the Taito X1-005."""
+        r = self.mreg
+        if addr >= 0x7f00:
+            if r[_X_RAM] == 0xa3:           # 128 bytes, seen twice
+                self.mem[addr & ~0x80] = self.mem[addr | 0x80] = val
+        elif addr & 0xff70 == 0x7e70:
+            i = addr & 15
+            if i < 6:
+                r[_X_CHR + i] = val
+            elif i in (8, 9):
+                r[_X_RAM] = val
+                return
+            elif i >= 10:
+                r[_X_PRG + (i - 10 >> 1)] = val & 0x3f
+            else:
+                return                      # $7ef6: mapper 80's mirroring
+            self._remap()
 
     def _dmc_mark(self):
         """Log the sample the DMC channel is about to play as data read
@@ -1722,7 +1791,7 @@ class Tracer:
             setattr(self, k, val)
         self.mem[:0x800] = ram
         extra = snap[-1] if len(snap) > 7 and isinstance(snap[-1], dict) else {}
-        self.nt_active = extra.get('nt_active', self.mapper in TXS_NT or self.mapper in CYCLE_IRQ)
+        self.nt_active = extra.get('nt_active', self.mapper in TXS_NT + (X1_005,) or self.mapper in CYCLE_IRQ)
         self.rambo = list(extra.get('rambo', (0, 0, 0)))
         self._nt_mode = extra.get('nt_mode')
         self.dmc_irq = extra.get('dmc_irq', False)
@@ -1905,14 +1974,14 @@ class Tracer:
         # a sprite-0 hit, late in its line).
         f7 = self.cycle_irq
         self._mask_next = 0 if (self.mapper in MMC3_LIKE or mmc5 or f7
-                                or self.mapper == MMC2) else 1
-        if self.mapper in MMC3_LIKE or mmc5 or f7 or self.mapper == MMC2:
+                                or self.mapper in CHR_LATCH) else 1
+        if self.mapper in MMC3_LIKE or mmc5 or f7 or self.mapper in CHR_LATCH:
             self.scroll_log = [(0, self.scx, self.scy,
                                 self.sc_nt, self.ctrl)]
             # Scanline by scanline, so the MMC3 counter can raise its IRQ
-            # at the right point in the frame. (MMC2 has no IRQ; its games
-            # split the screen on sprite 0 and switch CHR banks there, so
-            # the lines are kept to log where.)
+            # at the right point in the frame. (MMC2 and MMC4 have no
+            # IRQ; their games split the screen on sprite 0 and switch CHR
+            # banks there, so the lines are kept to log where.)
             # The sprite-0 hit is looked for at the start of each line
             # sprite 0 is on (line l draws screen line l - 1), with the PPU
             # as it is then, and comes at its pixel part of the way along.
@@ -1954,7 +2023,7 @@ class Tracer:
                     self._frame_top()
                 self.cur_line = line
                 mmc3 = not mmc5 and not (self.mapper in RAMBO1 and self.banked) \
-                    and self.mapper != MMC2
+                    and self.mapper not in CHR_LATCH
                 if self.irq_en and self.mapper in RAMBO1:
                     late_irq = True
                     # (and so a PPUMASK write shows a line later, as the
@@ -2286,6 +2355,8 @@ class Tracer:
                 # VRC2's one-bit latch; the other lines are not driven.
                 # (Some games test it. FCEUmm has only open bus here.)
                 return (self.bus & 0xfe) | self.mreg[_V_LATCH]
+            if self.mapper == X1_005 and addr >= 0x7f00 and self.mreg[_X_RAM] == 0xa3:
+                return self.mem[addr]
         elif addr >= 0x5000 and self.mapper == MMC5 and self.banked:
             return self._mmc5_read(addr)
         elif addr >= 0x4800 and self.n163:
@@ -2409,6 +2480,8 @@ class Tracer:
         """CHR ROM offset that PPU address a ($0000-$1fff) maps to."""
         ch, r, m = self.chr, self.mreg, self.mapper
         n = len(ch)
+        if m == 76:                             # Namco 108 wired for four 2 KB banks
+            return ((r[3 + (a >> 11)] & 0x3f) * 0x800 + (a & 0x7ff)) % n
         if m in MMC3_LIKE:
             if r[0] & 0x80:
                 a ^= 0x1000
@@ -2430,11 +2503,19 @@ class Tracer:
             if r[2] & 0x10:
                 return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
             return ((r[3] & 0x1e) * 0x1000 + a) % n
-        if m in (11, 66, 79, 113):
+        if m in (11, 66, 79, 113, HC161):
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
-        if m == MMC2 and self.banked:
+        if m == VRC1:
+            h = a >> 12
+            bank = r[_K_CHR + h] | (r[_K_MODE] << (3 - h) & 0x10)
+            return (bank * 0x1000 + (a & 0xfff)) % n
+        if m == X1_005:
+            if a < 0x1000:
+                return ((r[_X_CHR + (a >> 11)] & 0x7e) * 0x400 + (a & 0x7ff)) % n
+            return (r[_X_CHR + 2 + ((a - 0x1000) >> 10)] * 0x400 + (a & 0x3ff)) % n
+        if m in CHR_LATCH and self.banked:
             # Each 4 KB half has two banks; its latch (r[6], r[7]: 0 = FD,
             # 1 = FE) picks one. The PPU flips the latches as it draws
             # (see lab.py's renderer); the tracer itself does not fetch
@@ -2740,6 +2821,8 @@ class Tracer:
                 self._fcg_write(addr, val)
             elif self.mapper == 22 and addr < 0x7000:
                 self.mreg[_V_LATCH] = val & 1
+            elif self.mapper == X1_005:
+                self._x1_write(addr, val)
             if 0x7ffd <= addr <= 0x7fff and self.mapper == 34 and self.chr:
                 # NINA-001: $7ffd the 32 KB PRG bank, $7ffe and $7fff the
                 # 4 KB CHR banks at PPU $0000 and $1000.
@@ -3702,11 +3785,13 @@ def genie_offsets(addr, size, mapper=None):
     """PRG offsets that can appear at CPU address addr ($8000-$ffff)."""
     if size <= 0x8000:
         return [(addr - 0x8000) % size]
-    if mapper in (2, 30, 71, 16, 157, 159) and addr >= 0xc000:      # UxROM: last 16 KB fixed
+    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159) and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper in MMC3_LIKE and addr >= 0xe000:        # MMC3: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper in CYCLE_IRQ and mapper not in FCG and addr >= 0xe000:        # FME-7, VRC: last 8 KB fixed
+        return [size - 0x2000 + (addr & 0x1fff)]
+    if mapper in PRG8X3 and addr >= 0xe000:            # last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper == MMC2 and addr >= 0xa000:             # MMC2: last 24 KB fixed
         return [size - 0x6000 + (addr - 0xa000)]
@@ -3714,7 +3799,7 @@ def genie_offsets(addr, size, mapper=None):
     # in any slot (even $e000, though games mostly leave the last there).
     if mapper in (7, 11, 66, 34, 241):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
-    if mapper in (1, 2, 30, 71) + FCG:                      # 16 KB windows
+    if mapper in (1, 2, 30, 71, MMC4, HC161) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
     return list(range(addr & 0x1fff, size, 0x2000))
 
