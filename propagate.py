@@ -103,7 +103,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('nes', help='the NES output directory (json/, labels/)')
     ap.add_argument('--sources', nargs='+', required=True)
-    ap.add_argument('--only', help='only targets whose slug contains this')
+    ap.add_argument('--only', help='only this slug; if no game has it, every slug that contains it')
     ap.add_argument('--write', action='store_true')
     ap.add_argument('--verbose', action='store_true')
     args = ap.parse_args()
@@ -125,9 +125,11 @@ def main():
         print(f'source {slug}: {n} named routines indexed', file=sys.stderr)
 
     total = collections.Counter()
+    exact = args.only and os.path.exists(f'{args.nes}/json/{args.only}.json')
     for path in sorted(glob.glob(f'{args.nes}/json/*.json')):
         tslug = os.path.basename(path)[:-5]
-        if tslug in ('results',) or (args.only and args.only not in tslug):
+        if tslug in ('results',) or (exact and tslug != args.only) or \
+                (args.only and args.only not in tslug):
             continue
         try:
             doc = load(path)
