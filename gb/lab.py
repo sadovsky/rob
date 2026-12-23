@@ -22,6 +22,7 @@ A script is a list of steps separated by spaces:
     hold:C0A0=FF    keep rewriting those bytes every frame until `release`
     movie:run.bk2   play a movie; movie:run.bk2:100-2000 plays those frames
     power           the Power button (a Game Boy has no reset button)
+    (A*2 idle*2)*50 a group repeated N times (groups nest; no count means once)
 
 Addresses are bus addresses (C0A0, FF8A); ROM is bank:address (03:4A2F).
 --listing game.json names addresses in the output. States are files written by
@@ -31,6 +32,7 @@ import argparse
 import json
 import os
 import random
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,7 +43,13 @@ from gambatte import Core, pad, rom_addr  # noqa: E402
 
 def steps(script):
     """Yield ("pad", value, frames, length) / ("poke", addr, bytes) / ("hold", addr, bytes) /
-    ("release",) / ("power",) for a script string."""
+    ("release",) / ("power",) for a script string. `(...)*N` repeats a group N times."""
+    while True:
+        # an innermost group that starts a token, so a movie path with brackets in it is left alone
+        m = re.search(r'(?<![^\s(])\(([^()]*)\)(?:\*(\d+))?(?=[\s)]|$)', script)
+        if not m:
+            break
+        script = script[:m.start()] + " ".join([m[1]] * int(m[2] or 1)) + script[m.end():]
     for tok in script.split():
         if tok.startswith("poke:") or tok.startswith("hold:"):
             addr, _, val = tok[5:].partition("=")
