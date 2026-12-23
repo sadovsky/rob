@@ -354,6 +354,8 @@ class Core:
         return C.string_at(p, n) if n else b""
 
     def u8(self, addr):
+        if 0xC000 <= addr < 0xD000:                 # not over the bus: during sprite DMA that gives the byte being copied
+            return self.area("wram")[0][addr - 0xC000]
         return self.lib.gambatte_cpuread(self.g, addr & 0xFFFF)
 
     def u16(self, addr):
