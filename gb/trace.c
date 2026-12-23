@@ -150,19 +150,41 @@ static int after_call(uint32_t off)
     return 0;
 }
 
+/* Where interrupts broke in. Some games leave one with `ei` and a plain `ret`: that is a return, not a jump. */
+static uint16_t broke_at[8];
+static int nbroke;
+
+static void interrupt_entry(void)
+{
+    int r[10], sp;
+    gambatte_getregs(gb, r);
+    sp = r[1] & 0xffff;
+    if (nbroke == 8) memmove(broke_at, broke_at + 1, 7 * sizeof broke_at[0]), nbroke--;
+    broke_at[nbroke++] = gambatte_cpuread(gb, sp) | gambatte_cpuread(gb, (sp + 1) & 0xffff) << 8;
+}
+
+static int back_from_interrupt(void)
+{
+    int i;
+    for (i = nbroke - 1; i >= 0; i--)
+        if (broke_at[i] == cur_pc) { nbroke = i; return 1; }
+    return 0;
+}
+
 /* The instruction at prev_off has run and control is now at cur_off. */
 static void transition(void)
 {
     uint8_t op;
     uint32_t to = (uint32_t)cur_off, target;
+    if (cur_pc >= 0x40 && cur_pc <= 0x60 && !(cur_pc & 7)) { interrupt_entry(); return; }     /* most likely an interrupt */
     if (prev_off < 0 || cur_off < 0) return;
-    if (cur_pc >= 0x40 && cur_pc <= 0x60 && !(cur_pc & 7)) return;     /* most likely an interrupt */
     op = rom[prev_off];
+    if (op == 0xd9) back_from_interrupt();                              /* reti */
     if (op == 0xe9) {                                                   /* jp hl */
         cdl[to] |= TARGET;
         add_edge(prev_off, to, INDIRECT);
     } else if (op == 0xc9 || op == 0xc0 || op == 0xc8 || op == 0xd0 || op == 0xd8) {
-        if (to != (uint32_t)prev_off + 1 && !after_call(to)) {          /* ret used as a jump */
+        if (!back_from_interrupt() && to != (uint32_t)prev_off + 1 && !after_call(to)) {          /* ret used as a jump */
             cdl[to] |= TARGET;
             add_edge(prev_off, to, INDIRECT);
         }

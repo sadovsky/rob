@@ -24,6 +24,7 @@ import zipfile
 
 A, B, SELECT, START, RIGHT, LEFT, UP, DOWN = (1 << i for i in range(8))
 _BK2 = {"Up": UP, "Down": DOWN, "Left": LEFT, "Right": RIGHT, "Start": START, "Select": SELECT, "B": B, "A": A}
+_BK2.update({"P1 " + k: v for k, v in list(_BK2.items())})      # GBHawk's names
 _ORDER = [(UP, "U"), (DOWN, "D"), (LEFT, "L"), (RIGHT, "R"), (START, "S"), (SELECT, "s"), (B, "B"), (A, "A")]
 FRAME_MODES = {0: "vblank", 1: "equal", 2: "user"}
 CONSOLE_MODES = {0: "auto", 1: "gb", 2: "gbc", 3: "gba", 4: "sgb2"}
@@ -70,10 +71,12 @@ def load(path):
         for ch, key in zip(chars, keys):
             if ch == ".":
                 continue
-            if key == "Power":
+            if key in ("Power", "P1 Power"):
                 power = True
+            elif key in _BK2:
+                v |= _BK2[key]
             else:
-                v |= _BK2.get(key, 0)
+                raise ValueError("%s: a key this loader does not know is pressed: %r" % (path, key))
         frames.append("power" if power else (v, length))
     return frames, info
 
