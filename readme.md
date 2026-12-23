@@ -379,7 +379,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and nine of those were then annotated in depth by experiment with
+Seven hundred and ten of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -490,25 +490,26 @@ Adventures in Numberland, Mickey's Safari in Letterland, Micro Machines,
 Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's
 Punch-Out!!, Millipede, Milon's Secret Castle, The Miracle Piano Teaching
 System, Mission Cobra, Mission: Impossible, Moeru! Oniisan, Monster in My
-Pocket, Monster Party, Monster Truck Rally, Moon Ranger, Motor City
-Patrol, Mr. Gimmick, Ms. Pac-Man, Muppet Adventure: Chaos at the Carnival,
-The Mutant Virus, Mystery Quest, NARC, NES Open Tournament Golf, NES Play
-Action Football, New Ghostbusters II, The New Zealand Story, NFL Football,
-A Nightmare on Elm Street, Nightshade, Ninja Crusaders, Ninja Gaiden,
-Ninja Gaiden II, Ninja Gaiden III, Ninja Kid, Nintendo World Cup, Noah's
-Ark, Nobunaga's Ambition, Nobunaga's Ambition II, North & South, Operation
-Secret Storm, Operation Wolf, Over Horizon, Overlord, P'radikus Conflict,
-P.O.W.: Prisoners of War, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant,
-Paperboy, Paperboy 2, Parasol Stars: The Story of Bubble Bobble III,
-Parodius, Pesterminator: The Western Exterminator, Peter Pan & The
-Pirates, Phantom Fighter, Pictionary, Pinball, Pinball Quest, Pinbot, Pipe
-Dream, Pirates!, Platoon, Popeye, Power Blade, Power Blade 2, Power Punch
-II, Predator, Prince of Persia, Princess Tomato in the Salad Kingdom, Pro
-Sport Hockey, Pro Wrestling, Punch-Out!!, The Punisher, Puss 'n Boots:
-Pero's Great Adventure, Puzznic, Q*bert, Qix, R.B.I. Baseball, R.B.I.
-Baseball 2, R.B.I. Baseball 3, R.C. Pro-Am, R.C. Pro-Am II, Race America,
-Racket Attack, Rad Racer, Rad Racer II, Raid 2020, Raid on Bungeling Bay,
-Rainbow Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo, Rampage,
+Pocket, Monster Party, Monster Truck Rally, Moon Crystal, Moon Ranger,
+Motor City Patrol, Mr. Gimmick, Ms. Pac-Man, Muppet Adventure: Chaos at
+the Carnival, The Mutant Virus, Mystery Quest, NARC, NES Open Tournament
+Golf, NES Play Action Football, New Ghostbusters II, The New Zealand
+Story, NFL Football, A Nightmare on Elm Street, Nightshade, Ninja
+Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Ninja Kid,
+Nintendo World Cup, Noah's Ark, Nobunaga's Ambition, Nobunaga's Ambition
+II, North & South, Operation Secret Storm, Operation Wolf, Over Horizon,
+Overlord, P'radikus Conflict, P.O.W.: Prisoners of War, Pac-Man,
+Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2, Parasol
+Stars: The Story of Bubble Bobble III, Parodius, Pesterminator: The
+Western Exterminator, Peter Pan & The Pirates, Phantom Fighter,
+Pictionary, Pinball, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon,
+Popeye, Power Blade, Power Blade 2, Power Punch II, Predator, Prince of
+Persia, Princess Tomato in the Salad Kingdom, Pro Sport Hockey, Pro
+Wrestling, Punch-Out!!, The Punisher, Puss 'n Boots: Pero's Great
+Adventure, Puzznic, Q*bert, Qix, R.B.I. Baseball, R.B.I. Baseball 2,
+R.B.I. Baseball 3, R.C. Pro-Am, R.C. Pro-Am II, Race America, Racket
+Attack, Rad Racer, Rad Racer II, Raid 2020, Raid on Bungeling Bay, Rainbow
+Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo, Rampage,
 Rampart, The Ren & Stimpy Show: Buckaroo$!, Renegade, Rescue: The Embassy
 Mission, Ring King, River City Ransom, Road Fighter, Road Runner,
 RoadBlasters, Robin Hood: Prince of Thieves, Robo Warrior, RoboCop,
