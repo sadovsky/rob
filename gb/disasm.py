@@ -158,6 +158,7 @@ class Listing:
             (self.far if kind == FAR else self.ind).setdefault(f, set()).add(t)
         self.targets = set(t for ts in self.ind.values() for t in ts)
         self.table_callees_trace = set()
+        self.inline_args = {}       # routine -> bytes of arguments its callers put after the call
         self.table_callees_static = set()
         self.noreturn = set()       # call instructions that do not come back (inline data follows)
         self.switchers_given = set(parse(s) for s in self.labels.get("_meta", {}).get("bank_switch", []))
@@ -287,6 +288,9 @@ class Listing:
                     break
                 nxt = a + ins.size
                 if ins.flow in ("call", "rst") and t is not None:
+                    if t in self.inline_args:
+                        a = nxt + self.inline_args[t]
+                        continue
                     if t in self.table_callees:
                         self._table(nxt, a, tier, work)
                         break
@@ -397,7 +401,7 @@ class Listing:
                 if self._deferred[k] not in self.ins:
                     self._descend([self._deferred[k]], FLOW, strict=1, min_count=1)
                 k += 1
-            tj = self._static_table_callees() - self.table_callees
+            tj = self._static_table_callees() - self.table_callees - set(self.inline_args)
             sw = self._static_switchers() - self.switchers
             stops = set(self.tgt.values()) - self._stops
             if not tj and not sw and not stops:
@@ -416,7 +420,7 @@ class Listing:
         the routine's `jp hl` went, it is a table jump; otherwise the call just
         does not come back to that byte."""
         rom = self.rom
-        votes = {}
+        votes, gaps = {}, {}
         for a in self._ran:
             op = rom[a]
             if op == 0xCD or (op & 0xE7) == 0xC4:
@@ -442,8 +446,19 @@ class Listing:
                 w = rom[r] | rom[r + 1] << 8
                 if any(x in self.targets for x in self.ind_targets_by_bus.get(w, ())):
                     v[2] += 1
+                n = next((k for k in range(1, 5) if r + k in self._ran), None)
+                if n and w == bus(r + n):
+                    n = -1                      # a table whose first entry is the code right behind it
+                gaps.setdefault(t, []).append(n)
+        for t, ns in gaps.items():
+            # The callers go on after the same few bytes: they are arguments (a far
+            # call's address and bank, say), not a table. None: that call never came back.
+            back = [n for n in ns if n]
+            if len(back) >= 3 and back[0] > 0 and len(set(back)) == 1 and \
+                    len(back) * 4 >= len(ns) * 3 and not votes[t][0]:
+                self.inline_args[t] = back[0]
         for t, (ret, data, jump) in votes.items():
-            if data and not ret and jump:
+            if data and not ret and jump and t not in self.inline_args:
                 self.table_callees_trace.add(t)
 
     def _static_switchers(self):
