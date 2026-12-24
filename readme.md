@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and twenty-two of those were then annotated in depth by experiment with
+Eight hundred and twenty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -538,11 +538,11 @@ Plug-Thru Cart), R.B.I. Baseball, R.B.I. Baseball 2, R.B.I. Baseball 3,
 R.C. Pro-Am, R.C. Pro-Am II, Race America, Racket Attack, Rad Racer, Rad
 Racer II, Radia Senki: Reimei Hen, Raid 2020, Raid on Bungeling Bay,
 Rainbow Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo, Rampage,
-Rampart, The Ren & Stimpy Show: Buckaroo$!, Renegade, Rescue: The Embassy
-Mission, Ring King, River City Ransom, Road Fighter, Road Runner,
-RoadBlasters, Robin Hood: Prince of Thieves, Robo Warrior, RoboCop,
-RoboCop 2, RoboCop 3, Robodemons, Rock 'n Ball, Rocket Ranger, The
-Rocketeer, Rockin' Kats, Rod Land, Roger Clemens' MVP Baseball,
+Rampart, Remote Control, The Ren & Stimpy Show: Buckaroo$!, Renegade,
+Rescue: The Embassy Mission, Ring King, River City Ransom, Road Fighter,
+Road Runner, RoadBlasters, Robin Hood: Prince of Thieves, Robo Warrior,
+RoboCop, RoboCop 2, RoboCop 3, Robodemons, Rock 'n Ball, Rocket Ranger,
+The Rocketeer, Rockin' Kats, Rod Land, Roger Clemens' MVP Baseball,
 Rollerball, Rollerblade Racer, RollerGames, Rolling Thunder, Rolling
 Thunder (Japan), Romance of the Three Kingdoms, Romance of the Three
 Kingdoms II, Rush'n Attack, Rygar, S.C.A.T.: Special Cybernetic Attack
