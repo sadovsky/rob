@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and fifty-three of those were then annotated in depth by experiment with
+Seven hundred and fifty-four of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -572,14 +572,14 @@ Uncharted Waters, Uninvited, The Untouchables, Urban Champion, Ushio to
 Tora, Vegas Dream, Venice Beach Volleyball, Vice: Project Doom,
 Videomation, Vindicators, Volleyball, Wacky Races, The Wall Street Kid,
 Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey, Wayne's
-World, Werewolf: The Last Warrior, Where in Time Is Carmen Sandiego?, Who
-Framed Roger Rabbit, Whomp 'Em, Widget, Wild Gunman, Willow, Winter Games,
-Wizardry: Proving Grounds of the Mad Overlord, Wizardry: The Knight of
-Diamonds, Wizards & Warriors, Wizards & Warriors III, Wolverine, World
-Champ, World Class Track Meet, World Games, Wrath of the Black Manta,
-Wrecking Crew, Wurm: Journey to the Center of the Earth, WWF King of the
-Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz, Yo! Noid,
-Yoshi, Yoshi's Cookie, Youkai Douchuuki, The Young Indiana Jones
+World, Werewolf: The Last Warrior, Where in Time Is Carmen Sandiego?,
+Where's Waldo?, Who Framed Roger Rabbit, Whomp 'Em, Widget, Wild Gunman,
+Willow, Winter Games, Wizardry: Proving Grounds of the Mad Overlord,
+Wizardry: The Knight of Diamonds, Wizards & Warriors, Wizards & Warriors
+III, Wolverine, World Champ, World Class Track Meet, World Games, Wrath of
+the Black Manta, Wrecking Crew, Wurm: Journey to the Center of the Earth,
+WWF King of the Ring, WWF Steel Cage Challenge, Xenophobe, Xevious, Xexyz,
+Yo! Noid, Yoshi, Yoshi's Cookie, Youkai Douchuuki, The Young Indiana Jones
 Chronicles, Yume Penguin Monogatari, Zanac, Zelda II: The Adventure of
 Link, Zen: Intergalactic Ninja, Zoda's Revenge: StarTropics II, Zombie
 Nation.
