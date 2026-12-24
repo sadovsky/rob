@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and twenty-nine of those were then annotated in depth by experiment with
+Eight hundred and thirty of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -399,27 +399,27 @@ Special: Boku Dracula-kun, Al Unser Jr. Turbo Racing, Aladdin, Alfred
 Chicken, Alien 3, Alien Syndrome, All-Pro Basketball, Alpha Mission,
 Amagon, American Gladiators, Anticipation, Arabian Dream Scheherazade,
 Arch Rivals, Archon, Arkanoid, Arkista's Ring, Armadillo, Asterix,
-Astyanax, Athena, Atlantis no Nazo, Attack of the Killer Tomatoes, Aussie
-Rules Footy, Baby Boomer, Back to the Future, Back to the Future Part II &
-III, Bad Dudes, Bad News Baseball, Bad Street Brawler, Balloon Fight,
-Bandit Kings of Ancient China, Barbie, The Bard's Tale, Barker Bill's
-Trick Shooting, Base Wars, Baseball, Baseball Simulator 1.000, Baseball
-Stars, Baseball Stars II, Bases Loaded, Bases Loaded 3, Bases Loaded 4,
-Bases Loaded II, Batman, Batman Returns, Batman: Return of the Joker,
-Battle Chess, The Battle of Olympus, Battle Tank, Battleship, Battletoads,
-Battletoads & Double Dragon, Beauty and the Beast, Bee 52, Beetlejuice,
-Best of the Best: Championship Karate, Bible Adventures, Big Bird's Hide
-and Speak, Big Nose Freaks Out, Big Nose Freaks Out (Aladdin), Big Nose
-the Caveman, Bigfoot, Bikkuri Nekketsu Shin Kiroku, Bill & Ted's Excellent
-Video Game Adventure, Bill Elliott's NASCAR Challenge, Binary Land, Bionic
-Commando, The Black Bass, Blades of Steel, Blaster Master, The Blue
-Marlin, The Blues Brothers, Bo Jackson Baseball, Bokosuka Wars, Bomberman,
-Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His Blob, Bram
-Stoker's Dracula, BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky
-O'Hare, The Bugs Bunny Birthday Blowout, The Bugs Bunny Crazy Castle, Bump
-'n' Jump, Burai Fighter, BurgerTime, Cabal, Caesar's Palace, California
-Games, Capcom's Gold Medal Challenge '92, Captain America and the
-Avengers, Captain Planet and the Planeteers, Captain SkyHawk, Captain
+Astyanax, Athena, Athletic World, Atlantis no Nazo, Attack of the Killer
+Tomatoes, Aussie Rules Footy, Baby Boomer, Back to the Future, Back to the
+Future Part II & III, Bad Dudes, Bad News Baseball, Bad Street Brawler,
+Balloon Fight, Bandit Kings of Ancient China, Barbie, The Bard's Tale,
+Barker Bill's Trick Shooting, Base Wars, Baseball, Baseball Simulator
+1.000, Baseball Stars, Baseball Stars II, Bases Loaded, Bases Loaded 3,
+Bases Loaded 4, Bases Loaded II, Batman, Batman Returns, Batman: Return of
+the Joker, Battle Chess, The Battle of Olympus, Battle Tank, Battleship,
+Battletoads, Battletoads & Double Dragon, Beauty and the Beast, Bee 52,
+Beetlejuice, Best of the Best: Championship Karate, Bible Adventures, Big
+Bird's Hide and Speak, Big Nose Freaks Out, Big Nose Freaks Out (Aladdin),
+Big Nose the Caveman, Bigfoot, Bikkuri Nekketsu Shin Kiroku, Bill & Ted's
+Excellent Video Game Adventure, Bill Elliott's NASCAR Challenge, Binary
+Land, Bionic Commando, The Black Bass, Blades of Steel, Blaster Master,
+The Blue Marlin, The Blues Brothers, Bo Jackson Baseball, Bokosuka Wars,
+Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His
+Blob, Bram Stoker's Dracula, BreakThru, Bubble Bobble, Bubble Bobble Part
+2, Bucky O'Hare, The Bugs Bunny Birthday Blowout, The Bugs Bunny Crazy
+Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal, Caesar's Palace,
+California Games, Capcom's Gold Medal Challenge '92, Captain America and
+the Avengers, Captain Planet and the Planeteers, Captain SkyHawk, Captain
 Tsubasa, Casino Kid, Casino Kid 2, Castelian, Castle of Deceit, Castle of
 Dragon, Castlequest, Castlevania, Castlevania II: Simon's Quest,
 Castlevania III: Dracula's Curse, Caveman Games, Chack'n Pop, Challenge of
