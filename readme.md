@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and sixteen of those were then annotated in depth by experiment with
+Eight hundred and seventeen of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -545,23 +545,23 @@ RollerGames, Rolling Thunder, Rolling Thunder (Japan), Romance of the
 Three Kingdoms, Romance of the Three Kingdoms II, Rush'n Attack, Rygar,
 S.C.A.T.: Special Cybernetic Attack Team, Sanma no Meitantei, Secret Scout
 in the Temple of Demise, Section Z, Seicross, Sesame Street 1-2-3, Sesame
-Street Countdown, Shadow of the Ninja, Shadowgate, Shatterhand, Shingen
-the Ruler, Shinobi, Shockwave, Shooting Range, Side Pocket, Silent
-Assault, Silent Service, Silkworm, Silver Surfer, The Simpsons: Bart vs.
-the Space Mutants, The Simpsons: Bart vs. the World, The Simpsons: Bartman
-Meets Radioactive Man, Skate or Die 2: The Search for Double Trouble,
-Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom, Smash T.V., The
-Smurfs, Snake Rattle 'n' Roll, Snake's Revenge, Snoopy's Silly Sports
-Spectacular, Snow Bros., Soccer, Solar Jetman: Hunt for the Golden
-Warpship, Solomon's Key, Solstice, Space Shuttle Project, Spelunker,
-Spelunker II: Yuusha e no Chousen, Spider-Man: Return of the Sinister Six,
-Splatterhouse: Wanpaku Graffiti, Spot: The Video Game, Spy Hunter, Spy vs.
-Spy, Sqoon, Stack-Up, Stadium Events, Stanley: The Search for Dr.
-Livingston, Star Force, Star Soldier, Star Trek: 25th Anniversary, Star
-Trek: The Next Generation, Star Voyager, Star Wars, Star Wars: The Empire
-Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger, Street
-Cop, Street Fighter 2010, Strider, Stunt Kids, Summer Carnival '92 -
-Recca, Super C, Super Cars, Super Dodge Ball, Super Glove Ball, Super
+Street A-B-C, Sesame Street Countdown, Shadow of the Ninja, Shadowgate,
+Shatterhand, Shingen the Ruler, Shinobi, Shockwave, Shooting Range, Side
+Pocket, Silent Assault, Silent Service, Silkworm, Silver Surfer, The
+Simpsons: Bart vs. the Space Mutants, The Simpsons: Bart vs. the World,
+The Simpsons: Bartman Meets Radioactive Man, Skate or Die 2: The Search
+for Double Trouble, Skate or Die!, Ski or Die, Sky Kid, Sky Shark, Slalom,
+Smash T.V., The Smurfs, Snake Rattle 'n' Roll, Snake's Revenge, Snoopy's
+Silly Sports Spectacular, Snow Bros., Soccer, Solar Jetman: Hunt for the
+Golden Warpship, Solomon's Key, Solstice, Space Shuttle Project,
+Spelunker, Spelunker II: Yuusha e no Chousen, Spider-Man: Return of the
+Sinister Six, Splatterhouse: Wanpaku Graffiti, Spot: The Video Game, Spy
+Hunter, Spy vs. Spy, Sqoon, Stack-Up, Stadium Events, Stanley: The Search
+for Dr. Livingston, Star Force, Star Soldier, Star Trek: 25th Anniversary,
+Star Trek: The Next Generation, Star Voyager, Star Wars, Star Wars: The
+Empire Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger,
+Street Cop, Street Fighter 2010, Strider, Stunt Kids, Summer Carnival '92
+- Recca, Super C, Super Cars, Super Dodge Ball, Super Glove Ball, Super
 Jeopardy!, Super Mario Bros., Super Mario Bros. / Duck Hunt, Super Mario
 Bros. / Duck Hunt / World Class Track Meet, Super Mario Bros. 2, Super
 Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
