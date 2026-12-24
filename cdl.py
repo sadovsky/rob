@@ -198,7 +198,7 @@ N108 = (206, 76)                            # Namco 108: no modes, mirroring reg
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 185, 206, 76, 232)
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 184, 185, 206, 76, 232)
 BANK32 = (7, 11, 34, 241, 66, 79, 113)           # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
 MMC4 = 10                                   # FxROM: MMC2 with 16 KB at $8000 and work RAM
@@ -206,6 +206,8 @@ CHR_LATCH = (MMC2, MMC4)
 VRC1 = 75                                   # Konami VRC1: 8 KB PRG and 4 KB CHR banks, no IRQ
 X1_005 = 207                                # Taito X1-005, CHR bank bit 7 picking the nametable
 PRG8X3 = (VRC1, X1_005)                     # $8000, $a000 and $c000 switch, no IRQ
+J87 = 87                                    # Jaleco and Konami: CNROM with its register at $6000
+SUNSOFT1 = 184                              # Sunsoft-1: two 4 KB CHR banks, register at $6000
 HC161 = 78                                  # Irem and Jaleco discrete board (see vrc_submapper)
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
 FME7 = 69                                   # Sunsoft FME-7: ROM or RAM at $6000, cycle IRQ
@@ -225,7 +227,7 @@ BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
-NO_WRAM = (2, 7, 9, 11, 21, 22, 24, 66, 71, 75, 76, 78, 79, 113, 119, 206, 207, 232)
+NO_WRAM = (2, 7, 9, 11, 21, 22, 24, 66, 71, 75, 76, 78, 79, 87, 113, 119, 184, 206, 207, 232)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -617,6 +619,8 @@ class Tracer:
             self.chr = bytearray(chr_rom) + bytearray(0x2000)
         n = min(len(chr_rom), 0x2000)       # CNROM powers up on bank 0
         self.vram[:n] = chr_rom[:n]
+        if mapper == SUNSOFT1 and chr_rom:
+            self.vram[0x1000:0x2000] = self._sunsoft1_half(4)
         self.cnrom_bank = 0                 # CHR offset of the CNROM-style bank in vram
         self.chr_ctx = None                 # MMC5: 'bg'/'spr' while lab.py draws
         self.chr_data = bytearray(len(chr_rom))   # 1 = CHR ROM byte the CPU read via $2007
@@ -754,6 +758,8 @@ class Tracer:
         self.mreg = [0] * 10
         self.one_screen = (self.mapper in (1, 7) + CYCLE_IRQ
                            or self.mapper == HC161 and self.submapper != 3) and self.banked
+        if self.mapper == SUNSOFT1:
+            self.mreg[9] = 4
         self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
         if self.fds:
             # The RAM adapter powers up with its 32 KB of RAM clear (as in
@@ -1848,7 +1854,7 @@ class Tracer:
                 if self.chr[b:b + 0x2000] == bytes(vram[:0x2000]):
                     self.cnrom_bank = b
                     break
-            if not self.banked:
+            if not self.banked and self.mapper != SUNSOFT1:
                 self.mreg[8] = self.cnrom_bank >> 13
         self.oam[:] = oam
         self.pad_shift = list(shift)
@@ -2507,6 +2513,8 @@ class Tracer:
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
+        if m == SUNSOFT1:
+            return (r[8 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
         if m == VRC1:
             h = a >> 12
             bank = r[_K_CHR + h] | (r[_K_MODE] << (3 - h) & 0x10)
@@ -2823,6 +2831,10 @@ class Tracer:
                 self.mreg[_V_LATCH] = val & 1
             elif self.mapper == X1_005:
                 self._x1_write(addr, val)
+            elif self.mapper == J87 and self.chr:
+                self._cnrom_write(val >> 1 & 1 | val << 1 & 2)      # the two bits are crossed
+            elif self.mapper == SUNSOFT1 and self.chr:
+                self._sunsoft1_write(val)
             if 0x7ffd <= addr <= 0x7fff and self.mapper == 34 and self.chr:
                 # NINA-001: $7ffd the 32 KB PRG bank, $7ffe and $7fff the
                 # 4 KB CHR banks at PPU $0000 and $1000.
@@ -2846,15 +2858,37 @@ class Tracer:
                 self.f7_pending = ('lo' if addr < 0x5800 else 'hi', val)
         elif 0x5000 <= addr < 0x6000 and self.mapper == MMC5 and self.banked:
             self._mmc5_write(addr, val)
-        elif addr >= 0x8000 and len(self.chr) > 0x2000:
+        elif addr >= 0x8000 and len(self.chr) > 0x2000 and self.mapper not in (J87, SUNSOFT1):
             # CNROM: any write to ROM selects the 8 KB CHR bank.
-            bank = (val % (len(self.chr) // 0x2000)) * 0x2000
-            self.vram[:0x2000] = self.chr[bank:bank + 0x2000]
-            self.cnrom_bank = bank
-            self.mreg[9] = 0
-            self.mreg[8] = bank >> 13           # for the renderer's bank log
-            if self.cur_line >= 0:              # switched mid-picture
-                self.bank_log.append((self.cur_line + self._bank_next, tuple(self.mreg)))
+            self._cnrom_write(val)
+
+    def _cnrom_write(self, val):
+        """Select the 8 KB CHR bank on a CNROM-style board. (Mapper 87:
+        https://www.nesdev.org/wiki/INES_Mapper_087)"""
+        bank = (val % (len(self.chr) // 0x2000)) * 0x2000
+        self.vram[:0x2000] = self.chr[bank:bank + 0x2000]
+        self.cnrom_bank = bank
+        self.mreg[9] = 0
+        self.mreg[8] = bank >> 13           # for the renderer's bank log
+        self._chr_log()
+
+    def _chr_log(self):
+        if self.cur_line >= 0:              # switched mid-picture
+            self.bank_log.append((self.cur_line + self._bank_next, tuple(self.mreg)))
+
+    def _sunsoft1_half(self, bank):
+        at = bank * 0x1000 % len(self.chr)
+        return self.chr[at:at + 0x1000]
+
+    def _sunsoft1_write(self, val):
+        """Sunsoft-1 (mapper 184): bits 0-2 the 4 KB bank at $0000, bits
+        4-5 the one at $1000, among banks 4-7 only
+        (https://www.nesdev.org/wiki/INES_Mapper_184)."""
+        self.mreg[8] = val & 7
+        self.mreg[9] = 4 | val >> 4 & 3
+        self.vram[:0x1000] = self._sunsoft1_half(self.mreg[8])
+        self.vram[0x1000:0x2000] = self._sunsoft1_half(self.mreg[9])
+        self._chr_log()
 
     # ---- CPU ---------------------------------------------------------
     def _dmc_first(self, cyc, budget):

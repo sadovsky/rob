@@ -1760,8 +1760,10 @@ class Listing:
         return name
 
     def store_name(self, addr):
-        """Name of the mapper register a store to ROM address addr hits."""
-        return None
+        """Name of the mapper register a store to ROM (or, on boards with
+        no work RAM, $6000-$7fff) address addr hits."""
+        return {87: 'M87_ChrBank', 184: 'Sunsoft1_ChrBanks'}.get(self.rom['mapper']) \
+            if addr < 0x8000 else None
 
     def foreign_callers(self, pc):
         """Linked descriptions of call sites in banks not listed here."""
@@ -2726,7 +2728,7 @@ def render(rom, dis, out_path, user_labels=None, meta=None, title=None,
 # Boards this module handles when the PRG is at most 32 KB (nothing to
 # switch): NROM, CNROM, CPROM, and the bank-switching boards banked.py
 # knows, which with so little PRG behave as fixed.
-FIXED_BOARDS = (0, 3, 13, 1, 2, 4, 7, 11, 34, 241, 66, 71, 79, 113, 118, 119, 206, 232)
+FIXED_BOARDS = (0, 3, 13, 87, 184, 1, 2, 4, 7, 11, 34, 241, 66, 71, 79, 113, 118, 119, 206, 232)
 
 
 def supported(rom):

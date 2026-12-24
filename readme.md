@@ -590,7 +590,8 @@ Metroid.
 
 ## Scope and limits
 
-- **Supported boards**: NROM, CNROM and CPROM (fixed PRG), plus the
+- **Supported boards**: NROM, CNROM, CPROM, mapper 87 and Sunsoft-1
+  (184) (fixed PRG), plus the
   bank-switched boards listed above. Not supported: a few one-off boards.
 - **VRC2 and VRC4 wiring**: one mapper number covers boards that wire the
   chip to different address lines. A NES 2.0 submapper (or `"submapper": N`
