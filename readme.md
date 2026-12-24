@@ -384,7 +384,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and fifty-four of those were then annotated in depth by experiment with
+Eight hundred and fifty-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -456,19 +456,20 @@ Softball, Dynowarz: Destruction of Spondylus, Déjà Vu, Elevator Action,
 Eliminator Boat Duel, Elite, Esper Dream 2: Aratanaru Tatakai, Evert &
 Lendl Top Player's Tennis, Excitebike, Exodus, F-1 Sensation, F-117A
 Stealth Fighter, F-15 City War, F-15 Strike Eagle, Famicom Wars, Family
-Feud, The Fantastic Adventures of Dizzy, Fantasy Zone, Faria, Faxanadu,
-Felix the Cat, Ferrari Grand Prix Challenge, Fester's Quest, Final
-Fantasy, Final Fantasy II, Final Fantasy III, Fire 'n Ice, Fire Emblem:
-Ankoku Ryuu to Hikari no Tsurugi, Fire Hawk, Firehouse Rescue, Fist of the
-North Star, Flight of the Intruder, The Flintstones: The Rescue of Dino &
-Hoppy, The Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The
-Secret Scroll, Flying Warriors, Formula One: Built to Win, Four Players'
-Tennis, Frankenstein: The Monster Returns, Freedom Force, Friday the 13th,
-Fudou Myouou Den, Fun House, G.I. Joe, G.I. Joe: The Atlantis Factor,
-Galactic Crusader, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon
-Gaiden: Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso
-Saiyuuki: Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet
-II, Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
+Feud, The Fantastic Adventures of Dizzy, The Fantastic Adventures of Dizzy
+(1993 Version), Fantasy Zone, Faria, Faxanadu, Felix the Cat, Ferrari
+Grand Prix Challenge, Fester's Quest, Final Fantasy, Final Fantasy II,
+Final Fantasy III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to Hikari no
+Tsurugi, Fire Hawk, Firehouse Rescue, Fist of the North Star, Flight of
+the Intruder, The Flintstones: The Rescue of Dino & Hoppy, The
+Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The Secret
+Scroll, Flying Warriors, Formula One: Built to Win, Four Players' Tennis,
+Frankenstein: The Monster Returns, Freedom Force, Friday the 13th, Fudou
+Myouou Den, Fun House, G.I. Joe, G.I. Joe: The Atlantis Factor, Galactic
+Crusader, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon Gaiden:
+Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso Saiyuuki:
+Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet II,
+Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
 Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
 Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
 Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, Goonies, The Goonies
