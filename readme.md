@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and seventy-one of those were then annotated in depth by experiment with
+Seven hundred and seventy-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -436,10 +436,10 @@ Defenders of Dynatron City, Demon Sword, Desert Commander, Destination
 Earthstar, Destiny of an Emperor, Devil World, Dick Tracy, Die Hard, Dig
 Dug, Dig Dug II, Digger: The Legend of the Lost City, Digital Devil Story:
 Megami Tensei II, Dirty Harry, Dizzy the Adventurer, Donkey Kong, Donkey
-Kong 3, Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr. Math,
-Double Dare, Double Dragon, Double Dragon II: The Revenge, Double Dragon
-III: The Sacred Stones, Double Dribble, Double Strike, Dr. Chaos, Dr.
-Jekyll and Mr. Hyde, Dr. Mario, Dragon Ball: Daimaou Fukkatsu, Dragon
+Kong 3, Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr. Math, Door
+Door, Double Dare, Double Dragon, Double Dragon II: The Revenge, Double
+Dragon III: The Sacred Stones, Double Dribble, Double Strike, Dr. Chaos,
+Dr. Jekyll and Mr. Hyde, Dr. Mario, Dragon Ball: Daimaou Fukkatsu, Dragon
 Buster II, Dragon Fighter, Dragon Power, Dragon Quest, Dragon Quest II,
 Dragon Quest III, Dragon Spirit: The New Legend, Dragon Warrior, Dragon
 Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair, Drop
