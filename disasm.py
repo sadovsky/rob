@@ -1765,6 +1765,10 @@ class Listing:
         return {87: 'M87_ChrBank', 184: 'Sunsoft1_ChrBanks'}.get(self.rom['mapper']) \
             if addr < 0x8000 else None
 
+    def load_name(self, addr):
+        """The same for a read, on boards whose registers answer to reads."""
+        return None
+
     def foreign_callers(self, pc):
         """Linked descriptions of call sites in banks not listed here."""
         return []
@@ -2114,9 +2118,9 @@ class Listing:
         if mode == 'imm':
             t = f'#{fmt_byte(val)}'
             return t, html.escape(t)
-        if val >= 0x6000 and mnemonic in ('sta', 'stx', 'sty') \
-                and mode in ('abs', 'abx', 'aby'):
-            reg = self.store_name(val)
+        if val >= 0x6000 and mode in ('abs', 'abx', 'aby') and mnemonic not in ('jsr', 'jmp'):
+            reg = self.store_name(val) if mnemonic in ('sta', 'stx', 'sty') \
+                else self.load_name(val)
             if reg:
                 reg += {'abs': '', 'abx': ',X', 'aby': ',Y'}[mode]
                 return reg, f'<span class="r">{html.escape(reg)}</span>'

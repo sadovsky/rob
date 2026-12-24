@@ -201,7 +201,8 @@ TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each na
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
 FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 144, 184, 185, 206, 76, 232)
 CALTRON = 41                                # Caltron 6-in-1: registers at $6000 (in the address) and $8000
-BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, CALTRON)     # one 32 KB bank at a time
+MAXI15 = 234                                # AVE's Maxi 15: registers in the last bytes of ROM, set by reads
+BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, CALTRON, MAXI15)     # one 32 KB bank at a time
 ACTION52 = 228                              # Active Enterprises: 32 or 16 KB PRG, 8 KB CHR, all in one write
 NWC = 105                                   # NES-EVENT: MMC1 with two PRG chips and a 30-bit cycle timer
 MMC1_LIKE = (1, NWC)
@@ -226,7 +227,7 @@ NAMCO = (N163, 210)                         # 210: Namco 175 and 340, the 163 wi
 LZ_RAM = 153                                # Bandai LZ93D50 with work RAM and 512 KB PRG
 FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB banks, cycle IRQ
 CYCLE_IRQ = (FME7,) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
-NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4)    # nametables set by a register from power-on
+NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4, MAXI15)    # nametables set by a register from power-on
 BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
     + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
@@ -234,7 +235,7 @@ BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
-NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 184, 206, 207, ACTION52, 232)
+NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 184, 206, 207, ACTION52, 232, MAXI15)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -583,6 +584,7 @@ class Tracer:
         # NES-EVENT: the four DIP switches that set the timer, A in bit 0
         # to D in bit 3; $ROB_NWC_DIP (0-15) sets them otherwise.
         self.nwc = mapper == NWC and self.banked
+        self.maxi = mapper == MAXI15 and self.banked
         self.dip = int(os.environ.get('ROB_NWC_DIP') or NWC_DIP) & 15
         self.chip_ram = bytearray(128)      # Namco 163: its sound RAM, or a save
         self.eeproms = [Eeprom(n) for n in {16: (256,), 157: (256, 128), 159: (128,)}.get(mapper, ())
@@ -850,7 +852,7 @@ class Tracer:
         self.nmi = False
         self.irq_line = False
         self.latch = 0
-        if self.mapper in (CALTRON, ACTION52) and self.banked:
+        if self.mapper in (CALTRON, ACTION52, MAXI15) and self.banked:
             # These boards see the reset too, and go back to their menu.
             self.mreg[:] = [0] * len(self.mreg)
             self._remap()
@@ -1503,7 +1505,7 @@ class Tracer:
             return None
         if self.mapper in MMC1_LIKE and self.banked:
             return (r[2] & 3) == 2
-        if self.mapper in (CALTRON, ACTION52) and self.banked:
+        if self.mapper in (CALTRON, ACTION52, MAXI15) and self.banked:
             return not r[1]
         if self.s4:
             return not r[_S4_MIRROR] & 1
@@ -1751,6 +1753,10 @@ class Tracer:
             if not r[0] & 4:
                 return
             r[9] = r[9] & 0x0c | val & self.mem[addr] & 3       # (bus conflict)
+        elif m == MAXI15:                   # (a write meets the ROM's byte on the bus)
+            if addr >= 0xff80:
+                self._maxi15(addr, val & self.mem[addr])
+            return
         elif m == SUNSOFT4:
             r[(addr >> 12) - 8] = val
             self._cart_ram()
@@ -1801,6 +1807,33 @@ class Tracer:
             if self.nwc_from is None:
                 self.nwc_from = self.cyc_total + self._rcyc
             r[_NW_INIT] = r[_NW_INIT] or 1
+
+    def _maxi15(self, addr, val):
+        """Maxi 15: an access to $ff80-$ffff with val on the bus. Reads
+        count as writes do: a game reads the ROM byte that holds the value.
+        (https://www.nesdev.org/wiki/INES_Mapper_234) Instruction fetches
+        would count too, but are not looked at here: the games with code at
+        those addresses have the game register locked by then. Bits 4 and 5
+        of that register pick a second pair of ROMs, which no US cartridge
+        has, and are only kept for the lock."""
+        r = self.mreg
+        if addr < 0xffa0:                   # MOQq BBBb: the game, once
+            if r[2] & 0x3f:
+                return
+            r[2] = val
+        elif 0xffe8 <= addr < 0xfff8:       # .cCC ...P: banks within it
+            r[3] = val
+        else:
+            return
+        game, page = r[2], r[3]
+        r[1] = game >> 7                    # 1: horizontal mirroring
+        if game & 0x40:                     # 64 KB PRG, 64 KB CHR (NINA-03)
+            r[0] = game & 14 | page & 1
+            r[9] = (game & 14) << 2 | page >> 4 & 7
+        else:                               # 32 KB PRG, 32 KB CHR (CNROM)
+            r[0] = game & 15
+            r[9] = (game & 15) << 2 | page >> 4 & 3
+        self._remap()
 
     def _x1_write(self, addr, val):
         """A write to $6000-$7fff on the Taito X1-005."""
@@ -2639,7 +2672,7 @@ class Tracer:
             if r[2] & 0x10:
                 return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
             return ((r[3] & 0x1e) * 0x1000 + a) % n
-        if m in (11, 66, 79, 113, 144, HC161, CALTRON, ACTION52):
+        if m in (11, 66, 79, 113, 144, HC161, CALTRON, ACTION52, MAXI15):
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
@@ -3174,6 +3207,7 @@ class Tracer:
         jsr_returns = self.jsr_returns
         ram_exec = self.ram_exec
         io_read = self._io_read
+        maxi = self.maxi
         io_write = self._io_write
         ops = OPS
         a = self.a; x = self.x; y = self.y; sp = self.sp; pc = self.pc
@@ -3290,6 +3324,10 @@ class Tracer:
                             val = mem[ea]
                             data[ea - 0x8000] = 1
                             readers_add((ipc << 16) | ea)
+                            if maxi and ea >= 0xff80:
+                                self._maxi15(ea, val)
+                                if self.switched:
+                                    self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                         elif ea < 0x2000:
                             ea &= 0x7ff
                             val = mem[ea]
@@ -3493,6 +3531,10 @@ class Tracer:
                         val = mem[ea]
                         data[ea - 0x8000] = 1
                         readers_add((ipc << 16) | ea)
+                        if maxi and ea >= 0xff80:       # a read sets the banks
+                            self._maxi15(ea, val)
+                            if self.switched:
+                                self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
                     elif ea < 0x2000:
                         ea &= 0x7ff
                         val = mem[ea]
@@ -3979,7 +4021,7 @@ def genie_offsets(addr, size, mapper=None):
         return [size - 0x6000 + (addr - 0xa000)]
     # Otherwise any bank of the window size; MMC5 can put any 8 KB bank
     # in any slot (even $e000, though games mostly leave the last there).
-    if mapper in (7, 11, 66, 34, 241, CALTRON):                   # 32 KB windows
+    if mapper in (7, 11, 66, 34, 241, CALTRON, MAXI15):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
     if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
