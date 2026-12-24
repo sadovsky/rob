@@ -1640,6 +1640,8 @@ class Tracer:
         elif m == 232:
             if addr < 0xc000:
                 r[1] = (val >> 3) & 3
+                if self.submapper == 1:     # Aladdin Deck Enhancer: the two lines are crossed
+                    r[1] = r[1] >> 1 | (r[1] & 1) << 1
             else:
                 r[0] = val & 3
         elif m == 7:
