@@ -384,61 +384,62 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and sixty-eight of those were then annotated in depth by experiment with
+Eight hundred and sixty-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
 
 10-Yard Fight, 1942, 1943, 8 Eyes, The 3-D Battles of WorldRunner, Abadox,
-AD&D DragonStrike, AD&D Heroes of the Lance, AD&D Hillsfar, AD&D Pool of
-Radiance, The Addams Family, The Addams Family: Pugsley's Scavenger Hunt,
-Adventure Island, Adventure Island 3, Adventure Island II, Adventures in
-the Magic Kingdom, The Adventures of Bayou Billy, The Adventures of
-Captain Comic, Adventures of Dino Riki, The Adventures of Gilligan's
-Island, Adventures of Lolo, Adventures of Lolo 2, Adventures of Lolo 3,
-The Adventures of Rad Gravity, The Adventures of Rocky and Bullwinkle and
-Friends, Adventures of Tom Sawyer, After Burner, Air Fortress, Airwolf,
-Akumajou Special: Boku Dracula-kun, Al Unser Jr. Turbo Racing, Aladdin,
-Alfred Chicken, Alien 3, Alien Syndrome, All-Pro Basketball, Alpha
-Mission, Amagon, American Gladiators, Anticipation, Arabian Dream
-Scheherazade, Arch Rivals, Archon, Arkanoid, Arkista's Ring, Armadillo,
-Asterix, Astyanax, Athena, Athletic World, Atlantis no Nazo, Attack of the
-Killer Tomatoes, Aussie Rules Footy, Baby Boomer, Back to the Future, Back
-to the Future Part II & III, Bad Dudes, Bad News Baseball, Bad Street
-Brawler, Balloon Fight, Bandai Golf: Challenge Pebble Beach, Bandit Kings
-of Ancient China, Barbie, The Bard's Tale, Barker Bill's Trick Shooting,
-Base Wars, Baseball, Baseball Simulator 1.000, Baseball Stars, Baseball
-Stars II, Bases Loaded, Bases Loaded 3, Bases Loaded 4, Bases Loaded II,
-Batman, Batman Returns, Batman: Return of the Joker, Battle Chess, The
-Battle of Olympus, Battle Tank, Battleship, Battletoads, Battletoads &
-Double Dragon, Beauty and the Beast, Bee 52, Beetlejuice, Best of the
-Best: Championship Karate, Bible Adventures, Bible Buffet, Big Bird's Hide
-and Speak, Big Nose Freaks Out, Big Nose Freaks Out (Aladdin), Big Nose
-the Caveman, Bigfoot, Bikkuri Nekketsu Shin Kiroku, Bill & Ted's Excellent
-Video Game Adventure, Bill Elliott's NASCAR Challenge, Binary Land, Bionic
-Commando, The Black Bass, Blackjack, Blades of Steel, Blaster Master, The
-Blue Marlin, The Blues Brothers, Bo Jackson Baseball, Bokosuka Wars,
-Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His
-Blob, Bram Stoker's Dracula, Break Time, BreakThru, Bubble Bobble, Bubble
-Bobble Part 2, Bucky O'Hare, The Bugs Bunny Birthday Blowout, The Bugs
-Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal,
-Caesar's Palace, California Games, Caltron 6-in-1, Capcom's Gold Medal
-Challenge '92, Captain America and the Avengers, Captain Planet and the
-Planeteers, Captain SkyHawk, Captain Tsubasa, Casino Kid, Casino Kid 2,
-Castelian, Castle of Deceit, Castle of Dragon, Castlequest, Castlevania,
-Castlevania II: Simon's Quest, Castlevania III: Dracula's Curse, Caveman
-Games, Chack'n Pop, Challenge of the Dragon, Challenger, Championship
-Bowling, Championship Pool, Championship Rally, The Chessmaster, Chiller,
-Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Chubby Cherub,
-Circus, Circus Caper, Circus Charlie, City Connection, Clash at Demonhead,
-Classic Concentration, Cliffhanger, Clu Clu Land, Cobra Command, Cobra
-Triangle, Cocoron, Code Name: Viper, Color a Dinosaur, Commando, Conan:
-The Mysteries of Time, Conflict, Conquest of the Crystal Palace, Contra,
-Contra Force, Cool World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street
-Challenge, Crisis Force, Crystal Mines, Crystalis, Cyberball, Cybernoid:
-The Fighting Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman,
-Darkwing Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days
-of Thunder, Deadly Towers, Death Race, Deathbots, Defender II, Defender of
+Action 52, AD&D DragonStrike, AD&D Heroes of the Lance, AD&D Hillsfar,
+AD&D Pool of Radiance, The Addams Family, The Addams Family: Pugsley's
+Scavenger Hunt, Adventure Island, Adventure Island 3, Adventure Island II,
+Adventures in the Magic Kingdom, The Adventures of Bayou Billy, The
+Adventures of Captain Comic, Adventures of Dino Riki, The Adventures of
+Gilligan's Island, Adventures of Lolo, Adventures of Lolo 2, Adventures of
+Lolo 3, The Adventures of Rad Gravity, The Adventures of Rocky and
+Bullwinkle and Friends, Adventures of Tom Sawyer, After Burner, Air
+Fortress, Airwolf, Akumajou Special: Boku Dracula-kun, Al Unser Jr. Turbo
+Racing, Aladdin, Alfred Chicken, Alien 3, Alien Syndrome, All-Pro
+Basketball, Alpha Mission, Amagon, American Gladiators, Anticipation,
+Arabian Dream Scheherazade, Arch Rivals, Archon, Arkanoid, Arkista's Ring,
+Armadillo, Asterix, Astyanax, Athena, Athletic World, Atlantis no Nazo,
+Attack of the Killer Tomatoes, Aussie Rules Footy, Baby Boomer, Back to
+the Future, Back to the Future Part II & III, Bad Dudes, Bad News
+Baseball, Bad Street Brawler, Balloon Fight, Bandai Golf: Challenge Pebble
+Beach, Bandit Kings of Ancient China, Barbie, The Bard's Tale, Barker
+Bill's Trick Shooting, Base Wars, Baseball, Baseball Simulator 1.000,
+Baseball Stars, Baseball Stars II, Bases Loaded, Bases Loaded 3, Bases
+Loaded 4, Bases Loaded II, Batman, Batman Returns, Batman: Return of the
+Joker, Battle Chess, The Battle of Olympus, Battle Tank, Battleship,
+Battletoads, Battletoads & Double Dragon, Beauty and the Beast, Bee 52,
+Beetlejuice, Best of the Best: Championship Karate, Bible Adventures,
+Bible Buffet, Big Bird's Hide and Speak, Big Nose Freaks Out, Big Nose
+Freaks Out (Aladdin), Big Nose the Caveman, Bigfoot, Bikkuri Nekketsu Shin
+Kiroku, Bill & Ted's Excellent Video Game Adventure, Bill Elliott's NASCAR
+Challenge, Binary Land, Bionic Commando, The Black Bass, Blackjack, Blades
+of Steel, Blaster Master, The Blue Marlin, The Blues Brothers, Bo Jackson
+Baseball, Bokosuka Wars, Bomberman, Bomberman II, Bonk's Adventure,
+Boulder Dash, A Boy and His Blob, Bram Stoker's Dracula, Break Time,
+BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky O'Hare, The Bugs
+Bunny Birthday Blowout, The Bugs Bunny Crazy Castle, Bump 'n' Jump, Burai
+Fighter, BurgerTime, Cabal, Caesar's Palace, California Games, Caltron
+6-in-1, Capcom's Gold Medal Challenge '92, Captain America and the
+Avengers, Captain Planet and the Planeteers, Captain SkyHawk, Captain
+Tsubasa, Casino Kid, Casino Kid 2, Castelian, Castle of Deceit, Castle of
+Dragon, Castlequest, Castlevania, Castlevania II: Simon's Quest,
+Castlevania III: Dracula's Curse, Caveman Games, Chack'n Pop, Challenge of
+the Dragon, Challenger, Championship Bowling, Championship Pool,
+Championship Rally, The Chessmaster, Chiller, Chip 'n Dale Rescue Rangers,
+Chip 'n Dale Rescue Rangers 2, Chubby Cherub, Circus, Circus Caper, Circus
+Charlie, City Connection, Clash at Demonhead, Classic Concentration,
+Cliffhanger, Clu Clu Land, Cobra Command, Cobra Triangle, Cocoron, Code
+Name: Viper, Color a Dinosaur, Commando, Conan: The Mysteries of Time,
+Conflict, Conquest of the Crystal Palace, Contra, Contra Force, Cool
+World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street Challenge, Crisis
+Force, Crystal Mines, Crystalis, Cyberball, Cybernoid: The Fighting
+Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman, Darkwing
+Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days of
+Thunder, Deadly Towers, Death Race, Deathbots, Defender II, Defender of
 the Crown, Defenders of Dynatron City, Demon Sword, Desert Commander,
 Destination Earthstar, Destiny of an Emperor, Devil World, Dick Tracy, Die
 Hard, Dig Dug, Dig Dug II, Digger: The Legend of the Lost City, Digital
