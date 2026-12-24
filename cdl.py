@@ -199,10 +199,10 @@ N108 = (206, 76)                            # Namco 108: no modes, mirroring reg
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 144, 184, 185, 206, 76, 232)
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 144, 148, 184, 185, 206, 76, 232)
 CALTRON = 41                                # Caltron 6-in-1: registers at $6000 (in the address) and $8000
 MAXI15 = 234                                # AVE's Maxi 15: registers in the last bytes of ROM, set by reads
-BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, CALTRON, MAXI15)     # one 32 KB bank at a time
+BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, 148, CALTRON, MAXI15)     # one 32 KB bank at a time
 ACTION52 = 228                              # Active Enterprises: 32 or 16 KB PRG, 8 KB CHR, all in one write
 NWC = 105                                   # NES-EVENT: MMC1 with two PRG chips and a 30-bit cycle timer
 MMC1_LIKE = (1, NWC)
@@ -235,7 +235,7 @@ BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
-NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 184, 206, 207, ACTION52, 232, MAXI15)
+NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 148, 184, 206, 207, ACTION52, 232, MAXI15)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -1741,6 +1741,10 @@ class Tracer:
                 val = self.mem[addr] & (val | 1)
             r[0] = val & 3
             r[9] = val >> 4                 # CHR bank, for lab.py's renderer
+        elif m == 148:                      # Sachen SA-008-A: mapper 79's bits, at $8000
+            val &= self.mem[addr]           # (bus conflict)
+            r[0] = val >> 3 & 1
+            r[9] = val & 7
         elif m == 66:
             r[0] = (val >> 4) & 3
             r[9] = val & 3
@@ -2672,7 +2676,7 @@ class Tracer:
             if r[2] & 0x10:
                 return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
             return ((r[3] & 0x1e) * 0x1000 + a) % n
-        if m in (11, 66, 79, 113, 144, HC161, CALTRON, ACTION52, MAXI15):
+        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15):
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
@@ -4021,7 +4025,7 @@ def genie_offsets(addr, size, mapper=None):
         return [size - 0x6000 + (addr - 0xa000)]
     # Otherwise any bank of the window size; MMC5 can put any 8 KB bank
     # in any slot (even $e000, though games mostly leave the last there).
-    if mapper in (7, 11, 66, 34, 241, CALTRON, MAXI15):                   # 32 KB windows
+    if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
     if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))

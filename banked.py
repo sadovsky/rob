@@ -147,6 +147,7 @@ def register_name(mapper, addr, submapper=0):
         return None if vrc2 else ('VRC4_IrqLatchLo', 'VRC4_IrqLatchHi',
                                   'VRC4_IrqControl', 'VRC4_IrqAck')[low]
     return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank', 144: 'ColorDreams_Bank',
+            148: 'SA008A_Bank',
             66: 'GxROM_Bank', 34: 'BNROM_PrgBank', 241: 'BNROM_PrgBank'}.get(mapper)
 
 
