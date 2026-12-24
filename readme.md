@@ -384,22 +384,22 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and seventy of those were then annotated in depth by experiment with
+Eight hundred and seventy-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
 
-10-Yard Fight, 1942, 1943, 8 Eyes, The 3-D Battles of WorldRunner, Abadox,
-Action 52, AD&D DragonStrike, AD&D Heroes of the Lance, AD&D Hillsfar,
-AD&D Pool of Radiance, The Addams Family, The Addams Family: Pugsley's
-Scavenger Hunt, Adventure Island, Adventure Island 3, Adventure Island II,
-Adventures in the Magic Kingdom, The Adventures of Bayou Billy, The
-Adventures of Captain Comic, Adventures of Dino Riki, The Adventures of
-Gilligan's Island, Adventures of Lolo, Adventures of Lolo 2, Adventures of
-Lolo 3, The Adventures of Rad Gravity, The Adventures of Rocky and
-Bullwinkle and Friends, Adventures of Tom Sawyer, After Burner, Air
-Fortress, Airwolf, Akumajou Special: Boku Dracula-kun, Al Unser Jr. Turbo
-Racing, Aladdin, Alfred Chicken, Alien 3, Alien Syndrome, All-Pro
+10-Yard Fight, 1942, 1943, 720 Degrees, 8 Eyes, The 3-D Battles of
+WorldRunner, Abadox, Action 52, AD&D DragonStrike, AD&D Heroes of the
+Lance, AD&D Hillsfar, AD&D Pool of Radiance, The Addams Family, The Addams
+Family: Pugsley's Scavenger Hunt, Adventure Island, Adventure Island 3,
+Adventure Island II, Adventures in the Magic Kingdom, The Adventures of
+Bayou Billy, The Adventures of Captain Comic, Adventures of Dino Riki, The
+Adventures of Gilligan's Island, Adventures of Lolo, Adventures of Lolo 2,
+Adventures of Lolo 3, The Adventures of Rad Gravity, The Adventures of
+Rocky and Bullwinkle and Friends, Adventures of Tom Sawyer, After Burner,
+Air Fortress, Airwolf, Akumajou Special: Boku Dracula-kun, Al Unser Jr.
+Turbo Racing, Aladdin, Alfred Chicken, Alien 3, Alien Syndrome, All-Pro
 Basketball, Alpha Mission, Amagon, American Gladiators, Anticipation,
 Arabian Dream Scheherazade, Arch Rivals, Archon, Arkanoid, Arkista's Ring,
 Armadillo, Asterix, Astyanax, Athena, Athletic World, Atlantis no Nazo,
