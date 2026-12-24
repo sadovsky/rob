@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and fifty-two of those were then annotated in depth by experiment with
+Eight hundred and fifty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -402,70 +402,70 @@ Arch Rivals, Archon, Arkanoid, Arkista's Ring, Armadillo, Asterix,
 Astyanax, Athena, Athletic World, Atlantis no Nazo, Attack of the Killer
 Tomatoes, Aussie Rules Footy, Baby Boomer, Back to the Future, Back to the
 Future Part II & III, Bad Dudes, Bad News Baseball, Bad Street Brawler,
-Balloon Fight, Bandit Kings of Ancient China, Barbie, The Bard's Tale,
-Barker Bill's Trick Shooting, Base Wars, Baseball, Baseball Simulator
-1.000, Baseball Stars, Baseball Stars II, Bases Loaded, Bases Loaded 3,
-Bases Loaded 4, Bases Loaded II, Batman, Batman Returns, Batman: Return of
-the Joker, Battle Chess, The Battle of Olympus, Battle Tank, Battleship,
-Battletoads, Battletoads & Double Dragon, Beauty and the Beast, Bee 52,
-Beetlejuice, Best of the Best: Championship Karate, Bible Adventures,
-Bible Buffet, Big Bird's Hide and Speak, Big Nose Freaks Out, Big Nose
-Freaks Out (Aladdin), Big Nose the Caveman, Bigfoot, Bikkuri Nekketsu Shin
-Kiroku, Bill & Ted's Excellent Video Game Adventure, Bill Elliott's NASCAR
-Challenge, Binary Land, Bionic Commando, The Black Bass, Blackjack, Blades
-of Steel, Blaster Master, The Blue Marlin, The Blues Brothers, Bo Jackson
-Baseball, Bokosuka Wars, Bomberman, Bomberman II, Bonk's Adventure,
-Boulder Dash, A Boy and His Blob, Bram Stoker's Dracula, Break Time,
-BreakThru, Bubble Bobble, Bubble Bobble Part 2, Bucky O'Hare, The Bugs
-Bunny Birthday Blowout, The Bugs Bunny Crazy Castle, Bump 'n' Jump, Burai
-Fighter, BurgerTime, Cabal, Caesar's Palace, California Games, Capcom's
-Gold Medal Challenge '92, Captain America and the Avengers, Captain Planet
-and the Planeteers, Captain SkyHawk, Captain Tsubasa, Casino Kid, Casino
-Kid 2, Castelian, Castle of Deceit, Castle of Dragon, Castlequest,
-Castlevania, Castlevania II: Simon's Quest, Castlevania III: Dracula's
-Curse, Caveman Games, Chack'n Pop, Challenge of the Dragon, Challenger,
-Championship Bowling, Championship Pool, Championship Rally, The
-Chessmaster, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue
-Rangers 2, Chubby Cherub, Circus, Circus Caper, Circus Charlie, City
-Connection, Clash at Demonhead, Classic Concentration, Cliffhanger, Clu
-Clu Land, Cobra Command, Cobra Triangle, Cocoron, Code Name: Viper, Color
-a Dinosaur, Commando, Conan: The Mysteries of Time, Conflict, Conquest of
-the Crystal Palace, Contra, Contra Force, Cool World, Cowboy Kid,
-Crackout, Crash 'n' the Boys: Street Challenge, Crisis Force, Crystal
-Mines, Crystalis, Cyberball, Cybernoid: The Fighting Machine, Dance
-Aerobics, Danny Sullivan's Indy Heat, Darkman, Darkwing Duck, Dash Galaxy
-in the Alien Asylum, Day Dreamin' Davey, Days of Thunder, Deadly Towers,
-Death Race, Deathbots, Defender II, Defender of the Crown, Defenders of
-Dynatron City, Demon Sword, Desert Commander, Destination Earthstar,
-Destiny of an Emperor, Devil World, Dick Tracy, Die Hard, Dig Dug, Dig Dug
-II, Digger: The Legend of the Lost City, Digital Devil Story: Megami
-Tensei II, Dirty Harry, Dizzy the Adventurer, Donkey Kong, Donkey Kong 3,
-Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr. Math, Door Door,
-Double Dare, Double Dragon, Double Dragon II: The Revenge, Double Dragon
-III: The Sacred Stones, Double Dribble, Double Strike, Dr. Chaos, Dr.
-Jekyll and Mr. Hyde, Dr. Mario, Dragon Ball: Daimaou Fukkatsu, Dragon
-Buster II, Dragon Fighter, Dragon Power, Dragon Quest, Dragon Quest II,
-Dragon Quest III, Dragon Spirit: The New Legend, Dragon Warrior, Dragon
-Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair, Drop
-Zone, Duck Hunt, DuckTales, DuckTales 2, Dudes With Attitude, Dungeon
-Magic: Sword of the Elements, Dusty Diamond's All-Star Softball, Dynowarz:
-Destruction of Spondylus, Déjà Vu, Elevator Action, Eliminator Boat Duel,
-Elite, Esper Dream 2: Aratanaru Tatakai, Evert & Lendl Top Player's
-Tennis, Excitebike, Exodus, F-1 Sensation, F-117A Stealth Fighter, F-15
-City War, F-15 Strike Eagle, Famicom Wars, Family Feud, The Fantastic
-Adventures of Dizzy, Fantasy Zone, Faria, Faxanadu, Felix the Cat, Ferrari
-Grand Prix Challenge, Fester's Quest, Final Fantasy, Final Fantasy II,
-Final Fantasy III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to Hikari no
-Tsurugi, Fire Hawk, Firehouse Rescue, Fist of the North Star, Flight of
-the Intruder, The Flintstones: The Rescue of Dino & Hoppy, The
-Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The Secret
-Scroll, Flying Warriors, Formula One: Built to Win, Four Players' Tennis,
-Frankenstein: The Monster Returns, Freedom Force, Friday the 13th, Fudou
-Myouou Den, Fun House, G.I. Joe, G.I. Joe: The Atlantis Factor, Galactic
-Crusader, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon Gaiden:
-Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso Saiyuuki:
-Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet II,
-Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
+Balloon Fight, Bandai Golf: Challenge Pebble Beach, Bandit Kings of
+Ancient China, Barbie, The Bard's Tale, Barker Bill's Trick Shooting, Base
+Wars, Baseball, Baseball Simulator 1.000, Baseball Stars, Baseball Stars
+II, Bases Loaded, Bases Loaded 3, Bases Loaded 4, Bases Loaded II, Batman,
+Batman Returns, Batman: Return of the Joker, Battle Chess, The Battle of
+Olympus, Battle Tank, Battleship, Battletoads, Battletoads & Double
+Dragon, Beauty and the Beast, Bee 52, Beetlejuice, Best of the Best:
+Championship Karate, Bible Adventures, Bible Buffet, Big Bird's Hide and
+Speak, Big Nose Freaks Out, Big Nose Freaks Out (Aladdin), Big Nose the
+Caveman, Bigfoot, Bikkuri Nekketsu Shin Kiroku, Bill & Ted's Excellent
+Video Game Adventure, Bill Elliott's NASCAR Challenge, Binary Land, Bionic
+Commando, The Black Bass, Blackjack, Blades of Steel, Blaster Master, The
+Blue Marlin, The Blues Brothers, Bo Jackson Baseball, Bokosuka Wars,
+Bomberman, Bomberman II, Bonk's Adventure, Boulder Dash, A Boy and His
+Blob, Bram Stoker's Dracula, Break Time, BreakThru, Bubble Bobble, Bubble
+Bobble Part 2, Bucky O'Hare, The Bugs Bunny Birthday Blowout, The Bugs
+Bunny Crazy Castle, Bump 'n' Jump, Burai Fighter, BurgerTime, Cabal,
+Caesar's Palace, California Games, Capcom's Gold Medal Challenge '92,
+Captain America and the Avengers, Captain Planet and the Planeteers,
+Captain SkyHawk, Captain Tsubasa, Casino Kid, Casino Kid 2, Castelian,
+Castle of Deceit, Castle of Dragon, Castlequest, Castlevania, Castlevania
+II: Simon's Quest, Castlevania III: Dracula's Curse, Caveman Games,
+Chack'n Pop, Challenge of the Dragon, Challenger, Championship Bowling,
+Championship Pool, Championship Rally, The Chessmaster, Chiller, Chip 'n
+Dale Rescue Rangers, Chip 'n Dale Rescue Rangers 2, Chubby Cherub, Circus,
+Circus Caper, Circus Charlie, City Connection, Clash at Demonhead, Classic
+Concentration, Cliffhanger, Clu Clu Land, Cobra Command, Cobra Triangle,
+Cocoron, Code Name: Viper, Color a Dinosaur, Commando, Conan: The
+Mysteries of Time, Conflict, Conquest of the Crystal Palace, Contra,
+Contra Force, Cool World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street
+Challenge, Crisis Force, Crystal Mines, Crystalis, Cyberball, Cybernoid:
+The Fighting Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman,
+Darkwing Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days
+of Thunder, Deadly Towers, Death Race, Deathbots, Defender II, Defender of
+the Crown, Defenders of Dynatron City, Demon Sword, Desert Commander,
+Destination Earthstar, Destiny of an Emperor, Devil World, Dick Tracy, Die
+Hard, Dig Dug, Dig Dug II, Digger: The Legend of the Lost City, Digital
+Devil Story: Megami Tensei II, Dirty Harry, Dizzy the Adventurer, Donkey
+Kong, Donkey Kong 3, Donkey Kong Classics, Donkey Kong Jr., Donkey Kong
+Jr. Math, Door Door, Double Dare, Double Dragon, Double Dragon II: The
+Revenge, Double Dragon III: The Sacred Stones, Double Dribble, Double
+Strike, Dr. Chaos, Dr. Jekyll and Mr. Hyde, Dr. Mario, Dragon Ball:
+Daimaou Fukkatsu, Dragon Buster II, Dragon Fighter, Dragon Power, Dragon
+Quest, Dragon Quest II, Dragon Quest III, Dragon Spirit: The New Legend,
+Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
+Dragon's Lair, Drop Zone, Duck Hunt, DuckTales, DuckTales 2, Dudes With
+Attitude, Dungeon Magic: Sword of the Elements, Dusty Diamond's All-Star
+Softball, Dynowarz: Destruction of Spondylus, Déjà Vu, Elevator Action,
+Eliminator Boat Duel, Elite, Esper Dream 2: Aratanaru Tatakai, Evert &
+Lendl Top Player's Tennis, Excitebike, Exodus, F-1 Sensation, F-117A
+Stealth Fighter, F-15 City War, F-15 Strike Eagle, Famicom Wars, Family
+Feud, The Fantastic Adventures of Dizzy, Fantasy Zone, Faria, Faxanadu,
+Felix the Cat, Ferrari Grand Prix Challenge, Fester's Quest, Final
+Fantasy, Final Fantasy II, Final Fantasy III, Fire 'n Ice, Fire Emblem:
+Ankoku Ryuu to Hikari no Tsurugi, Fire Hawk, Firehouse Rescue, Fist of the
+North Star, Flight of the Intruder, The Flintstones: The Rescue of Dino &
+Hoppy, The Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The
+Secret Scroll, Flying Warriors, Formula One: Built to Win, Four Players'
+Tennis, Frankenstein: The Monster Returns, Freedom Force, Friday the 13th,
+Fudou Myouou Den, Fun House, G.I. Joe, G.I. Joe: The Atlantis Factor,
+Galactic Crusader, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon
+Gaiden: Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso
+Saiyuuki: Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet
+II, Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
 Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
 Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
 Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, Goonies, The Goonies
