@@ -384,7 +384,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and fifty-nine of those were then annotated in depth by experiment with
+Eight hundred and sixty of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -500,8 +500,8 @@ Karate Kid, Karnov, Kick Master, Kick Off, Kickle Cubicle, Kid Icarus, Kid
 Klown in Night Mayor World, Kid Kool, Kid Niki: Radical Ninja, King
 Neptune's Adventure, King of Kings: The Early Years, King of Kings: The
 Early Years (Ver 5.0), King's Knight, King's Quest V, Kings of the Beach,
-Kirby's Adventure, Kiwi Kraze, Klash Ball, Knight Rider, Konami Hyper
-Soccer, Konami Wai Wai World, Krazy Kreatures, The Krion Conquest,
+Kirby's Adventure, Kiwi Kraze, Klash Ball, Klax, Knight Rider, Konami
+Hyper Soccer, Konami Wai Wai World, Krazy Kreatures, The Krion Conquest,
 Krusty's Fun House, Kung Fu, Kung-Fu Heroes, L'Empereur, Laser Invasion,
 Last Action Hero, The Last Ninja, The Last Starfighter, Lee Trevino's
 Fighting Golf, Legacy of the Wizard, The Legend of Kage, The Legend of
