@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and thirty-four of those were then annotated in depth by experiment with
+Eight hundred and thirty-five of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -525,11 +525,11 @@ Mansell's World Championship Challenge, A Nightmare on Elm Street,
 Nightshade, Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden
 III, Ninja Kid, Nintendo World Cup, Noah's Ark, Nobunaga's Ambition,
 Nobunaga's Ambition II, North & South, Nuts & Milk, Operation Secret
-Storm, Operation Wolf, Orb-3D, Over Horizon, Overlord, P'radikus Conflict,
-P.O.W.: Prisoners of War, Pac-Man, Pac-Man (Namco), Pac-Man (Tengen),
-Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2, Parasol
-Stars: The Story of Bubble Bobble III, Parodius, Pesterminator: The
-Western Exterminator, Peter Pan & The Pirates, Phantom Fighter,
+Storm, Operation Wolf, Orb-3D, Othello, Over Horizon, Overlord, P'radikus
+Conflict, P.O.W.: Prisoners of War, Pac-Man, Pac-Man (Namco), Pac-Man
+(Tengen), Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
+Parasol Stars: The Story of Bubble Bobble III, Parodius, Pesterminator:
+The Western Exterminator, Peter Pan & The Pirates, Phantom Fighter,
 Pictionary, Pinball, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon,
 Popeye, Portopia Renzoku Satsujin Jiken, Power Blade, Power Blade 2, Power
 Punch II, Predator, Prince of Persia, Princess Tomato in the Salad
