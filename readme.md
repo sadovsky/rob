@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and twenty-one of those were then annotated in depth by experiment with
+Eight hundred and twenty-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -481,8 +481,9 @@ Jones and the Last Crusade (Taito), Indiana Jones and the Last Crusade
 (Ubi Soft), Indiana Jones and the Temple of Doom, Indiana Jones and the
 Temple of Doom (Tengen), Infiltrator, International Cricket, Iron Tank,
 Ironsword: Wizards & Warriors II, Isolated Warrior, Ivan 'Ironman'
-Stewart's Super Off Road, Jackal, Jackie Chan's Action Kung Fu, James Bond
-Jr, Jaws, Jeopardy!, Jeopardy! 25th Anniversary Edition, Jeopardy! Junior
+Stewart's Super Off Road, Jack Nicklaus' Greatest 18 Holes of Major
+Championship Golf, Jackal, Jackie Chan's Action Kung Fu, James Bond Jr,
+Jaws, Jeopardy!, Jeopardy! 25th Anniversary Edition, Jeopardy! Junior
 Edition, The Jetsons: Cogswell's Caper!, JJ: Tobidase Daisakusen Part II,
 Joe & Mac, John Elway's Quarterback, Jordan vs. Bird: One on One, Journey
 to Silius, Joust, Joy Mech Fight, The Jungle Book, Jurassic Park, Kabuki:
