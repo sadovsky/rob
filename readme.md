@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and ninety-seven of those were then annotated in depth by experiment with
+Seven hundred and ninety-eight of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -424,43 +424,43 @@ Castlevania, Castlevania II: Simon's Quest, Castlevania III: Dracula's
 Curse, Caveman Games, Chack'n Pop, Challenge of the Dragon, Challenger,
 Championship Bowling, Championship Pool, Championship Rally, The
 Chessmaster, Chiller, Chip 'n Dale Rescue Rangers, Chip 'n Dale Rescue
-Rangers 2, Chubby Cherub, Circus Caper, Circus Charlie, City Connection,
-Clash at Demonhead, Cliffhanger, Clu Clu Land, Cobra Command, Cobra
-Triangle, Cocoron, Code Name: Viper, Color a Dinosaur, Commando, Conan:
-The Mysteries of Time, Conflict, Conquest of the Crystal Palace, Contra,
-Contra Force, Cool World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street
-Challenge, Crisis Force, Crystal Mines, Crystalis, Cyberball, Cybernoid:
-The Fighting Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman,
-Darkwing Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days
-of Thunder, Deadly Towers, Deathbots, Defender II, Defender of the Crown,
-Defenders of Dynatron City, Demon Sword, Desert Commander, Destination
-Earthstar, Destiny of an Emperor, Devil World, Dick Tracy, Die Hard, Dig
-Dug, Dig Dug II, Digger: The Legend of the Lost City, Digital Devil Story:
-Megami Tensei II, Dirty Harry, Dizzy the Adventurer, Donkey Kong, Donkey
-Kong 3, Donkey Kong Classics, Donkey Kong Jr., Donkey Kong Jr. Math, Door
-Door, Double Dare, Double Dragon, Double Dragon II: The Revenge, Double
-Dragon III: The Sacred Stones, Double Dribble, Double Strike, Dr. Chaos,
-Dr. Jekyll and Mr. Hyde, Dr. Mario, Dragon Ball: Daimaou Fukkatsu, Dragon
-Buster II, Dragon Fighter, Dragon Power, Dragon Quest, Dragon Quest II,
-Dragon Quest III, Dragon Spirit: The New Legend, Dragon Warrior, Dragon
-Warrior II, Dragon Warrior III, Dragon Warrior IV, Dragon's Lair, Drop
-Zone, Duck Hunt, DuckTales, DuckTales 2, Dudes With Attitude, Dungeon
-Magic: Sword of the Elements, Dusty Diamond's All-Star Softball, Dynowarz:
-Destruction of Spondylus, Déjà Vu, Elevator Action, Eliminator Boat Duel,
-Elite, Esper Dream 2: Aratanaru Tatakai, Excitebike, F-1 Sensation, F-117A
-Stealth Fighter, F-15 City War, F-15 Strike Eagle, Famicom Wars, Family
-Feud, The Fantastic Adventures of Dizzy, Fantasy Zone, Faria, Faxanadu,
-Felix the Cat, Fester's Quest, Final Fantasy, Final Fantasy II, Final
-Fantasy III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to Hikari no Tsurugi,
-Fire Hawk, Fist of the North Star, Flight of the Intruder, The
-Flintstones: The Rescue of Dino & Hoppy, The Flintstones: The Surprise at
-Dinosaur Peak!, Flying Dragon: The Secret Scroll, Flying Warriors, Four
-Players' Tennis, Frankenstein: The Monster Returns, Freedom Force, Friday
-the 13th, Fudou Myouou Den, Fun House, G.I. Joe, G.I. Joe: The Atlantis
-Factor, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon Gaiden:
-Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso Saiyuuki:
-Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet II,
-Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
+Rangers 2, Chubby Cherub, Circus, Circus Caper, Circus Charlie, City
+Connection, Clash at Demonhead, Cliffhanger, Clu Clu Land, Cobra Command,
+Cobra Triangle, Cocoron, Code Name: Viper, Color a Dinosaur, Commando,
+Conan: The Mysteries of Time, Conflict, Conquest of the Crystal Palace,
+Contra, Contra Force, Cool World, Cowboy Kid, Crackout, Crash 'n' the
+Boys: Street Challenge, Crisis Force, Crystal Mines, Crystalis, Cyberball,
+Cybernoid: The Fighting Machine, Dance Aerobics, Danny Sullivan's Indy
+Heat, Darkman, Darkwing Duck, Dash Galaxy in the Alien Asylum, Day
+Dreamin' Davey, Days of Thunder, Deadly Towers, Deathbots, Defender II,
+Defender of the Crown, Defenders of Dynatron City, Demon Sword, Desert
+Commander, Destination Earthstar, Destiny of an Emperor, Devil World, Dick
+Tracy, Die Hard, Dig Dug, Dig Dug II, Digger: The Legend of the Lost City,
+Digital Devil Story: Megami Tensei II, Dirty Harry, Dizzy the Adventurer,
+Donkey Kong, Donkey Kong 3, Donkey Kong Classics, Donkey Kong Jr., Donkey
+Kong Jr. Math, Door Door, Double Dare, Double Dragon, Double Dragon II:
+The Revenge, Double Dragon III: The Sacred Stones, Double Dribble, Double
+Strike, Dr. Chaos, Dr. Jekyll and Mr. Hyde, Dr. Mario, Dragon Ball:
+Daimaou Fukkatsu, Dragon Buster II, Dragon Fighter, Dragon Power, Dragon
+Quest, Dragon Quest II, Dragon Quest III, Dragon Spirit: The New Legend,
+Dragon Warrior, Dragon Warrior II, Dragon Warrior III, Dragon Warrior IV,
+Dragon's Lair, Drop Zone, Duck Hunt, DuckTales, DuckTales 2, Dudes With
+Attitude, Dungeon Magic: Sword of the Elements, Dusty Diamond's All-Star
+Softball, Dynowarz: Destruction of Spondylus, Déjà Vu, Elevator Action,
+Eliminator Boat Duel, Elite, Esper Dream 2: Aratanaru Tatakai, Excitebike,
+F-1 Sensation, F-117A Stealth Fighter, F-15 City War, F-15 Strike Eagle,
+Famicom Wars, Family Feud, The Fantastic Adventures of Dizzy, Fantasy
+Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final Fantasy, Final
+Fantasy II, Final Fantasy III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to
+Hikari no Tsurugi, Fire Hawk, Fist of the North Star, Flight of the
+Intruder, The Flintstones: The Rescue of Dino & Hoppy, The Flintstones:
+The Surprise at Dinosaur Peak!, Flying Dragon: The Secret Scroll, Flying
+Warriors, Four Players' Tennis, Frankenstein: The Monster Returns, Freedom
+Force, Friday the 13th, Fudou Myouou Den, Fun House, G.I. Joe, G.I. Joe:
+The Atlantis Factor, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon
+Gaiden: Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso
+Saiyuuki: Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet
+II, Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
 Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
 Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
 Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, Goonies, The Goonies
