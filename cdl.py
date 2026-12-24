@@ -198,8 +198,8 @@ N108 = (206, 76)                            # Namco 108: no modes, mirroring reg
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 184, 185, 206, 76, 232)
-BANK32 = (7, 11, 34, 241, 66, 79, 113)           # one 32 KB bank at a time
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 144, 184, 185, 206, 76, 232)
+BANK32 = (7, 11, 34, 241, 66, 79, 113, 144)      # one 32 KB bank at a time
 MMC2 = 9                                    # PxROM: 8 KB at $8000, CHR latches
 MMC4 = 10                                   # FxROM: MMC2 with 16 KB at $8000 and work RAM
 CHR_LATCH = (MMC2, MMC4)
@@ -227,7 +227,7 @@ BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
-NO_WRAM = (2, 7, 9, 11, 21, 22, 24, 66, 71, 75, 76, 78, 79, 87, 113, 119, 184, 206, 207, 232)
+NO_WRAM = (2, 7, 9, 11, 21, 22, 24, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 184, 206, 207, 232)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -1647,7 +1647,11 @@ class Tracer:
         elif m == 7:
             r[0] = val & 0x0f
             r[9] = (val >> 4) & 1           # which nametable fills the screen
-        elif m == 11:
+        elif m in (11, 144):
+            if m == 144:
+                # Death Race: a resistor on D0 lets the ROM win the bus conflict
+                # on that bit; the others are wired-and.
+                val = self.mem[addr] & (val | 1)
             r[0] = val & 3
             r[9] = val >> 4                 # CHR bank, for lab.py's renderer
         elif m == 66:
@@ -2511,7 +2515,7 @@ class Tracer:
             if r[2] & 0x10:
                 return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
             return ((r[3] & 0x1e) * 0x1000 + a) % n
-        if m in (11, 66, 79, 113, HC161):
+        if m in (11, 66, 79, 113, 144, HC161):
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
