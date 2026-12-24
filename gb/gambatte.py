@@ -276,6 +276,14 @@ class Core:
             if _traced is self:
                 _traced = None
 
+    def __del__(self):
+        # A core nobody refers to any more is freed (about 1.1 MB each; before this a program that made
+        # thousands crashed). Pointers from area() don't keep their core alive: hold on to the core too.
+        try:
+            self.close()
+        except (AttributeError, TypeError):         # the constructor failed, or Python is shutting down
+            pass
+
     # ---- running -----------------------------------------------------------
     def run(self, pad_value=0, frames=1, length=None):
         """Run frames with the buttons held. `length` is BizHawk's "Input Length"
@@ -345,7 +353,8 @@ class Core:
 
     # ---- memory ------------------------------------------------------------
     def area(self, name):
-        """(pointer, length) of a memory area of the core: vram rom wram cartram oam hram bgpal sppal."""
+        """(pointer, length) of a memory area of the core: vram rom wram cartram oam hram bgpal sppal.
+        The pointer is good only while this Core object exists."""
         if name not in self._areas:
             p, n = C.POINTER(C.c_ubyte)(), C.c_int()
             if not self.lib.gambatte_getmemoryarea(self.g, AREAS[name], C.byref(p), C.byref(n)):
