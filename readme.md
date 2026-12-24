@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and seventy-two of those were then annotated in depth by experiment with
+Seven hundred and seventy-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -497,26 +497,26 @@ Man, Lunar Pool, M.C. Kids, M.U.L.E., M.U.S.C.L.E.: Tag Team Match, Mach
 Rider, Mad City, Mad Max, The Mafat Conspiracy, Magic Darts, Magic
 Johnson's Fast Break, The Magic of Scheherazade, Magician, MagMax, Major
 League Baseball, Maniac Mansion, Mappy, Mappy-Land, Marble Madness, Mario
-Bros., Mario Is Missing!, Marvel's X-Men, Mechanized Attack, Mega Man,
-Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man 6, Megami Tensei,
-Menace Beach, Mendel Palace, Metal Fighter, Metal Gear, Metal Mech, Metal
-Slader Glory, Metal Storm, Metroid, Mickey Mousecapade, Mickey's
-Adventures in Numberland, Mickey's Safari in Letterland, Micro Machines,
-Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike Tyson's
-Punch-Out!!, Millipede, Milon's Secret Castle, The Miracle Piano Teaching
-System, Mission Cobra, Mission: Impossible, Moeru! Oniisan, Momotarou
-Densetsu, Monopoly, Monster in My Pocket, Monster Party, Monster Truck
-Rally, Moon Crystal, Moon Ranger, Mother, Motor City Patrol, Mr. Gimmick,
-Ms. Pac-Man, Muppet Adventure: Chaos at the Carnival, The Mutant Virus,
-Mystery Quest, NARC, Nekketsu Koukou Dodgeball-bu: Soccer Hen, NES Open
-Tournament Golf, NES Play Action Football, New Ghostbusters II, The New
-Zealand Story, NFL Football, A Nightmare on Elm Street, Nightshade, Ninja
-Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Ninja Kid,
-Nintendo World Cup, Noah's Ark, Nobunaga's Ambition, Nobunaga's Ambition
-II, North & South, Nuts & Milk, Operation Secret Storm, Operation Wolf,
-Over Horizon, Overlord, P'radikus Conflict, P.O.W.: Prisoners of War,
-Pac-Man, Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy 2,
-Parasol Stars: The Story of Bubble Bobble III, Parodius, Pesterminator:
+Bros., Mario Is Missing!, Mario's Time Machine, Marvel's X-Men, Mechanized
+Attack, Mega Man, Mega Man 2, Mega Man 3, Mega Man 4, Mega Man 5, Mega Man
+6, Megami Tensei, Menace Beach, Mendel Palace, Metal Fighter, Metal Gear,
+Metal Mech, Metal Slader Glory, Metal Storm, Metroid, Mickey Mousecapade,
+Mickey's Adventures in Numberland, Mickey's Safari in Letterland, Micro
+Machines, Might and Magic, Mighty Bomb Jack, Mighty Final Fight, Mike
+Tyson's Punch-Out!!, Millipede, Milon's Secret Castle, The Miracle Piano
+Teaching System, Mission Cobra, Mission: Impossible, Moeru! Oniisan,
+Momotarou Densetsu, Monopoly, Monster in My Pocket, Monster Party, Monster
+Truck Rally, Moon Crystal, Moon Ranger, Mother, Motor City Patrol, Mr.
+Gimmick, Ms. Pac-Man, Muppet Adventure: Chaos at the Carnival, The Mutant
+Virus, Mystery Quest, NARC, Nekketsu Koukou Dodgeball-bu: Soccer Hen, NES
+Open Tournament Golf, NES Play Action Football, New Ghostbusters II, The
+New Zealand Story, NFL Football, A Nightmare on Elm Street, Nightshade,
+Ninja Crusaders, Ninja Gaiden, Ninja Gaiden II, Ninja Gaiden III, Ninja
+Kid, Nintendo World Cup, Noah's Ark, Nobunaga's Ambition, Nobunaga's
+Ambition II, North & South, Nuts & Milk, Operation Secret Storm, Operation
+Wolf, Over Horizon, Overlord, P'radikus Conflict, P.O.W.: Prisoners of
+War, Pac-Man, Pac-Mania, Palamedes, Panic Restaurant, Paperboy, Paperboy
+2, Parasol Stars: The Story of Bubble Bobble III, Parodius, Pesterminator:
 The Western Exterminator, Peter Pan & The Pirates, Phantom Fighter,
 Pictionary, Pinball, Pinball Quest, Pinbot, Pipe Dream, Pirates!, Platoon,
 Popeye, Portopia Renzoku Satsujin Jiken, Power Blade, Power Blade 2, Power
