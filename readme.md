@@ -122,7 +122,10 @@ python3 banked.py game.nes --score           # grade static-only analysis
   sound or its CHR and nametable modes) with their scanline IRQ, Namco 129/163
   (19) with CHR ROM as nametables, its RAM and its cycle IRQ but not its
   sound, Namco 175 and 340 (210), Bandai FCG-1/2 and LZ93D50 (16, 153, 157
-  and 159) with their cycle IRQ and serial EEPROMs, and MMC5
+  and 159) with their cycle IRQ and serial EEPROMs, Sunsoft-4 (68) with its
+  nametables from CHR ROM, the Action 52 board (228), Caltron 6-in-1 (41), the
+  two-game MMC3 cartridge (47), the Nintendo World Championships cartridge (105)
+  with its timer IRQ, and MMC5
   with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
   and records every arrangement of banks the game used, and which slots
   ran code under each. MMC5's vertical split, extended attributes and
@@ -642,6 +645,15 @@ Metroid.
   Its bus conflicts are not emulated.
 - **EEPROMs** start erased (all `$ff`) and keep their contents in save
   states only. The Datach bar code reader (157) never sees a card.
+- **Nintendo World Championships 1990** (105): the cartridge's four switches
+  set the length of play. They are taken as set for the contest (6 minutes 15
+  seconds); `ROB_NWC_DIP=N` sets them otherwise, 0 (5 minutes) to 15 (9:41).
+- **Action 52** (228): its PRG numbering has room for four chips and the third
+  is not there. A game that selected it would stop the tracer with an error;
+  none of the 52 does when started. The board's 16 KB PRG mode is emulated,
+  but the listing shows 32 KB banks, the only size its games use.
+- **Sunsoft-4** (68): the second ROM of one Japanese baseball game is not
+  emulated.
 - **Wrong headers**: some dumps name the wrong board in their iNES
   header. Every tool reads the board from the header unless
   `ROB_HEADER_FIXES` names a JSON file of corrections, keyed by the CRC32
