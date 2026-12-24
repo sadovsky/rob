@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and fifty-six of those were then annotated in depth by experiment with
+Seven hundred and fifty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -459,10 +459,10 @@ Gargoyle's Quest II, Gauntlet, Gauntlet II, Gemfire, Genghis Khan, George
 Foreman's KO Boxing, Getsu Fuuma Den, Ghostbusters, Ghostbusters II,
 Ghosts 'n Goblins, Ghoul School, Goal!, Goal! Two, Godzilla 2: War of the
 Monsters, Godzilla: Monster of Monsters, Golf, Golf Grand Slam, Golgo 13:
-Top Secret Episode, The Goonies II, Gotcha! The Sport!, Gradius, Gradius
-II, Greg Norman's Golf Power, Gremlins 2: The New Batch, The Guardian
-Legend, Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite, Gyruss,
-Hammerin' Harry, Harlem Globetrotters, Hatris, Heavy Barrel, Heavy
+Top Secret Episode, Goonies, The Goonies II, Gotcha! The Sport!, Gradius,
+Gradius II, Greg Norman's Golf Power, Gremlins 2: The New Batch, The
+Guardian Legend, Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite,
+Gyruss, Hammerin' Harry, Harlem Globetrotters, Hatris, Heavy Barrel, Heavy
 Shreddin', Higemaru Makaijima, High Speed, Hogan's Alley, Hokuto no Ken,
 Hollywood Squares, Home Alone, Home Alone 2: Lost in New York, Hook, Hoshi
 o Miru Hito, Hudson Hawk, The Hunt for Red October, Hydlide, Hydlide
