@@ -69,6 +69,10 @@ def register_name(mapper, addr, submapper=0):
         return 'Multicart_Game'
     if addr < 0x8000:
         return None
+    if mapper == cdl_mod.MAXI15:            # reads count too: see load_name
+        return 'Maxi15_Game' if 0xff80 <= addr < 0xffa0 else \
+            'Maxi15_Lockout' if 0xffc0 <= addr < 0xffe0 else \
+            'Maxi15_Banks' if 0xffe8 <= addr < 0xfff8 else None
     if mapper == cdl_mod.ACTION52:
         return 'Action52_Banks'
     if mapper == cdl_mod.NWC:
@@ -914,6 +918,9 @@ class BankListing(disasm.Listing):
     def store_name(self, addr):
         an = self.book.an
         return register_name(an.mapper, addr, cdl_mod.vrc_submapper(an.rom))
+
+    def load_name(self, addr):
+        return self.store_name(addr) if self.book.an.mapper == cdl_mod.MAXI15 else None
 
     def name_of(self, addr):
         if 0x8000 <= addr <= 0xffff:
