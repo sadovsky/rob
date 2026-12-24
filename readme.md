@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Seven hundred and seventy-eight of those were then annotated in depth by experiment with
+Seven hundred and seventy-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -578,17 +578,17 @@ Valkyrie no Bouken, Vegas Dream, Venice Beach Volleyball, Vice: Project
 Doom, Videomation, Vindicators, Volleyball, Wacky Races, The Wall Street
 Kid, Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey,
 Wayne's World, WCW World Championship Wrestling, Werewolf: The Last
-Warrior, Wheel of Fortune, Where in Time Is Carmen Sandiego?, Where's
-Waldo?, Who Framed Roger Rabbit, Whomp 'Em, Widget, Wild Gunman, Willow,
-Winter Games, Wizardry: Proving Grounds of the Mad Overlord, Wizardry: The
-Knight of Diamonds, Wizards & Warriors, Wizards & Warriors III, Wolverine,
-World Champ, World Class Track Meet, World Games, Wrath of the Black
-Manta, Wrecking Crew, Wurm: Journey to the Center of the Earth, WWF King
-of the Ring, WWF Steel Cage Challenge, WWF WrestleMania, Xenophobe,
-Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie, Youkai Douchuuki, The
-Young Indiana Jones Chronicles, Yume Penguin Monogatari, Zanac, Zelda II:
-The Adventure of Link, Zen: Intergalactic Ninja, Zoda's Revenge:
-StarTropics II, Zombie Nation.
+Warrior, Wheel of Fortune, Wheel of Fortune Junior Edition, Where in Time
+Is Carmen Sandiego?, Where's Waldo?, Who Framed Roger Rabbit, Whomp 'Em,
+Widget, Wild Gunman, Willow, Winter Games, Wizardry: Proving Grounds of
+the Mad Overlord, Wizardry: The Knight of Diamonds, Wizards & Warriors,
+Wizards & Warriors III, Wolverine, World Champ, World Class Track Meet,
+World Games, Wrath of the Black Manta, Wrecking Crew, Wurm: Journey to the
+Center of the Earth, WWF King of the Ring, WWF Steel Cage Challenge, WWF
+WrestleMania, Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie,
+Youkai Douchuuki, The Young Indiana Jones Chronicles, Yume Penguin
+Monogatari, Zanac, Zelda II: The Adventure of Link, Zen: Intergalactic
+Ninja, Zoda's Revenge: StarTropics II, Zombie Nation.
 
 Reaching a listing does not mean the tracer played the whole game: on most
 titles random and coverage-guided play gets through the menus and the
