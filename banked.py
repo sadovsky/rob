@@ -36,7 +36,7 @@ import cdl as cdl_mod
 import disasm
 from cdl import BANK32, MMC3_LIKE, BANKED_MAPPERS
 
-PAIRED = (2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4) + cdl_mod.MMC1_LIKE \
+PAIRED = (2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021, cdl_mod.NTD03) + cdl_mod.MMC1_LIKE \
     + cdl_mod.FCG                       # boards that move 16 KB at a time
 # Boards listed 32 KB at a time. Action 52's can also show one 16 KB bank
 # twice, but neither of the two games on it does.
@@ -67,6 +67,8 @@ def register_name(mapper, addr, submapper=0):
             'Caltron_GameBank' if 0x6000 <= addr < 0x6800 else None
     if mapper == cdl_mod.MMC3_X2 and 0x6000 <= addr < 0x8000:
         return 'Multicart_Game'
+    if mapper == cdl_mod.RUMBLE and addr >= 0x6000:
+        return 'ColorDreams_Bank' if addr >= 0x8000 else 'Rumble_Game'
     if addr < 0x8000:
         return None
     if mapper == cdl_mod.MAXI15:            # reads count too: see load_name
@@ -75,6 +77,10 @@ def register_name(mapper, addr, submapper=0):
             'Maxi15_Banks' if 0xffe8 <= addr < 0xfff8 else None
     if mapper == cdl_mod.ACTION52:
         return 'Action52_Banks'
+    if mapper == cdl_mod.N715021:
+        return 'SuperGun_Banks'
+    if mapper == cdl_mod.NTD03:
+        return 'Asder_Banks'
     if mapper == cdl_mod.NWC:
         return ('MMC1_Control', 'NWC_TimerAndBank', 'MMC1_ChrBank1',
                 'MMC1_PrgBank')[(addr >> 13) & 3]
@@ -248,7 +254,24 @@ def plan(rom, log=None, slots=None):
     if mapper in WHOLE:
         for b in range(0, n8, 4):
             add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
-    elif mapper in (2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, 16, 157, 159):
+    elif mapper == cdl_mod.NTD03:
+        # A game of 16 KB or less sees its bank twice; its vectors point
+        # into the upper copy unless the log says it ran in the lower one.
+        maps = log.maps if log is not None else {}
+        for b in range(0, n8, 4):
+            single = any(u[0] is not None and u[0] >> 2 == b >> 2 and u[0] == u[2]
+                         and em | rm for u, (em, rm) in maps.items())
+            if not single:
+                add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
+                continue
+            for h in (b, b + 2):
+                low = high = 0
+                for u, (em, _rm) in maps.items():
+                    if u[0] == h == u[2]:
+                        low |= em & 3
+                        high |= em & 12
+                add((h, h + 1, h, h + 1), (0, 1) if low and not high else (2, 3))
+    elif mapper in (2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, 16, 157, 159, cdl_mod.N715021):
         for b in range(0, n8 - 2, 2):
             add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
         add((None, None, n8 - 2, n8 - 1), (2, 3))
@@ -779,7 +802,7 @@ class Analysis:
         if self.mapper == cdl_mod.MMC3_X2:  # each game has its own fixed banks
             return False
         if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or \
-                self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4) + cdl_mod.FCG:
+                self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021) + cdl_mod.FCG:
             return unit >= self.n8 - 2
         if self.mapper == cdl_mod.MMC2:
             return unit >= self.n8 - 3
