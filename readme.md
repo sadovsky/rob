@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and twenty-six of those were then annotated in depth by experiment with
+Eight hundred and twenty-seven of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -473,17 +473,17 @@ Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Hammerin'
 Harry, Harlem Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin',
 Higemaru Makaijima, High Speed, Hogan's Alley, Hokuto no Ken, Hollywood
 Squares, Holy Diver, Home Alone, Home Alone 2: Lost in New York, Hook,
-Hoshi o Miru Hito, Hudson Hawk, The Hunt for Red October, Hydlide, Hydlide
-Special, Ice Climber, Ice Hockey, Ikari III: The Rescue, Ikari Warriors,
-Ikari Warriors II: Victory Road, Ike Ike! Nekketsu Hockey-bu, Image Fight,
-The Immortal, Impossible Mission II, The Incredible Crash Dummies, Indiana
-Jones and the Last Crusade (Taito), Indiana Jones and the Last Crusade
-(Ubi Soft), Indiana Jones and the Temple of Doom, Indiana Jones and the
-Temple of Doom (Tengen), Infiltrator, International Cricket, Iron Tank,
-Ironsword: Wizards & Warriors II, Isolated Warrior, Ivan 'Ironman'
-Stewart's Super Off Road, Jack Nicklaus' Greatest 18 Holes of Major
-Championship Golf, Jackal, Jackie Chan's Action Kung Fu, James Bond Jr,
-Jaws, Jeopardy!, Jeopardy! 25th Anniversary Edition, Jeopardy! Junior
+Hoops, Hoshi o Miru Hito, Hudson Hawk, The Hunt for Red October, Hydlide,
+Hydlide Special, Ice Climber, Ice Hockey, Ikari III: The Rescue, Ikari
+Warriors, Ikari Warriors II: Victory Road, Ike Ike! Nekketsu Hockey-bu,
+Image Fight, The Immortal, Impossible Mission II, The Incredible Crash
+Dummies, Indiana Jones and the Last Crusade (Taito), Indiana Jones and the
+Last Crusade (Ubi Soft), Indiana Jones and the Temple of Doom, Indiana
+Jones and the Temple of Doom (Tengen), Infiltrator, International Cricket,
+Iron Tank, Ironsword: Wizards & Warriors II, Isolated Warrior, Ivan
+'Ironman' Stewart's Super Off Road, Jack Nicklaus' Greatest 18 Holes of
+Major Championship Golf, Jackal, Jackie Chan's Action Kung Fu, James Bond
+Jr, Jaws, Jeopardy!, Jeopardy! 25th Anniversary Edition, Jeopardy! Junior
 Edition, The Jetsons: Cogswell's Caper!, Jimmy Connors Tennis, JJ:
 Tobidase Daisakusen Part II, Joe & Mac, John Elway's Quarterback, Jordan
 vs. Bird: One on One, Journey to Silius, Joust, Joy Mech Fight, The Jungle
