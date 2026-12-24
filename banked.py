@@ -36,7 +36,11 @@ import cdl as cdl_mod
 import disasm
 from cdl import BANK32, MMC3_LIKE, BANKED_MAPPERS
 
-PAIRED = (1, 2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161) + cdl_mod.FCG    # boards that move 16 KB at a time
+PAIRED = (2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4) + cdl_mod.MMC1_LIKE \
+    + cdl_mod.FCG                       # boards that move 16 KB at a time
+# Boards listed 32 KB at a time. Action 52's can also show one 16 KB bank
+# twice, but neither of the two games on it does.
+WHOLE = BANK32 + (cdl_mod.ACTION52,)
 
 
 def supported(rom):
@@ -46,7 +50,7 @@ def supported(rom):
 
 def native_units(mapper):
     """8 KB units per bank as the board numbers them."""
-    return 4 if mapper in BANK32 else 2 if mapper in PAIRED else 1
+    return 4 if mapper in WHOLE else 2 if mapper in PAIRED else 1
 
 
 def register_name(mapper, addr, submapper=0):
@@ -58,8 +62,22 @@ def register_name(mapper, addr, submapper=0):
         return (('X1005_Chr0', 'X1005_Chr1', 'X1005_Chr2', 'X1005_Chr3', 'X1005_Chr4', 'X1005_Chr5')
                 + (None,) * 2 + ('X1005_RamEnable',) * 2 + ('X1005_PrgBank0',) * 2
                 + ('X1005_PrgBank1',) * 2 + ('X1005_PrgBank2',) * 2)[addr & 15]
+    if mapper == cdl_mod.CALTRON:
+        return 'Caltron_ChrBank' if addr >= 0x8000 else \
+            'Caltron_GameBank' if 0x6000 <= addr < 0x6800 else None
+    if mapper == cdl_mod.MMC3_X2 and 0x6000 <= addr < 0x8000:
+        return 'Multicart_Game'
     if addr < 0x8000:
         return None
+    if mapper == cdl_mod.ACTION52:
+        return 'Action52_Banks'
+    if mapper == cdl_mod.NWC:
+        return ('MMC1_Control', 'NWC_TimerAndBank', 'MMC1_ChrBank1',
+                'MMC1_PrgBank')[(addr >> 13) & 3]
+    if mapper == cdl_mod.SUNSOFT4:
+        return ('Sunsoft4_Chr0', 'Sunsoft4_Chr1', 'Sunsoft4_Chr2', 'Sunsoft4_Chr3',
+                'Sunsoft4_Nametable0', 'Sunsoft4_Nametable1', 'Sunsoft4_Mirroring',
+                'Sunsoft4_PrgBank')[(addr >> 12) - 8]
     if mapper == 76:
         return ('N108_BankSelect', 'N108_BankData')[addr & 1] if addr < 0xa000 else None
     if mapper == cdl_mod.VRC1:
@@ -223,11 +241,18 @@ def plan(rom, log=None, slots=None):
     def add(units, slots):
         wanted.setdefault(tuple(units), set()).update(slots)
 
-    if mapper in BANK32:
+    if mapper in WHOLE:
         for b in range(0, n8, 4):
             add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
-    elif mapper in (2, 71, cdl_mod.MMC4, cdl_mod.HC161, 16, 157, 159):
+    elif mapper in (2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, 16, 157, 159):
         for b in range(0, n8 - 2, 2):
+            add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
+        add((None, None, n8 - 2, n8 - 1), (2, 3))
+    elif mapper == cdl_mod.NWC:
+        # Chip 1 in 32 KB banks; chip 2 as an MMC1 has it, last 16 KB fixed.
+        for b in range(0, 16, 4):
+            add((b, b + 1, b + 2, b + 3), (0, 1, 2, 3))
+        for b in range(16, n8 - 2, 2):
             add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
         add((None, None, n8 - 2, n8 - 1), (2, 3))
     elif mapper == 232:
@@ -253,16 +278,20 @@ def plan(rom, log=None, slots=None):
         f7 = f7 or v6 or mapper in cdl_mod.NAMCO + cdl_mod.PRG8X3
         m5_slots = (3 if m5_fixed else 4) if m5 else 3 if f7 else 2
 
+        # The MMC3 multicart has two games of 16 units, each with its own
+        # fixed banks: game_end(u) is the last unit of the game u belongs to.
+        def game_end(u):
+            return u | 15 if mapper == cdl_mod.MMC3_X2 else n8 - 1
+
         # MMC3 (and VRC4) has two PRG modes: the second-last bank fixed at $c000 (mode
         # 0, usual) or at $8000 (mode 1). A game that runs it at $8000 is
         # in mode 1, and then $c000 is a switchable slot.
         mode1 = False
         if not m5 and not f7 and not mmc1:
-            k = n8 - 2
             at = [0, 0]
             for units, (em, rm) in maps.items():
                 for i, s in enumerate((0, 2)):
-                    if units[s] == k and ((em | rm) >> s) & 1:
+                    if units[s] == game_end(units[s]) - 1 and ((em | rm) >> s) & 1:
                         at[i] += 1
             mode1 = at[0] > at[1]
 
@@ -271,14 +300,14 @@ def plan(rom, log=None, slots=None):
             if mapper in cdl_mod.RAMBO1 or f7:  # only $e000 is fixed
                 return 3 if u == n8 - 1 else None
             if mode1:
-                return {n8 - 2: 0, n8 - 1: 3}.get(u)
+                return {game_end(u) - 1: 0, game_end(u): 3}.get(u)
             if mmc1:
                 if u >= n8 - 2 or (big and u in (30, 31)):
                     return 2 + (u & 1)
                 return None
             if m5:
                 return 3 if m5_fixed and u == n8 - 1 else None
-            return 2 + (u - (n8 - 2)) if u >= n8 - 2 else None
+            return 2 + (u - (game_end(u) - 1)) if u >= game_end(u) - 1 else None
 
         def static_home(u):
             f = fixed_slot(u)
@@ -311,9 +340,9 @@ def plan(rom, log=None, slots=None):
             if f7:
                 return n8 - 1 if t == 3 and s != t else None
             if mode1:
-                return {0: n8 - 2, 3: n8 - 1}.get(t) if s != t else None
+                return {0: game_end(u) - 1, 3: game_end(u)}.get(t) if s != t else None
             if t >= 2 and s != t:
-                return n8 - 2 + (t - 2)
+                return game_end(u) - 1 + (t - 2)
             return None
 
         score = collections.defaultdict(lambda: [0, 0, 0, 0])
@@ -441,7 +470,7 @@ class Analysis:
                 if u in self.owner:
                     self._split(u)
         pool = collections.defaultdict(dict)   # unit -> {offset in unit: (origin, is_call)}
-        soft = self.mapper in BANK32
+        soft = self.mapper in WHOLE
         for rnd in range(4):
             todo = [v for v in self.views if v.dirty]
             if not todo:
@@ -743,8 +772,10 @@ class Analysis:
         if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6 + cdl_mod.NAMCO \
                 + cdl_mod.PRG8X3:           # $c000 switches
             return unit == self.n8 - 1
+        if self.mapper == cdl_mod.MMC3_X2:  # each game has its own fixed banks
+            return False
         if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or \
-                self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161) + cdl_mod.FCG:
+                self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4) + cdl_mod.FCG:
             return unit >= self.n8 - 2
         if self.mapper == cdl_mod.MMC2:
             return unit >= self.n8 - 3
