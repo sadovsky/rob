@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and one of those were then annotated in depth by experiment with
+Eight hundred and two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -449,41 +449,41 @@ Hunt, DuckTales, DuckTales 2, Dudes With Attitude, Dungeon Magic: Sword of
 the Elements, Dusty Diamond's All-Star Softball, Dynowarz: Destruction of
 Spondylus, Déjà Vu, Elevator Action, Eliminator Boat Duel, Elite, Esper
 Dream 2: Aratanaru Tatakai, Evert & Lendl Top Player's Tennis, Excitebike,
-F-1 Sensation, F-117A Stealth Fighter, F-15 City War, F-15 Strike Eagle,
-Famicom Wars, Family Feud, The Fantastic Adventures of Dizzy, Fantasy
-Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final Fantasy, Final
-Fantasy II, Final Fantasy III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to
-Hikari no Tsurugi, Fire Hawk, Fist of the North Star, Flight of the
-Intruder, The Flintstones: The Rescue of Dino & Hoppy, The Flintstones:
-The Surprise at Dinosaur Peak!, Flying Dragon: The Secret Scroll, Flying
-Warriors, Four Players' Tennis, Frankenstein: The Monster Returns, Freedom
-Force, Friday the 13th, Fudou Myouou Den, Fun House, G.I. Joe, G.I. Joe:
-The Atlantis Factor, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon
-Gaiden: Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso
-Saiyuuki: Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet
-II, Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
-Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Goal!,
-Goal! Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters,
-Golf, Golf Grand Slam, Golgo 13: Top Secret Episode, Goonies, The Goonies
-II, Gotcha! The Sport!, Gradius, Gradius II, Greg Norman's Golf Power,
-Gremlins 2: The New Batch, The Guardian Legend, Guerrilla War, Gumshoe,
-Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Hammerin' Harry, Harlem
-Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin', Higemaru Makaijima,
-High Speed, Hogan's Alley, Hokuto no Ken, Hollywood Squares, Holy Diver,
-Home Alone, Home Alone 2: Lost in New York, Hook, Hoshi o Miru Hito,
-Hudson Hawk, The Hunt for Red October, Hydlide, Hydlide Special, Ice
-Climber, Ice Hockey, Ikari III: The Rescue, Ikari Warriors, Ikari Warriors
-II: Victory Road, Ike Ike! Nekketsu Hockey-bu, Image Fight, The Immortal,
-Impossible Mission II, The Incredible Crash Dummies, Indiana Jones and the
-Last Crusade (Taito), Indiana Jones and the Last Crusade (Ubi Soft),
-Indiana Jones and the Temple of Doom, Indiana Jones and the Temple of Doom
-(Tengen), Infiltrator, International Cricket, Iron Tank, Ironsword:
-Wizards & Warriors II, Isolated Warrior, Ivan 'Ironman' Stewart's Super
-Off Road, Jackal, Jackie Chan's Action Kung Fu, James Bond Jr, Jaws,
-Jeopardy!, Jeopardy! 25th Anniversary Edition, Jeopardy! Junior Edition,
-The Jetsons: Cogswell's Caper!, JJ: Tobidase Daisakusen Part II, Joe &
-Mac, John Elway's Quarterback, Jordan vs. Bird: One on One, Journey to
-Silius, Joust, Joy Mech Fight, The Jungle Book, Jurassic Park, Kabuki:
+Exodus, F-1 Sensation, F-117A Stealth Fighter, F-15 City War, F-15 Strike
+Eagle, Famicom Wars, Family Feud, The Fantastic Adventures of Dizzy,
+Fantasy Zone, Faria, Faxanadu, Felix the Cat, Fester's Quest, Final
+Fantasy, Final Fantasy II, Final Fantasy III, Fire 'n Ice, Fire Emblem:
+Ankoku Ryuu to Hikari no Tsurugi, Fire Hawk, Fist of the North Star,
+Flight of the Intruder, The Flintstones: The Rescue of Dino & Hoppy, The
+Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The Secret
+Scroll, Flying Warriors, Four Players' Tennis, Frankenstein: The Monster
+Returns, Freedom Force, Friday the 13th, Fudou Myouou Den, Fun House, G.I.
+Joe, G.I. Joe: The Atlantis Factor, Galaga, Galaxy 5000, Ganbare Goemon 2,
+Ganbare Goemon Gaiden: Kieta Ougon Kiseru, Ganbare Goemon! Karakuri
+Douchuu, Ganso Saiyuuki: Super Monkey Daibouken, Gargoyle's Quest II,
+Gauntlet, Gauntlet II, Gemfire, Genghis Khan, George Foreman's KO Boxing,
+Getsu Fuuma Den, Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul
+School, Goal!, Goal! Two, Godzilla 2: War of the Monsters, Godzilla:
+Monster of Monsters, Golf, Golf Grand Slam, Golgo 13: Top Secret Episode,
+Goonies, The Goonies II, Gotcha! The Sport!, Gradius, Gradius II, Greg
+Norman's Golf Power, Gremlins 2: The New Batch, The Guardian Legend,
+Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Hammerin'
+Harry, Harlem Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin',
+Higemaru Makaijima, High Speed, Hogan's Alley, Hokuto no Ken, Hollywood
+Squares, Holy Diver, Home Alone, Home Alone 2: Lost in New York, Hook,
+Hoshi o Miru Hito, Hudson Hawk, The Hunt for Red October, Hydlide, Hydlide
+Special, Ice Climber, Ice Hockey, Ikari III: The Rescue, Ikari Warriors,
+Ikari Warriors II: Victory Road, Ike Ike! Nekketsu Hockey-bu, Image Fight,
+The Immortal, Impossible Mission II, The Incredible Crash Dummies, Indiana
+Jones and the Last Crusade (Taito), Indiana Jones and the Last Crusade
+(Ubi Soft), Indiana Jones and the Temple of Doom, Indiana Jones and the
+Temple of Doom (Tengen), Infiltrator, International Cricket, Iron Tank,
+Ironsword: Wizards & Warriors II, Isolated Warrior, Ivan 'Ironman'
+Stewart's Super Off Road, Jackal, Jackie Chan's Action Kung Fu, James Bond
+Jr, Jaws, Jeopardy!, Jeopardy! 25th Anniversary Edition, Jeopardy! Junior
+Edition, The Jetsons: Cogswell's Caper!, JJ: Tobidase Daisakusen Part II,
+Joe & Mac, John Elway's Quarterback, Jordan vs. Bird: One on One, Journey
+to Silius, Joust, Joy Mech Fight, The Jungle Book, Jurassic Park, Kabuki:
 Quantum Fighter, Kamen no Ninja: Hanamaru, Karate Champ, The Karate Kid,
 Karnov, Kick Master, Kick Off, Kickle Cubicle, Kid Icarus, Kid Klown in
 Night Mayor World, Kid Kool, Kid Niki: Radical Ninja, King Neptune's
