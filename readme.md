@@ -381,7 +381,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and forty-two of those were then annotated in depth by experiment with
+Eight hundred and forty-three of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -569,44 +569,44 @@ Livingston, Star Force, Star Soldier, Star Trek: 25th Anniversary, Star
 Trek: The Next Generation, Star Voyager, Star Wars, Star Wars: The Empire
 Strikes Back, Starship Hector, StarTropics, Stealth ATF, Stinger, Street
 Cop, Street Fighter 2010, Strider, Stunt Kids, Summer Carnival '92 -
-Recca, Super C, Super Cars, Super Dodge Ball, Super Glove Ball, Super
-Jeopardy!, Super Mario Bros., Super Mario Bros. / Duck Hunt, Super Mario
-Bros. / Duck Hunt / World Class Track Meet, Super Mario Bros. 2, Super
-Mario Bros. 3, Super Pitfall, Super Spike V'Ball, Super Sprint, Super Spy
-Hunter, Super Turrican, Superman, Swamp Thing, Sweet Home, Sword Master,
-Swords and Serpents, T&C 2: Thrilla's Surfari, T&C Surf Designs, Taboo:
-The Sixth Sense, Tag Team Wrestling, Tagin' Dragon, Takahashi Meijin no
-Bugutte Honey, Takeshi no Chousenjou, TaleSpin, Target: Renegade, Tecmo
-Baseball, Tecmo Bowl, Tecmo Cup Soccer Game, Tecmo NBA Basketball, Tecmo
-Super Bowl, Tecmo World Wrestling, Teenage Mutant Ninja Turtles, Teenage
-Mutant Ninja Turtles II: The Arcade Game, Teenage Mutant Ninja Turtles:
-Tournament Fighters, Tennis, The Terminator, Terminator 2: Judgment Day,
-Terra Cresta, Tetris, Tetris 2, Tetris 2 + Bombliss, The Three Stooges,
-Thunder & Lightning, Thunderbirds, Thundercade, Tiger-Heli, Tiles of Fate,
-Time Lord, Times of Lore, Tiny Toon Adventures, Tiny Toon Adventures 2:
-Trouble in Wackyland, Tiny Toon Adventures Cartoon Workshop, TMNT III: The
-Manhattan Project, To the Earth, Toki, Tom & Jerry (and Tuffy), Tombs &
-Treasure, Toobin', Top Gun, Top Gun: The Second Mission, Total Recall,
-Totally Rad, Touch Down Fever, The Tower of Druaga, Toxic Crusaders, Track
-& Field, Track & Field II, Transformers: Convoy no Nazo, Treasure Master,
-Trog!, Trojan, Trolls in Crazyland, Trolls on Treasure Island, Twin Cobra,
-Twin Eagle, Ufouria: The Saga, Ultima: Exodus, Ultima: Quest of the
-Avatar, Ultima: Warriors of Destiny, Ultimate Air Combat, Ultimate
-Basketball, Ultimate League Soccer, The Ultimate Stuntman, Uncharted
-Waters, Uninvited, The Untouchables, Urban Champion, Ushio to Tora,
-Valkyrie no Bouken, Vegas Dream, Venice Beach Volleyball, Vice: Project
-Doom, Videomation, Vindicators, Volleyball, Wacky Races, The Wall Street
-Kid, Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey,
-Wayne's World, WCW World Championship Wrestling, Werewolf: The Last
-Warrior, Wheel of Fortune, Wheel of Fortune Family Edition, Wheel of
-Fortune Junior Edition, Wheel of Fortune Starring Vanna White, Where in
-Time Is Carmen Sandiego?, Where's Waldo?, Who Framed Roger Rabbit, Whomp
-'Em, Widget, Wild Gunman, Willow, Win, Lose or Draw, Winter Games,
-Wizardry: Proving Grounds of the Mad Overlord, Wizardry: The Knight of
-Diamonds, Wizards & Warriors, Wizards & Warriors III, Wolverine, World
-Champ, World Class Track Meet, World Games, Wrath of the Black Manta,
-Wrecking Crew, Wurm: Journey to the Center of the Earth, WWF King of the
-Ring, WWF Steel Cage Challenge, WWF WrestleMania, WWF WrestleMania
+Recca, Sunday Funday: The Ride, Super C, Super Cars, Super Dodge Ball,
+Super Glove Ball, Super Jeopardy!, Super Mario Bros., Super Mario Bros. /
+Duck Hunt, Super Mario Bros. / Duck Hunt / World Class Track Meet, Super
+Mario Bros. 2, Super Mario Bros. 3, Super Pitfall, Super Spike V'Ball,
+Super Sprint, Super Spy Hunter, Super Turrican, Superman, Swamp Thing,
+Sweet Home, Sword Master, Swords and Serpents, T&C 2: Thrilla's Surfari,
+T&C Surf Designs, Taboo: The Sixth Sense, Tag Team Wrestling, Tagin'
+Dragon, Takahashi Meijin no Bugutte Honey, Takeshi no Chousenjou,
+TaleSpin, Target: Renegade, Tecmo Baseball, Tecmo Bowl, Tecmo Cup Soccer
+Game, Tecmo NBA Basketball, Tecmo Super Bowl, Tecmo World Wrestling,
+Teenage Mutant Ninja Turtles, Teenage Mutant Ninja Turtles II: The Arcade
+Game, Teenage Mutant Ninja Turtles: Tournament Fighters, Tennis, The
+Terminator, Terminator 2: Judgment Day, Terra Cresta, Tetris, Tetris 2,
+Tetris 2 + Bombliss, The Three Stooges, Thunder & Lightning, Thunderbirds,
+Thundercade, Tiger-Heli, Tiles of Fate, Time Lord, Times of Lore, Tiny
+Toon Adventures, Tiny Toon Adventures 2: Trouble in Wackyland, Tiny Toon
+Adventures Cartoon Workshop, TMNT III: The Manhattan Project, To the
+Earth, Toki, Tom & Jerry (and Tuffy), Tombs & Treasure, Toobin', Top Gun,
+Top Gun: The Second Mission, Total Recall, Totally Rad, Touch Down Fever,
+The Tower of Druaga, Toxic Crusaders, Track & Field, Track & Field II,
+Transformers: Convoy no Nazo, Treasure Master, Trog!, Trojan, Trolls in
+Crazyland, Trolls on Treasure Island, Twin Cobra, Twin Eagle, Ufouria: The
+Saga, Ultima: Exodus, Ultima: Quest of the Avatar, Ultima: Warriors of
+Destiny, Ultimate Air Combat, Ultimate Basketball, Ultimate League Soccer,
+The Ultimate Stuntman, Uncharted Waters, Uninvited, The Untouchables,
+Urban Champion, Ushio to Tora, Valkyrie no Bouken, Vegas Dream, Venice
+Beach Volleyball, Vice: Project Doom, Videomation, Vindicators,
+Volleyball, Wacky Races, The Wall Street Kid, Wally Bear and the NO! Gang,
+Wario's Woods, Wayne Gretzky Hockey, Wayne's World, WCW World Championship
+Wrestling, Werewolf: The Last Warrior, Wheel of Fortune, Wheel of Fortune
+Family Edition, Wheel of Fortune Junior Edition, Wheel of Fortune Starring
+Vanna White, Where in Time Is Carmen Sandiego?, Where's Waldo?, Who Framed
+Roger Rabbit, Whomp 'Em, Widget, Wild Gunman, Willow, Win, Lose or Draw,
+Winter Games, Wizardry: Proving Grounds of the Mad Overlord, Wizardry: The
+Knight of Diamonds, Wizards & Warriors, Wizards & Warriors III, Wolverine,
+World Champ, World Class Track Meet, World Games, Wrath of the Black
+Manta, Wrecking Crew, Wurm: Journey to the Center of the Earth, WWF King
+of the Ring, WWF Steel Cage Challenge, WWF WrestleMania, WWF WrestleMania
 Challenge, Xenophobe, Xevious, Xexyz, Yo! Noid, Yoshi, Yoshi's Cookie,
 Youkai Douchuuki, The Young Indiana Jones Chronicles, Yume Penguin
 Monogatari, Zanac, Zelda II: The Adventure of Link, Zen: Intergalactic
