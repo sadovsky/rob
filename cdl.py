@@ -226,6 +226,7 @@ PRG8X3 = (VRC1, X1_005)                     # $8000, $a000 and $c000 switch, no 
 J87 = 87                                    # Jaleco and Konami: CNROM with its register at $6000
 SUNSOFT1 = 184                              # Sunsoft-1: two 4 KB CHR banks, register at $6000
 HC161 = 78                                  # Irem and Jaleco discrete board (see vrc_submapper)
+B74 = (70, 152)                             # Bandai discrete boards; 152 also picks a single screen
 MMC5 = 5                                    # ExROM: four PRG modes, scanline IRQ
 FME7 = 69                                   # Sunsoft FME-7: ROM or RAM at $6000, cycle IRQ
 VRC24 = (21, 22, 23, 25)                    # Konami VRC2 and VRC4 (22: VRC2 only)
@@ -241,7 +242,7 @@ LZ_RAM = 153                                # Bandai LZ93D50 with work RAM and 5
 FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB banks, cycle IRQ
 CYCLE_IRQ = (FME7, H3001) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
 NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4, MAXI15, NTD03, TC0190)    # nametables set by a register from power-on
-BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
+BANKED_MAPPERS = (1, 2, 71, 232, HC161) + B74 + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
     + CYCLE_IRQ + (TC0190, ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE, TC112)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
@@ -250,7 +251,7 @@ BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5
 # mapper 207 has 128 bytes inside the chip (see _X_RAM). Mappers 33 and 65:
 # from FCEUmm's source.
 NO_WRAM = (2, 7, 9, 11, 21, 22, 24, TC0190, H3001, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 148, 184, 206, 207, ACTION52, 232, MAXI15,
-           RUMBLE, N715021, NTD03, RACERMATE, TC112, PCI556, TXC189) + TXC
+           RUMBLE, N715021, NTD03, RACERMATE, TC112, PCI556, TXC189) + TXC + B74
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -849,7 +850,8 @@ class Tracer:
         self.oam_page = 2
         self.mreg = [0] * 10
         self.one_screen = (self.mapper in MMC1_LIKE + (7, SUNSOFT4) + CYCLE_IRQ
-                           or self.mapper == HC161 and self.submapper != 3) and self.banked
+                           or self.mapper == HC161 and self.submapper != 3
+                           or self.mapper == 152) and self.banked
         if self.mapper == SUNSOFT1:
             self.mreg[9] = 4
         self.wram_wr = self.wram            # can the CPU write $6000-$7fff?
@@ -936,7 +938,7 @@ class Tracer:
         r = self.mreg
         m = self.mapper
         n8 = self.nunits
-        if m in (2, 71, MMC4, HC161, SUNSOFT4, N715021, RACERMATE):
+        if m in (2, 71, MMC4, HC161, SUNSOFT4, N715021, RACERMATE) + B74:
             b = (r[_S4_PRG] & 0x0f if m == SUNSOFT4 else r[0]) * 2
             want = (b, b + 1, n8 - 2, n8 - 1)
         elif m in BANK32:
@@ -1626,7 +1628,7 @@ class Tracer:
             return r[9]
         if self.mapper in MMC1_LIKE and self.banked and (r[2] & 3) < 2:
             return r[2] & 1
-        if self.mapper == HC161 and self.submapper != 3:
+        if self.mapper == HC161 and self.submapper != 3 or self.mapper == 152:
             return r[1]
         if self.mapper == FME7 and self.banked and r[_F7_MIRROR] & 2:
             return r[_F7_MIRROR] & 1
@@ -1868,6 +1870,13 @@ class Tracer:
             r[0] = val & 7
             r[1] = val >> 3 & 1
             r[9] = val >> 4                 # CHR bank
+        elif m == 70:                       # PPPP CCCC
+            r[0] = val >> 4
+            r[9] = val & 15
+        elif m == 152:                      # MPPP CCCC
+            r[0] = val >> 4 & 7
+            r[1] = val >> 7
+            r[9] = val & 15
         elif m == VRC1:
             i = (addr >> 12) - 8
             if i in (3, 5):
@@ -2885,7 +2894,7 @@ class Tracer:
             return ((r[3] & 0x1e) * 0x1000 + a) % n
         if m == RACERMATE:
             return a if a < 0x1000 else r[9] * 0x1000 + (a & 0xfff)
-        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15, RUMBLE, N715021, NTD03, PCI556) + TXC:
+        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15, RUMBLE, N715021, NTD03, PCI556) + TXC + B74:
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
@@ -4295,7 +4304,7 @@ def genie_offsets(addr, size, mapper=None):
     """PRG offsets that can appear at CPU address addr ($8000-$ffff)."""
     if size <= 0x8000:
         return [(addr - 0x8000) % size]
-    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159, SUNSOFT4, N715021, RACERMATE, TC0190) and addr >= 0xc000:      # UxROM: last 16 KB fixed
+    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159, SUNSOFT4, N715021, RACERMATE, TC0190) + B74 and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper == MMC3_X2 and addr >= 0xe000:          # the last 8 KB of either half
         return list(range(0x1e000 + (addr & 0x1fff), size, 0x20000))
@@ -4311,7 +4320,7 @@ def genie_offsets(addr, size, mapper=None):
     # in any slot (even $e000, though games mostly leave the last there).
     if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15, RUMBLE, PCI556, TXC189) + TXC:       # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
-    if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE) + FCG:                      # 16 KB windows
+    if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE) + FCG + B74:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
     return list(range(addr & 0x1fff, size, 0x2000))
 

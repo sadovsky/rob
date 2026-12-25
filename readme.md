@@ -116,7 +116,7 @@ python3 banked.py game.nes --score           # grade static-only analysis
   TLSROM and Namco 108 variants (206, and 76 with its 2 KB CHR banks), Tengen RAMBO-1 (mappers 64 and 158), UxROM,
   AxROM, Color Dreams, GxROM, BNROM (and mapper 241, BNROM with work RAM), NINA-03/06, Sachen SA-008-A (148), Camerica, MMC2 and
   MMC4 (9 and 10), Konami VRC1 (75), Taito X1-005 with a nametable per CHR bank
-  (207), the Irem and Jaleco discrete board (78), Sunsoft
+  (207), the Irem and Jaleco discrete board (78), Bandai's (70, 152), Sunsoft
   FME-7 with its cycle-counting IRQ (its sound channels are ignored), Konami
   VRC2 and VRC4 (mappers 21, 22, 23 and 25) and VRC6 (24 and 26, without its
   sound or its CHR and nametable modes) with their scanline IRQ, Konami VRC7
