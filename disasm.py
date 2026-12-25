@@ -216,6 +216,11 @@ def load_ines(path):
         rom['region'] = 'pal' if data[9] & 1 else 'ntsc'
     if nes2:
         rom['submapper'] = data[8] >> 4
+        # Byte 10: work RAM in the low half, battery RAM in the high half,
+        # each 64 << n bytes. Only a size above the usual 8 KB matters here.
+        kb = sum(64 << n for n in (data[10] & 15, data[10] >> 4) if n) >> 10
+        if kb > 8:
+            rom['prg_ram'] = kb
     fix = header_fix(prg + chr_rom)
     if fix:
         # The board, and so how the tools run the game, from the
