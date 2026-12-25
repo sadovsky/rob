@@ -387,7 +387,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and ninety-eight of those were then annotated in depth by experiment with
+Eight hundred and ninety-nine of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -458,40 +458,40 @@ Dragon Spirit: The New Legend, Dragon Warrior, Dragon Warrior II, Dragon
 Warrior III, Dragon Warrior IV, Dragon's Lair, Drop Zone, Duck Hunt, Duck
 Maze, DuckTales, DuckTales 2, Dudes With Attitude, Dungeon Magic: Sword of
 the Elements, Dusty Diamond's All-Star Softball, Dynowarz: Destruction of
-Spondylus, Déjà Vu, El Bloque Magico, Elevator Action, Eliminator Boat
-Duel, Elite, Esper Dream 2: Aratanaru Tatakai, Evert & Lendl Top Player's
-Tennis, Excitebike, Exodus, F-1 Sensation, F-117A Stealth Fighter, F-15
-City War, F-15 Strike Eagle, Famicom Wars, Family Feud, The Fantastic
-Adventures of Dizzy, The Fantastic Adventures of Dizzy (1993 Version),
-Fantasy Zone, Faria, Faxanadu, Felix the Cat, Ferrari Grand Prix
-Challenge, Fester's Quest, Final Fantasy, Final Fantasy II, Final Fantasy
-III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to Hikari no Tsurugi, Fire
-Hawk, Firehouse Rescue, Fist of the North Star, Flight of the Intruder,
-The Flintstones: The Rescue of Dino & Hoppy, The Flintstones: The Surprise
-at Dinosaur Peak!, Flying Dragon: The Secret Scroll, Flying Warriors,
-Formula One: Built to Win, Four Players' Tennis, Frankenstein: The Monster
-Returns, Freedom Force, Friday the 13th, Fudou Myouou Den, Fun House, G.I.
-Joe, G.I. Joe: The Atlantis Factor, Galactic Crusader, Galaga, Galaxy
-5000, Ganbare Goemon 2, Ganbare Goemon Gaiden: Kieta Ougon Kiseru, Ganbare
-Goemon! Karakuri Douchuu, Ganso Saiyuuki: Super Monkey Daibouken,
-Gargoyle's Quest II, Gauntlet, Gauntlet II, Gemfire, Genghis Khan, George
-Foreman's KO Boxing, Getsu Fuuma Den, Ghostbusters, Ghostbusters II,
-Ghosts 'n Goblins, Ghoul School, Gluk the Thunder Warrior, Goal!, Goal!
-Two, Godzilla 2: War of the Monsters, Godzilla: Monster of Monsters, Golf,
-Golf Grand Slam, Golgo 13: Top Secret Episode, Goonies, The Goonies II,
-Gotcha! The Sport!, Gradius, Gradius II, The Great Waldo Search, Greg
-Norman's Golf Power, Gremlins 2: The New Batch, The Guardian Legend,
-Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke, Gyromite, Gyruss, Hammerin'
-Harry, Harlem Globetrotters, Hatris, Heavy Barrel, Heavy Shreddin',
-Higemaru Makaijima, High Speed, Hogan's Alley, Hokuto no Ken, Hollywood
-Squares, Holy Diver, Home Alone, Home Alone 2: Lost in New York, Hook,
-Hoops, Hoshi o Miru Hito, Hot Slots, Hudson Hawk, The Hunt for Red
-October, Hydlide, Hydlide Special, I Can Remember, Ice Climber, Ice
-Hockey, Ikari III: The Rescue, Ikari Warriors, Ikari Warriors II: Victory
-Road, Ike Ike! Nekketsu Hockey-bu, Image Fight, The Immortal, Impossible
-Mission II, The Incredible Crash Dummies, Indiana Jones and the Last
-Crusade (Taito), Indiana Jones and the Last Crusade (Ubi Soft), Indiana
-Jones and the Temple of Doom, Indiana Jones and the Temple of Doom
+Spondylus, Déjà Vu, El Bloque Magico, El Destructor, Elevator Action,
+Eliminator Boat Duel, Elite, Esper Dream 2: Aratanaru Tatakai, Evert &
+Lendl Top Player's Tennis, Excitebike, Exodus, F-1 Sensation, F-117A
+Stealth Fighter, F-15 City War, F-15 Strike Eagle, Famicom Wars, Family
+Feud, The Fantastic Adventures of Dizzy, The Fantastic Adventures of Dizzy
+(1993 Version), Fantasy Zone, Faria, Faxanadu, Felix the Cat, Ferrari
+Grand Prix Challenge, Fester's Quest, Final Fantasy, Final Fantasy II,
+Final Fantasy III, Fire 'n Ice, Fire Emblem: Ankoku Ryuu to Hikari no
+Tsurugi, Fire Hawk, Firehouse Rescue, Fist of the North Star, Flight of
+the Intruder, The Flintstones: The Rescue of Dino & Hoppy, The
+Flintstones: The Surprise at Dinosaur Peak!, Flying Dragon: The Secret
+Scroll, Flying Warriors, Formula One: Built to Win, Four Players' Tennis,
+Frankenstein: The Monster Returns, Freedom Force, Friday the 13th, Fudou
+Myouou Den, Fun House, G.I. Joe, G.I. Joe: The Atlantis Factor, Galactic
+Crusader, Galaga, Galaxy 5000, Ganbare Goemon 2, Ganbare Goemon Gaiden:
+Kieta Ougon Kiseru, Ganbare Goemon! Karakuri Douchuu, Ganso Saiyuuki:
+Super Monkey Daibouken, Gargoyle's Quest II, Gauntlet, Gauntlet II,
+Gemfire, Genghis Khan, George Foreman's KO Boxing, Getsu Fuuma Den,
+Ghostbusters, Ghostbusters II, Ghosts 'n Goblins, Ghoul School, Gluk the
+Thunder Warrior, Goal!, Goal! Two, Godzilla 2: War of the Monsters,
+Godzilla: Monster of Monsters, Golf, Golf Grand Slam, Golgo 13: Top Secret
+Episode, Goonies, The Goonies II, Gotcha! The Sport!, Gradius, Gradius II,
+The Great Waldo Search, Greg Norman's Golf Power, Gremlins 2: The New
+Batch, The Guardian Legend, Guerrilla War, Gumshoe, Gun-Nac, Gun.Smoke,
+Gyromite, Gyruss, Hammerin' Harry, Harlem Globetrotters, Hatris, Heavy
+Barrel, Heavy Shreddin', Higemaru Makaijima, High Speed, Hogan's Alley,
+Hokuto no Ken, Hollywood Squares, Holy Diver, Home Alone, Home Alone 2:
+Lost in New York, Hook, Hoops, Hoshi o Miru Hito, Hot Slots, Hudson Hawk,
+The Hunt for Red October, Hydlide, Hydlide Special, I Can Remember, Ice
+Climber, Ice Hockey, Ikari III: The Rescue, Ikari Warriors, Ikari Warriors
+II: Victory Road, Ike Ike! Nekketsu Hockey-bu, Image Fight, The Immortal,
+Impossible Mission II, The Incredible Crash Dummies, Indiana Jones and the
+Last Crusade (Taito), Indiana Jones and the Last Crusade (Ubi Soft),
+Indiana Jones and the Temple of Doom, Indiana Jones and the Temple of Doom
 (Tengen), Infiltrator, International Cricket, Iron Tank, Ironsword:
 Wizards & Warriors II, Isolated Warrior, Ivan 'Ironman' Stewart's Super
 Off Road, Jack Nicklaus' Greatest 18 Holes of Major Championship Golf,
