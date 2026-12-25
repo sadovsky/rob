@@ -126,7 +126,8 @@ python3 banked.py game.nes --score           # grade static-only analysis
   nametables from CHR ROM, the Action 52 board (228), Caltron 6-in-1 (41), the
   two-game MMC3 cartridge (47), the Nintendo World Championships cartridge (105)
   with its timer IRQ, Maxi 15 (234), whose registers answer to reads, NTDEC's
-  Super Gun (81), Rumble Station (46), Asder 20 in 1 (290), and MMC5
+  Super Gun (81), Rumble Station (46), Asder 20 in 1 (290),
+  RacerMate Challenge II (168) with its 64 KB of CHR RAM and cycle IRQ, and MMC5
   with its PRG modes, multiplier, ExRAM, banked work RAM and scanline IRQ)
   and records every arrangement of banks the game used, and which slots
   ran code under each. MMC5's vertical split, extended attributes and

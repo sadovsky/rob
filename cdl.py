@@ -198,8 +198,9 @@ MMC3_X2 = 47                                # MMC3 with two games of 128 + 128 K
 N108 = (206, 76)                            # Namco 108: no modes, mirroring register or IRQ
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
+RACERMATE = 168                             # RacerMate Challenge II: UxROM, 64 KB CHR RAM, IRQ every 1024 cycles
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 46, 66, 71, 79, 81, 87, 144, 148, 184, 185, 206, 76, 232)
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 46, 66, 71, 79, 81, 87, 144, 148, RACERMATE, 184, 185, 206, 76, 232)
 CALTRON = 41                                # Caltron 6-in-1: registers at $6000 (in the address) and $8000
 RUMBLE = 46                                 # Rumble Station: Color Dreams boards behind a register at $6000
 N715021 = 81                                # NTDEC Super Gun: UxROM and CNROM in one, the bank in the address
@@ -232,14 +233,14 @@ FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB 
 CYCLE_IRQ = (FME7,) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
 NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4, MAXI15, NTD03)    # nametables set by a register from power-on
 BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
-    + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4, N715021, NTD03)
+    + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
 NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 148, 184, 206, 207, ACTION52, 232, MAXI15,
-           RUMBLE, N715021, NTD03)
+           RUMBLE, N715021, NTD03, RACERMATE)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -594,7 +595,10 @@ class Tracer:
         self.eeproms = [Eeprom(n) for n in {16: (256,), 157: (256, 128), 159: (128,)}.get(mapper, ())
                         if submapper != 4]
         self.vrc = mapper in VRC and self.banked
-        self.cycle_irq = mapper in CYCLE_IRQ and self.banked or mapper == FDS
+        self.cycle_irq = mapper in CYCLE_IRQ and self.banked or mapper in (FDS, RACERMATE)
+        # RacerMate: the cycle its counter runs from (None: held at 0).
+        self.racer = mapper == RACERMATE
+        self.racer_from = None
         self.wram = mapper not in NO_WRAM or (mapper == 21 and submapper == 2)
         if self.fcg and mapper != LZ_RAM:
             self.wram = False
@@ -653,6 +657,8 @@ class Tracer:
         self.tq = mapper == 119 and self.banked and len(chr_rom) > 0
         if self.tq:
             self.chr = bytearray(chr_rom) + bytearray(0x2000)
+        if self.racer:                      # 16 banks of 4 KB, the upper 8 on a battery
+            self.chr = bytearray(0x10000)
         n = min(len(chr_rom), 0x2000)       # CNROM powers up on bank 0
         self.vram[:n] = chr_rom[:n]
         if mapper == SUNSOFT1 and chr_rom:
@@ -802,6 +808,7 @@ class Tracer:
             # FCEUmm) and side 0 in the drive.
             self.mem[0x6000:0xe000] = bytes(0x8000)
             self.fds.power()
+        self.racer_from = None
         self.nwc_from = 0                   # NES-EVENT: cycle the timer runs from (None: held)
         if self.banked:
             if self.mapper in MMC1_LIKE:
@@ -873,7 +880,7 @@ class Tracer:
         r = self.mreg
         m = self.mapper
         n8 = self.nunits
-        if m in (2, 71, MMC4, HC161, SUNSOFT4, N715021):
+        if m in (2, 71, MMC4, HC161, SUNSOFT4, N715021, RACERMATE):
             b = (r[_S4_PRG] & 0x0f if m == SUNSOFT4 else r[0]) * 2
             want = (b, b + 1, n8 - 2, n8 - 1)
         elif m in BANK32:
@@ -1055,6 +1062,17 @@ class Tracer:
             self._vrc_command(now)
         elif self.cc:
             self._cc_command(now)
+        elif self.racer:
+            # $c000-$ffff, bit 2: 1 clears the counter (and so its IRQ)
+            # and holds it, 0 lets it run. (On the board this also opens the
+            # battery RAM, shut at power-on; the game does so at once.)
+            val = self.f7_pending[1]
+            self.f7_pending = None
+            if val & 4:
+                self.racer_from = None
+                self.irq_line = False
+            elif self.racer_from is None:
+                self.racer_from = now
         else:
             self._f7_command(now)
 
@@ -1760,6 +1778,12 @@ class Tracer:
             r[1] = addr >> 13 & 1           # 1: horizontal mirroring
             r[2] = addr >> 5 & 1            # 1: one 16 KB bank, twice
             r[9] = (addr & 15) << 2 | val & 3
+        elif m == RACERMATE:
+            if addr >= 0xc000:              # applied by the CPU loop, which
+                self.f7_pending = ('racer', val)        # knows the cycle
+                return
+            r[0] = val >> 6                 # PP.. CCCC
+            r[9] = val & 15
         elif m == N715021:                  # the address: .... .... .... PPCC
             r[0] = addr >> 2 & 3
             r[9] = addr & 3
@@ -1941,6 +1965,8 @@ class Tracer:
                            bytes(self.chip_ram), [e.snapshot() for e in self.eeproms])
         if self.nwc:
             extra['nwc'] = (self.nwc_from, self.dip)
+        if self.racer:
+            extra['racer'] = (self.racer_from, bytes(self.chr))
         if self.tq:
             extra['tq_ram'] = bytes(self.chr[-0x2000:])
         if self.fds:
@@ -1995,6 +2021,9 @@ class Tracer:
         self.nt_clock = max(self.nt_seq)
         if self.nwc:
             self.nwc_from, self.dip = extra['nwc']
+        if self.racer:
+            self.racer_from, self.chr[:] = extra['racer']
+            self.f7_pending = None
         if self.s4:
             self._cart_ram()
         self.dmc_addr = extra.get('dmc_addr', 0xc000)
@@ -2694,6 +2723,8 @@ class Tracer:
             if r[2] & 0x10:
                 return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
             return ((r[3] & 0x1e) * 0x1000 + a) % n
+        if m == RACERMATE:
+            return a if a < 0x1000 else r[9] * 0x1000 + (a & 0xfff)
         if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15, RUMBLE, N715021, NTD03):
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
@@ -2936,6 +2967,8 @@ class Tracer:
                         self.vram[at] = val
                 elif va >= 0x4000:                      # CHR ROM as a nametable
                     pass
+                elif va < 0x2000 and self.racer:
+                    self.chr[self.chr_offset(va)] = val
                 elif va < 0x2000 and self.tq:
                     off = self.chr_offset(va)
                     if off >= len(self.chr) - 0x2000:
@@ -3128,7 +3161,13 @@ class Tracer:
                     self.irq_line = True
                 else:
                     cut = min(cut, k)
-            if fds:
+            if self.racer:
+                if self.racer_from is not None:
+                    # A binary counter of CPU cycles: /IRQ is its 1024s bit.
+                    n = self.cyc_total - self.racer_from
+                    self.irq_line = bool(n & 0x400)
+                    cut = min(cut, 0x400 - (n & 0x3ff))
+            elif fds:
                 self.f7_pending = None
                 fds.sync(self.cyc_total, self._hook_ts())
                 self.irq_line = fds.irq
@@ -3162,6 +3201,10 @@ class Tracer:
                 if f7:
                     self._f7_sync(self.cyc_total)
                     if over > 0:            # it stopped early
+                        left = over
+                        continue
+                elif self.racer:
+                    if over > 0:
                         left = over
                         continue
                 elif vrc or cc:
@@ -3747,7 +3790,7 @@ class Tracer:
                     io_write(ea, t if ea < 0x8000 or self.fds else val)
                     if self.switched:
                         self.switched = False; readers_add = self.readers.add; indirect = self.indirect; idle = self.idle; calls_add = self.calls.add
-                    if (self.vrc or self.cc) and self.f7_pending:
+                    if (self.vrc or self.cc or self.racer) and self.f7_pending:
                         self._irq_command(self.cyc_total + cyc)
                         if budget > cyc:
                             early += budget - cyc
@@ -4034,7 +4077,7 @@ def genie_offsets(addr, size, mapper=None):
     """PRG offsets that can appear at CPU address addr ($8000-$ffff)."""
     if size <= 0x8000:
         return [(addr - 0x8000) % size]
-    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159, SUNSOFT4, N715021) and addr >= 0xc000:      # UxROM: last 16 KB fixed
+    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159, SUNSOFT4, N715021, RACERMATE) and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper == MMC3_X2 and addr >= 0xe000:          # the last 8 KB of either half
         return list(range(0x1e000 + (addr & 0x1fff), size, 0x20000))
@@ -4050,7 +4093,7 @@ def genie_offsets(addr, size, mapper=None):
     # in any slot (even $e000, though games mostly leave the last there).
     if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15, RUMBLE):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
-    if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4, N715021, NTD03) + FCG:                      # 16 KB windows
+    if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
     return list(range(addr & 0x1fff, size, 0x2000))
 
