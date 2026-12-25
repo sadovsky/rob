@@ -119,7 +119,9 @@ python3 banked.py game.nes --score           # grade static-only analysis
   (207), the Irem and Jaleco discrete board (78), Sunsoft
   FME-7 with its cycle-counting IRQ (its sound channels are ignored), Konami
   VRC2 and VRC4 (mappers 21, 22, 23 and 25) and VRC6 (24 and 26, without its
-  sound or its CHR and nametable modes) with their scanline IRQ, Namco 129/163
+  sound or its CHR and nametable modes) with their scanline IRQ, Konami VRC7
+  (85) with the same IRQ, its work RAM switch and banked CHR RAM but not its
+  sound, Irem H3001 (65) with its cycle IRQ, Taito TC0190 (33), Namco 129/163
   (19) with CHR ROM as nametables, its RAM and its cycle IRQ but not its
   sound, Namco 175 and 340 (210), Bandai FCG-1/2 and LZ93D50 (16, 153, 157
   and 159) with their cycle IRQ and serial EEPROMs, Sunsoft-4 (68) with its
@@ -649,7 +651,8 @@ Metroid.
 - **VRC2 and VRC4 wiring**: one mapper number covers boards that wire the
   chip to different address lines. A NES 2.0 submapper (or `"submapper": N`
   in the corrections file, see below) says which; with none, all the
-  wirings are decoded at once, as FCEUmm does.
+  wirings are decoded at once, as FCEUmm does. The VRC7's two boards (85:
+  submapper 1 or 2) are told apart in the same way.
 - **Namco 175 or 340, FCG-1/2 or LZ93D50**: mappers 210 and 16 cover two
   chips each, told apart by the NES 2.0 submapper. With none, a 210 game
   is taken as a 175 if it has a battery and a 340 if not, and a mapper 16

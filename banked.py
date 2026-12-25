@@ -148,6 +148,26 @@ def register_name(mapper, addr, submapper=0):
             return ('FCG_OuterPrgBank' if mapper == cdl_mod.LZ_RAM else f'FCG_Chr{i}')
         return ('FCG_PrgBank', 'FCG_Mirroring', 'FCG_IrqControl', 'FCG_IrqLo', 'FCG_IrqHi',
                 'FCG_RamEnable' if mapper == cdl_mod.LZ_RAM else 'FCG_Eeprom', None, None)[i - 8]
+    if mapper == cdl_mod.H3001:
+        i, block = addr & 7, addr >> 12
+        if block == 0xb:
+            return f'H3001_Chr{i}'
+        if block == 9:
+            return {0: 'H3001_PrgMode', 1: 'H3001_Mirroring', 3: 'H3001_IrqEnable', 4: 'H3001_IrqReload',
+                    5: 'H3001_IrqLatchHi', 6: 'H3001_IrqLatchLo'}.get(i)
+        return {8: 'H3001_PrgBank0', 0xa: 'H3001_PrgBank1'}.get(block)
+    if mapper == cdl_mod.TC0190:
+        # (bit 6 of the first is the mirroring)
+        return ('TC0190_PrgBank0', 'TC0190_PrgBank1', 'TC0190_Chr0', 'TC0190_Chr1', 'TC0190_Chr2',
+                'TC0190_Chr3', 'TC0190_Chr4', 'TC0190_Chr5')[addr & 3 | addr >> 11 & 4] \
+            if addr < 0xc000 else None
+    if mapper == cdl_mod.VRC7:
+        a = cdl_mod.vrc7_register(submapper, addr)
+        reg, low = (a >> 12) - 8, a & 3
+        if 2 <= reg <= 5:
+            return f'VRC7_Chr{2 * (reg - 2) + low}'
+        return 'VRC7_' + {0: ('PrgBank0', 'PrgBank1'), 1: ('PrgBank2', 'SoundAddress', None, 'SoundData'),
+                          6: ('Control', 'IrqLatch'), 7: ('IrqControl', 'IrqAck')}[reg][low]
     if mapper in cdl_mod.VRC:
         a = cdl_mod.vrc_register(mapper, submapper, addr)
         reg, low = (a >> 12) - 8, a & 3
@@ -319,7 +339,7 @@ def plan(rom, log=None, slots=None):
         m5_fixed = m5 and mmc5_fixed_last(log, n8)
         f7 = mapper == cdl_mod.FME7             # $8000, $a000 and $c000 switch
         v6 = mapper in cdl_mod.VRC6             # as FME-7, $8000-$bfff in one piece
-        f7 = f7 or v6 or mapper in cdl_mod.NAMCO + cdl_mod.PRG8X3
+        f7 = f7 or v6 or mapper in cdl_mod.NAMCO + cdl_mod.PRG8X3 + (cdl_mod.VRC7,)
         m5_slots = (3 if m5_fixed else 4) if m5 else 3 if f7 else 2
 
         # The MMC3 multicart has two games of 16 units, each with its own
@@ -327,7 +347,7 @@ def plan(rom, log=None, slots=None):
         def game_end(u):
             return u | 15 if mapper == cdl_mod.MMC3_X2 else n8 - 1
 
-        # MMC3 (and VRC4) has two PRG modes: the second-last bank fixed at $c000 (mode
+        # MMC3 (and VRC4, H3001) has two PRG modes: the second-last bank fixed at $c000 (mode
         # 0, usual) or at $8000 (mode 1). A game that runs it at $8000 is
         # in mode 1, and then $c000 is a switchable slot.
         mode1 = False
@@ -409,7 +429,7 @@ def plan(rom, log=None, slots=None):
         # (sample or graphics data votes at random), goes where most of
         # the game's switchable banks the log did see live.
         usual = None
-        if maps and (mapper in cdl_mod.MMC3_LIKE + cdl_mod.VRC24 or f7):
+        if maps and (mapper in cdl_mod.MMC3_LIKE + cdl_mod.VRC24 + (cdl_mod.H3001, cdl_mod.TC0190) or f7):
             homes = collections.Counter()
             paired = 0
             for u, sc in score.items():
@@ -814,11 +834,11 @@ class Analysis:
     def plain(self, unit):
         """Units whose names need no bank tag: the fixed bank(s)."""
         if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6 + cdl_mod.NAMCO \
-                + cdl_mod.PRG8X3:           # $c000 switches
+                + cdl_mod.PRG8X3 + (cdl_mod.VRC7,):     # $c000 switches
             return unit == self.n8 - 1
         if self.mapper in (cdl_mod.MMC3_X2, cdl_mod.TXC189):  # each game has its own fixed banks; none are
             return False
-        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or \
+        if self.mapper in MMC3_LIKE + cdl_mod.VRC24 + (cdl_mod.H3001, cdl_mod.TC0190) or \
                 self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021, cdl_mod.RACERMATE) + cdl_mod.FCG:
             return unit >= self.n8 - 2
         if self.mapper in (cdl_mod.MMC2, cdl_mod.TC112):
