@@ -760,6 +760,7 @@ class Tracer:
         self._ovf_last = False
         self._ovf_clear = 0
         self._rcyc = 0
+        self._nmi_on = -1                   # when PPUCTRL last switched the NMI on
         self._over = 0          # PAL: cycles run past the last frame's end (<= 0)
         self.nmi = False
         self.latch = 0
@@ -2315,7 +2316,9 @@ class Tracer:
         nmi_at = dot_at(12) if dot_at else self.NMI_DELAY
         over = self._exec(nmi_at + self._over)
         if self.ctrl & 0x80:
-            self.nmi = True
+            # Switched on by the very last instruction: one more runs first
+            # (as in _io_write; Space Harrier's bank switch relies on it).
+            self.nmi = 2 if self._nmi_on == self.cyc_total else True
         over = self._exec(VBLANK_END - nmi_at + over)
         self._ovf_cyc = self._overflow_cycle()
         if self.mapper in RAMBO1 and self.banked:
@@ -3057,6 +3060,8 @@ class Tracer:
                 if (val & 0x80 and not self.ctrl & 0x80 and self.vbl
                         and (self.region == 'pal' or self.fds) and not self.nmi):
                     self.nmi = 2
+                if val & 0x80 and not self.ctrl & 0x80:
+                    self._nmi_on = self.cyc_total + self._rcyc
                 self.ctrl = val
                 self.sc_nt = val & 3
                 if self._t_pending:          # between the two PPUADDR writes
