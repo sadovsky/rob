@@ -386,7 +386,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and eighty of those were then annotated in depth by experiment with
+Eight hundred and eighty-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -554,17 +554,17 @@ Quattro Arcade, Quattro Sports, Quattro Sports (Aladdin), Quattro Sports
 (V3 Plug-Thru Cart), R.B.I. Baseball, R.B.I. Baseball 2, R.B.I. Baseball
 3, R.C. Pro-Am, R.C. Pro-Am II, Race America, Racermate Challenge II,
 Racket Attack, Rad Racer, Rad Racer II, Rad Racket: Deluxe Tennis II,
-Radia Senki: Reimei Hen, Raid 2020, Raid on Bungeling Bay, Rainbow
-Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo, Rampage,
-Rampart, Remote Control, The Ren & Stimpy Show: Buckaroo$!, Renegade,
-Rescue: The Embassy Mission, Ring King, River City Ransom, Road Fighter,
-Road Runner, RoadBlasters, Robin Hood: Prince of Thieves, Robo Warrior,
-RoboCop, RoboCop 2, RoboCop 3, Robodemons, Rock 'n Ball, Rocket Ranger,
-The Rocketeer, Rockin' Kats, Rod Land, Roger Clemens' MVP Baseball,
-Rollerball, Rollerblade Racer, RollerGames, Rolling Thunder, Rolling
-Thunder (Japan), Romance of the Three Kingdoms, Romance of the Three
-Kingdoms II, Roundball: 2-on-2 Challenge, Rumble Station 15 in 1, Rush'n
-Attack, Rygar, S.C.A.T.: Special Cybernetic Attack Team, Sanma no
+Radia Senki: Reimei Hen, Raid 2020, Raid on Bungeling Bay, Rainbow Islands
+(Ocean), Rainbow Islands: The Story of Bubble Bobble 2, Rally Bike, Rambo,
+Rampage, Rampart, Remote Control, The Ren & Stimpy Show: Buckaroo$!,
+Renegade, Rescue: The Embassy Mission, Ring King, River City Ransom, Road
+Fighter, Road Runner, RoadBlasters, Robin Hood: Prince of Thieves, Robo
+Warrior, RoboCop, RoboCop 2, RoboCop 3, Robodemons, Rock 'n Ball, Rocket
+Ranger, The Rocketeer, Rockin' Kats, Rod Land, Roger Clemens' MVP
+Baseball, Rollerball, Rollerblade Racer, RollerGames, Rolling Thunder,
+Rolling Thunder (Japan), Romance of the Three Kingdoms, Romance of the
+Three Kingdoms II, Roundball: 2-on-2 Challenge, Rumble Station 15 in 1,
+Rush'n Attack, Rygar, S.C.A.T.: Special Cybernetic Attack Team, Sanma no
 Meitantei, Secret Scout in the Temple of Demise, Section Z, Seicross,
 Sesame Street 1-2-3, Sesame Street A-B-C, Sesame Street ABC & 123, Sesame
 Street Countdown, Shadow of the Ninja, Shadowgate, Shatterhand, Shingen
