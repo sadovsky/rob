@@ -387,7 +387,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and eighty-nine of those were then annotated in depth by experiment with
+Eight hundred and ninety of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -617,10 +617,10 @@ Basketball, Ultimate League Soccer, The Ultimate Stuntman, Uncharted
 Waters, Uninvited, The Untouchables, Urban Champion, Ushio to Tora,
 Valkyrie no Bouken, Vegas Dream, Venice Beach Volleyball, Vice: Project
 Doom, Videomation, Vindicators, Volleyball, Wacky Races, The Wall Street
-Kid, Wally Bear and the NO! Gang, Wario's Woods, Wayne Gretzky Hockey,
-Wayne's World, WCW World Championship Wrestling, Werewolf: The Last
-Warrior, Wheel of Fortune, Wheel of Fortune Family Edition, Wheel of
-Fortune Junior Edition, Wheel of Fortune Starring Vanna White, Where in
+Kid, Wally Bear and the NO! Gang, War in the Gulf, Wario's Woods, Wayne
+Gretzky Hockey, Wayne's World, WCW World Championship Wrestling, Werewolf:
+The Last Warrior, Wheel of Fortune, Wheel of Fortune Family Edition, Wheel
+of Fortune Junior Edition, Wheel of Fortune Starring Vanna White, Where in
 Time Is Carmen Sandiego?, Where's Waldo?, Who Framed Roger Rabbit, Whomp
 'Em, Widget, Wild Gunman, Willow, Win, Lose or Draw, Winter Games,
 Wizardry: Proving Grounds of the Mad Overlord, Wizardry: The Knight of
