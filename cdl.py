@@ -199,10 +199,13 @@ N108 = (206, 76)                            # Namco 108: no modes, mirroring reg
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 66, 71, 79, 87, 144, 148, 184, 185, 206, 76, 232)
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 46, 66, 71, 79, 81, 87, 144, 148, 184, 185, 206, 76, 232)
 CALTRON = 41                                # Caltron 6-in-1: registers at $6000 (in the address) and $8000
+RUMBLE = 46                                 # Rumble Station: Color Dreams boards behind a register at $6000
+N715021 = 81                                # NTDEC Super Gun: UxROM and CNROM in one, the bank in the address
+NTD03 = 290                                 # Asder 20 in 1: 32 or 16 KB PRG, 8 KB CHR, all in the address
 MAXI15 = 234                                # AVE's Maxi 15: registers in the last bytes of ROM, set by reads
-BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, 148, CALTRON, MAXI15)     # one 32 KB bank at a time
+BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, 148, CALTRON, MAXI15, RUMBLE)     # one 32 KB bank at a time
 ACTION52 = 228                              # Active Enterprises: 32 or 16 KB PRG, 8 KB CHR, all in one write
 NWC = 105                                   # NES-EVENT: MMC1 with two PRG chips and a 30-bit cycle timer
 MMC1_LIKE = (1, NWC)
@@ -227,15 +230,16 @@ NAMCO = (N163, 210)                         # 210: Namco 175 and 340, the 163 wi
 LZ_RAM = 153                                # Bandai LZ93D50 with work RAM and 512 KB PRG
 FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB banks, cycle IRQ
 CYCLE_IRQ = (FME7,) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
-NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4, MAXI15)    # nametables set by a register from power-on
+NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4, MAXI15, NTD03)    # nametables set by a register from power-on
 BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
-    + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4)
+    + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4, N715021, NTD03)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
-NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 148, 184, 206, 207, ACTION52, 232, MAXI15)
+NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 148, 184, 206, 207, ACTION52, 232, MAXI15,
+           RUMBLE, N715021, NTD03)
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -852,7 +856,7 @@ class Tracer:
         self.nmi = False
         self.irq_line = False
         self.latch = 0
-        if self.mapper in (CALTRON, ACTION52, MAXI15) and self.banked:
+        if self.mapper in (CALTRON, ACTION52, MAXI15, RUMBLE, NTD03) and self.banked:
             # These boards see the reset too, and go back to their menu.
             self.mreg[:] = [0] * len(self.mreg)
             self._remap()
@@ -869,7 +873,7 @@ class Tracer:
         r = self.mreg
         m = self.mapper
         n8 = self.nunits
-        if m in (2, 71, MMC4, HC161, SUNSOFT4):
+        if m in (2, 71, MMC4, HC161, SUNSOFT4, N715021):
             b = (r[_S4_PRG] & 0x0f if m == SUNSOFT4 else r[0]) * 2
             want = (b, b + 1, n8 - 2, n8 - 1)
         elif m in BANK32:
@@ -890,6 +894,9 @@ class Tracer:
                 if b >> 5 == 3:
                     b -= 0x20
             lo, hi = (b, b) if r[2] else (b & ~1, b | 1)
+            want = (lo * 2, lo * 2 + 1, hi * 2, hi * 2 + 1)
+        elif m == NTD03:                    # r[0]: a 16 KB bank, r[2]: shown twice
+            lo, hi = (r[0], r[0]) if r[2] else (r[0] & ~1, r[0] | 1)
             want = (lo * 2, lo * 2 + 1, hi * 2, hi * 2 + 1)
         elif m == NWC:
             if r[_NW_INIT] < 2:             # locked: the first 32 KB
@@ -1505,7 +1512,7 @@ class Tracer:
             return None
         if self.mapper in MMC1_LIKE and self.banked:
             return (r[2] & 3) == 2
-        if self.mapper in (CALTRON, ACTION52, MAXI15) and self.banked:
+        if self.mapper in (CALTRON, ACTION52, MAXI15, NTD03) and self.banked:
             return not r[1]
         if self.s4:
             return not r[_S4_MIRROR] & 1
@@ -1753,6 +1760,17 @@ class Tracer:
             r[1] = addr >> 13 & 1           # 1: horizontal mirroring
             r[2] = addr >> 5 & 1            # 1: one 16 KB bank, twice
             r[9] = (addr & 15) << 2 | val & 3
+        elif m == N715021:                  # the address: .... .... .... PPCC
+            r[0] = addr >> 2 & 3
+            r[9] = addr & 3
+        elif m == NTD03:                    # the address: 1PPP PMCC Sp.. .CCC
+            r[0] = addr >> 10 & 0x1e | addr >> 6 & 1
+            r[1] = addr >> 10 & 1           # 1: horizontal mirroring
+            r[2] = addr >> 7 & 1            # 1: one 16 KB bank, twice
+            r[9] = addr >> 5 & 0x18 | addr & 7
+        elif m == RUMBLE:                   # .CCC ...P, within what $6000 picked
+            r[0] = r[0] & 0x1e | val & 1
+            r[9] = r[9] & 0x78 | val >> 4 & 7
         elif m == CALTRON:                  # CHR bank within the 32 KB $6000 picked
             if not r[0] & 4:
                 return
@@ -2676,7 +2694,7 @@ class Tracer:
             if r[2] & 0x10:
                 return (r[3 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
             return ((r[3] & 0x1e) * 0x1000 + a) % n
-        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15):
+        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15, RUMBLE, N715021, NTD03):
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
@@ -3003,6 +3021,11 @@ class Tracer:
                 r[0] = addr & 7
                 r[1] = addr >> 5 & 1        # 1: horizontal mirroring
                 r[9] = addr >> 1 & 0x0c | r[9] & 3
+                self._remap()
+            elif self.mapper == RUMBLE and self.banked:     # CCCC PPPP: the 64 KB halves
+                r = self.mreg
+                r[0] = (val & 15) << 1 | r[0] & 1
+                r[9] = val >> 4 << 3 | r[9] & 7
                 self._remap()
             elif self.mapper == MMC3_X2 and self.banked:
                 if self.mreg[_X2_RAM] == 0x80:      # enabled, not write-protected
@@ -4011,7 +4034,7 @@ def genie_offsets(addr, size, mapper=None):
     """PRG offsets that can appear at CPU address addr ($8000-$ffff)."""
     if size <= 0x8000:
         return [(addr - 0x8000) % size]
-    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159, SUNSOFT4) and addr >= 0xc000:      # UxROM: last 16 KB fixed
+    if mapper in (2, 30, 71, MMC4, HC161, 16, 157, 159, SUNSOFT4, N715021) and addr >= 0xc000:      # UxROM: last 16 KB fixed
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper == MMC3_X2 and addr >= 0xe000:          # the last 8 KB of either half
         return list(range(0x1e000 + (addr & 0x1fff), size, 0x20000))
@@ -4025,9 +4048,9 @@ def genie_offsets(addr, size, mapper=None):
         return [size - 0x6000 + (addr - 0xa000)]
     # Otherwise any bank of the window size; MMC5 can put any 8 KB bank
     # in any slot (even $e000, though games mostly leave the last there).
-    if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15):                   # 32 KB windows
+    if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15, RUMBLE):                   # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
-    if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4) + FCG:                      # 16 KB windows
+    if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4, N715021, NTD03) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
     return list(range(addr & 0x1fff, size, 0x2000))
 
