@@ -41,7 +41,7 @@ PAIRED = (2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N71
     + cdl_mod.FCG                       # boards that move 16 KB at a time
 # Boards listed 32 KB at a time. Action 52's can also show one 16 KB bank
 # twice, but neither of the two games on it does.
-WHOLE = BANK32 + (cdl_mod.ACTION52,)
+WHOLE = BANK32 + (cdl_mod.ACTION52, cdl_mod.TXC189)
 
 
 def supported(rom):
@@ -70,6 +70,19 @@ def register_name(mapper, addr, submapper=0):
         return 'Multicart_Game'
     if mapper == cdl_mod.RUMBLE and addr >= 0x6000:
         return 'ColorDreams_Bank' if addr >= 0x8000 else 'Rumble_Game'
+    if mapper == cdl_mod.PCI556:
+        return 'BitCorp_Banks' if 0x7000 <= addr < 0x8000 else None
+    if mapper == cdl_mod.TC112:
+        return ('TC112_Chr0', 'TC112_Chr1000', 'TC112_Chr1800', 'TC112_PrgBank')[addr & 7] \
+            if 0x6000 <= addr < 0x8000 and addr & 7 < 4 else None
+    if mapper == cdl_mod.TXC189 and 0x4100 <= addr < 0x8000:
+        return 'TXC_PrgBank'
+    if mapper in cdl_mod.TXC and 0x4100 <= addr:
+        if addr >= 0x8000:
+            return 'TXC_Output'
+        if addr & 0xe200 == 0x4200 and mapper == cdl_mod.TXC36:
+            return 'TXC_ChrBank'
+        return ('TXC_Load', 'TXC_Invert', 'TXC_Value', 'TXC_Count')[addr & 3] if addr & 0xe100 == 0x4100 else None
     if addr < 0x8000:
         return None
     if mapper == cdl_mod.MAXI15:            # reads count too: see load_name
@@ -292,7 +305,7 @@ def plan(rom, log=None, slots=None):
             for b in range(blk, last, 2):
                 add((b, b + 1, last, last + 1), (0, 1))
             add((None, None, last, last + 1), (2, 3))
-    elif mapper == cdl_mod.MMC2:
+    elif mapper in (cdl_mod.MMC2, cdl_mod.TC112):
         for b in range(n8 - 3):
             add((b, n8 - 3, n8 - 2, n8 - 1), (0,))
         add((None, n8 - 3, n8 - 2, n8 - 1), (1, 2, 3))
@@ -803,12 +816,12 @@ class Analysis:
         if self.mapper in cdl_mod.RAMBO1 + (cdl_mod.FME7,) + cdl_mod.VRC6 + cdl_mod.NAMCO \
                 + cdl_mod.PRG8X3:           # $c000 switches
             return unit == self.n8 - 1
-        if self.mapper == cdl_mod.MMC3_X2:  # each game has its own fixed banks
+        if self.mapper in (cdl_mod.MMC3_X2, cdl_mod.TXC189):  # each game has its own fixed banks; none are
             return False
         if self.mapper in MMC3_LIKE + cdl_mod.VRC24 or \
                 self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021, cdl_mod.RACERMATE) + cdl_mod.FCG:
             return unit >= self.n8 - 2
-        if self.mapper == cdl_mod.MMC2:
+        if self.mapper in (cdl_mod.MMC2, cdl_mod.TC112):
             return unit >= self.n8 - 3
         if self.mapper == cdl_mod.MMC5:
             return unit == self.n8 - 1 and mmc5_fixed_last(self.log, self.n8)
