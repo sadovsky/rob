@@ -1004,7 +1004,7 @@ class Disassembler:
             pc, pulls, n, pushes = target, 0, 0, 0
             for _ in range(28):
                 info = self.insn(pc) if self.in_prg(pc) else None
-                if info is None:
+                if info is None or not self.in_prg(pc + info[2] - 1):
                     break
                 mnemonic, mode, length = info
                 if mnemonic == 'pla':
