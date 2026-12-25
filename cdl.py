@@ -193,20 +193,26 @@ UNDOC_LEN = {'imp': 1, 'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2
 
 
 # Boards whose PRG is bank-switched, as emulated here.
-MMC3_LIKE = (4, 118, 119, 206, 76, 64, 158, 47)
+MMC3_LIKE = (4, 118, 119, 206, 76, 64, 158, 47, 189)
 MMC3_X2 = 47                                # MMC3 with two games of 128 + 128 KB, picked at $6000
 N108 = (206, 76)                            # Namco 108: no modes, mirroring register or IRQ
 RAMBO1 = (64, 158)                          # Tengen RAMBO-1: MMC3 plus R8/R9/RF
 TXS_NT = (118, 158)                         # CHR registers' bit 7 picks each nametable
+TXC189 = 189                                # TXC: MMC3 with 32 KB PRG banks, set by a register at $4120
+TC112 = 193                                 # NTDEC TC-112: 8 KB at $8000, 4 + 2 + 2 KB CHR, registers at $6000
+PCI556 = 38                                 # Bit Corp.: GNROM with its register at $7000
+TXC132 = 132                                # TXC ASIC 05-00002-010: 32 KB PRG and 8 KB CHR banks behind a
+TXC36 = 36                                  # small copy-protection chip (36: PRG only, CHR from a latch)
+TXC = (TXC132, TXC36)
 RACERMATE = 168                             # RacerMate Challenge II: UxROM, 64 KB CHR RAM, IRQ every 1024 cycles
 # Boards with no mirroring control: a solder pad fixes it, so the header says.
-FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 46, 66, 71, 79, 81, 87, 144, 148, RACERMATE, 184, 185, 206, 76, 232)
+FIXED_MIRROR = (0, 2, 3, 11, 13, 34, 241, 46, 66, 71, 79, 81, 87, 144, 148, RACERMATE, 184, 185, 206, 76, 232, PCI556, TC112) + TXC
 CALTRON = 41                                # Caltron 6-in-1: registers at $6000 (in the address) and $8000
 RUMBLE = 46                                 # Rumble Station: Color Dreams boards behind a register at $6000
 N715021 = 81                                # NTDEC Super Gun: UxROM and CNROM in one, the bank in the address
 NTD03 = 290                                 # Asder 20 in 1: 32 or 16 KB PRG, 8 KB CHR, all in the address
 MAXI15 = 234                                # AVE's Maxi 15: registers in the last bytes of ROM, set by reads
-BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, 148, CALTRON, MAXI15, RUMBLE)     # one 32 KB bank at a time
+BANK32 = (7, 11, 34, 241, 66, 79, 113, 144, 148, CALTRON, MAXI15, RUMBLE, PCI556) + TXC     # one 32 KB bank at a time
 ACTION52 = 228                              # Active Enterprises: 32 or 16 KB PRG, 8 KB CHR, all in one write
 NWC = 105                                   # NES-EVENT: MMC1 with two PRG chips and a 30-bit cycle timer
 MMC1_LIKE = (1, NWC)
@@ -233,14 +239,14 @@ FCG = (16, LZ_RAM, 157, 159)                # Bandai FCG-1/2 and LZ93D50: 16 KB 
 CYCLE_IRQ = (FME7,) + VRC + NAMCO + FCG     # an IRQ counted in CPU cycles
 NT_REG = TXS_NT + (X1_005, CALTRON, ACTION52, SUNSOFT4, MAXI15, NTD03)    # nametables set by a register from power-on
 BANKED_MAPPERS = (1, 2, 71, 232, HC161) + MMC3_LIKE + BANK32 + CHR_LATCH + (MMC5,) + PRG8X3 \
-    + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE)
+    + CYCLE_IRQ + (ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE, TC112)
 # Boards with nothing mapped at $6000-$7FFF: reads there return open bus
 # (the list is what FCEUmm does, probed with a test ROM per mapper; MMC2's
 # PNROM board has no RAM chip, added without probing). Mapper 21 has RAM
 # on its VRC4c board (see vrc_submapper); mapper 22 has a one-bit latch;
 # mapper 207 has 128 bytes inside the chip (see _X_RAM).
 NO_WRAM = (2, 7, 9, 11, 21, 22, 24, CALTRON, MMC3_X2, 66, 71, 75, 76, 78, 79, 87, 113, 119, 144, 148, 184, 206, 207, ACTION52, 232, MAXI15,
-           RUMBLE, N715021, NTD03, RACERMATE)
+           RUMBLE, N715021, NTD03, RACERMATE, TC112, PCI556, TXC189) + TXC
 
 # MMC5 register file, as kept in Tracer.mreg (indexes).
 _M5_PMODE = 0           # $5100 PRG mode
@@ -261,6 +267,16 @@ _M5_IRQPEND = 31        # IRQ pending ($5204 bit 7 read)
 _M5_INFRAME = 32        # PPU is drawing ($5204 bit 6 read)
 _M5_LINE = 33           # scanline counter
 _M5_SIZE = 34
+
+_T_PRG = 10             # mapper 189: the 32 KB bank (0-9 are the MMC3's)
+
+# The TXC chip's registers as kept in Tracer.mreg (0 and 9: the PRG and
+# CHR banks on its output).
+_A_CNT = 1              # the register it counts in, and reads back
+_A_IN = 2               # the value put in at $4102
+_A_S = 3                # bit 3 of that value (mapper 132)
+_A_INV = 4              # invert
+_A_INC = 5              # count instead of copying
 
 # Konami VRC1 registers as kept in Tracer.mreg.
 # (https://www.nesdev.org/wiki/VRC1)
@@ -819,6 +835,8 @@ class Tracer:
                     self.mreg[12] = len(self.rom) // 0x2000 - 2
                 if self.mapper == MMC3_X2:
                     self.mreg = [0] * 12
+                if self.mapper == TXC189:
+                    self.mreg = [0] * 11
                 self.mreg[8] = 1
             elif self.s4:
                 self._cart_ram()
@@ -936,6 +954,11 @@ class Tracer:
             else:
                 lo, hi = outer | p, last
             want = (lo * 2, lo * 2 + 1, hi * 2, hi * 2 + 1)
+        elif m == TC112:                    # as MMC2 has it
+            want = (r[3], n8 - 3, n8 - 2, n8 - 1)
+        elif m == TXC189:
+            b = r[_T_PRG] * 4
+            want = (b, b + 1, b + 2, b + 3)
         elif m == MMC2:
             # One 8 KB bank at $8000; the last three are fixed behind it.
             want = (r[0], n8 - 3, n8 - 2, n8 - 1)
@@ -1534,7 +1557,7 @@ class Tracer:
             return not r[1]
         if self.s4:
             return not r[_S4_MIRROR] & 1
-        if self.mapper in (4, 119, 64, MMC3_X2) and r[9] & 2:
+        if self.mapper in (4, 119, 64, MMC3_X2, TXC189) and r[9] & 2:
             return not r[9] & 1
         if self.mapper in CHR_LATCH and self.banked:
             return not r[5] & 1
@@ -1715,7 +1738,7 @@ class Tracer:
             elif addr < 0xc000:
                 if addr & 1 and m == MMC3_X2:
                     r[_X2_RAM] = val & 0xc0
-                if not addr & 1 and m in (4, 119, MMC3_X2):
+                if not addr & 1 and m in (4, 119, MMC3_X2, TXC189):
                     r[9] = 2 | (val & 1)    # mirroring
                     if self.cur_line >= 0:  # switched mid-picture
                         self.bank_log.append((self.cur_line, tuple(r)))
@@ -1778,6 +1801,14 @@ class Tracer:
             r[1] = addr >> 13 & 1           # 1: horizontal mirroring
             r[2] = addr >> 5 & 1            # 1: one 16 KB bank, twice
             r[9] = (addr & 15) << 2 | val & 3
+        elif m in TXC:                      # any write to ROM: the chip's counter
+            v = r[_A_CNT]                   # goes out to the bank lines
+            if m == TXC132:
+                r[0], r[9] = v >> 2, v & 3
+            else:
+                r[0] = v
+        elif m in (PCI556, TC112, TXC189):
+            return
         elif m == RACERMATE:
             if addr >= 0xc000:              # applied by the CPU loop, which
                 self.f7_pending = ('racer', val)        # knows the cycle
@@ -2570,6 +2601,11 @@ class Tracer:
                 return (self.bus & 0xfe) | self.mreg[_V_LATCH]
             if self.mapper == X1_005 and addr >= 0x7f00 and self.mreg[_X_RAM] == 0xa3:
                 return self.mem[addr]
+        elif addr & 0xe100 == 0x4100 and self.mapper in TXC and self.banked:
+            r = self.mreg                   # the other lines are not driven
+            if self.mapper == TXC132:
+                return self.bus & 0xf0 | (r[_A_S] ^ r[_A_INV]) << 3 | r[_A_CNT]
+            return self.bus & 0xcf | r[_A_CNT] << 4
         elif addr >= 0x5000 and self.mapper == MMC5 and self.banked:
             return self._mmc5_read(addr)
         elif addr >= 0x4800 and self.n163:
@@ -2702,6 +2738,10 @@ class Tracer:
             return (r[_S4_CHR + (a >> 11)] * 0x800 + (a & 0x7ff)) % n
         if m == 76:                             # Namco 108 wired for four 2 KB banks
             return ((r[3 + (a >> 11)] & 0x3f) * 0x800 + (a & 0x7ff)) % n
+        if m == TC112:                          # one 4 KB bank and two of 2 KB
+            if a < 0x1000:
+                return ((r[0] >> 2) * 0x1000 + a) % n
+            return ((r[1 + (a >> 11 & 1)] >> 1) * 0x800 + (a & 0x7ff)) % n
         if m in MMC3_LIKE:
             if r[0] & 0x80:
                 a ^= 0x1000
@@ -2725,7 +2765,7 @@ class Tracer:
             return ((r[3] & 0x1e) * 0x1000 + a) % n
         if m == RACERMATE:
             return a if a < 0x1000 else r[9] * 0x1000 + (a & 0xfff)
-        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15, RUMBLE, N715021, NTD03):
+        if m in (11, 66, 79, 113, 144, 148, HC161, CALTRON, ACTION52, MAXI15, RUMBLE, N715021, NTD03, PCI556) + TXC:
             return (r[9] * 0x2000 + a) % n
         if m == 34 and self.banked:             # NINA-001: two 4 KB banks
             return (r[1 + (a >> 12)] * 0x1000 + (a & 0xfff)) % n
@@ -3060,6 +3100,18 @@ class Tracer:
                 r[0] = (val & 15) << 1 | r[0] & 1
                 r[9] = val >> 4 << 3 | r[9] & 7
                 self._remap()
+            elif self.mapper == PCI556 and addr >= 0x7000 and self.banked:     # .... CCPP
+                self.mreg[0] = val & 3
+                self.mreg[9] = val >> 2 & 3
+                self._remap()
+            elif self.mapper == TC112 and self.banked:
+                # $6000-$6002 CHR, $6003 PRG. ($6004 is mirroring on some
+                # boards; the one game listed never writes it.)
+                if addr & 7 < 4:
+                    self.mreg[addr & 7] = val & 0x0f if addr & 7 == 3 else val
+                    self._remap()
+            elif self.mapper == TXC189 and self.banked:
+                self._txc189_write(val)
             elif self.mapper == MMC3_X2 and self.banked:
                 if self.mreg[_X2_RAM] == 0x80:      # enabled, not write-protected
                     self.mreg[_X2_BLOCK] = val & 1
@@ -3078,6 +3130,10 @@ class Tracer:
                     self.mreg[addr - 0x7ffd] = val & 0x0f
         elif addr >= 0x8000 and self.banked:
             self._mapper_write(addr, val)
+        elif 0x4100 <= addr < 0x6000 and self.mapper in TXC and self.banked:
+            self._txc_write(addr, val)
+        elif 0x4100 <= addr < 0x6000 and self.mapper == TXC189 and self.banked:
+            self._txc189_write(val)
         elif 0x4100 <= addr < 0x6000 and self.mapper in (79, 113):
             if addr & 0x100:
                 self.mreg[0] = (val >> 3) & (1 if self.mapper == 79 else 7)
@@ -3094,6 +3150,42 @@ class Tracer:
         elif addr >= 0x8000 and len(self.chr) > 0x2000 and self.mapper not in (J87, SUNSOFT1):
             # CNROM: any write to ROM selects the 8 KB CHR bank.
             self._cnrom_write(val)
+
+    def _txc189_write(self, val):
+        """Mapper 189's PRG register: the bank is in the upper nibble on
+        TXC's board and in the lower on others, so both are taken, as
+        https://www.nesdev.org/wiki/INES_Mapper_189 advises."""
+        self.mreg[_T_PRG] = (val >> 4 | val) & 0x0f
+        self._remap()
+
+    def _txc_write(self, addr, val):
+        """The TXC 05-00002-010 chip: a value is put in, moved or counted
+        into a second register by any write to $4100, and reaches the bank
+        lines at the next write to ROM (see _mapper_write). Games read it
+        back to test for a copied cartridge.
+        (https://www.nesdev.org/wiki/INES_Mapper_132 and .../INES_Mapper_036)"""
+        r = self.mreg
+        wide = self.mapper == TXC132        # 3 bits at D0-D2; mapper 36: 2 at D4-D5
+        if addr & 0xe200 == 0x4200 and not wide:
+            r[9] = val & 0x0f               # the CHR latch, outside the chip
+            self._remap()
+        if addr & 0xe100 != 0x4100:
+            return
+        top = 7 if wide else 3
+        low = val if wide else val >> 4
+        reg = addr & 3
+        if reg == 0:
+            if r[_A_INC]:
+                r[_A_CNT] = r[_A_CNT] + 1 & top
+            else:
+                r[_A_CNT] = r[_A_IN] ^ (top if r[_A_INV] else 0)
+        elif reg == 1:
+            r[_A_INV] = low & 1
+        elif reg == 2:
+            r[_A_IN] = low & top
+            r[_A_S] = val >> 3 & 1
+        else:
+            r[_A_INC] = low & 1
 
     def _cnrom_write(self, val):
         """Select the 8 KB CHR bank on a CNROM-style board. (Mapper 87:
@@ -4081,17 +4173,17 @@ def genie_offsets(addr, size, mapper=None):
         return [size - 0x4000 + (addr & 0x3fff)]
     if mapper == MMC3_X2 and addr >= 0xe000:          # the last 8 KB of either half
         return list(range(0x1e000 + (addr & 0x1fff), size, 0x20000))
-    if mapper in MMC3_LIKE and addr >= 0xe000:        # MMC3: last 8 KB fixed
+    if mapper in MMC3_LIKE and mapper != TXC189 and addr >= 0xe000:        # MMC3: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper in CYCLE_IRQ and mapper not in FCG and addr >= 0xe000:        # FME-7, VRC: last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
     if mapper in PRG8X3 and addr >= 0xe000:            # last 8 KB fixed
         return [size - 0x2000 + (addr & 0x1fff)]
-    if mapper == MMC2 and addr >= 0xa000:             # MMC2: last 24 KB fixed
+    if mapper in (MMC2, TC112) and addr >= 0xa000:             # MMC2: last 24 KB fixed
         return [size - 0x6000 + (addr - 0xa000)]
     # Otherwise any bank of the window size; MMC5 can put any 8 KB bank
     # in any slot (even $e000, though games mostly leave the last there).
-    if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15, RUMBLE):                   # 32 KB windows
+    if mapper in (7, 11, 66, 34, 148, 241, CALTRON, MAXI15, RUMBLE, PCI556, TXC189) + TXC:       # 32 KB windows
         return list(range(addr - 0x8000, size, 0x8000))
     if mapper in (1, 2, 30, 71, MMC4, HC161, ACTION52, NWC, SUNSOFT4, N715021, NTD03, RACERMATE) + FCG:                      # 16 KB windows
         return list(range(addr & 0x3fff, size, 0x4000))
