@@ -1099,7 +1099,7 @@ class Tracer:
             return over
         self.cur_line = line
         self.line_part = 1
-        if self.vrc:
+        if self.vrc or self.mapper == H3001:
             # A bank switch past the middle of a line shows from the next.
             over = self._exec(self.MID_LINE + over)
             self._bank_next = 1
