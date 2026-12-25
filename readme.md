@@ -387,7 +387,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and ninety-one of those were then annotated in depth by experiment with
+Eight hundred and ninety-two of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -455,9 +455,9 @@ Stones, Double Dribble, Double Strike, Dr. Chaos, Dr. Jekyll and Mr. Hyde,
 Dr. Mario, Dragon Ball: Daimaou Fukkatsu, Dragon Buster II, Dragon
 Fighter, Dragon Power, Dragon Quest, Dragon Quest II, Dragon Quest III,
 Dragon Spirit: The New Legend, Dragon Warrior, Dragon Warrior II, Dragon
-Warrior III, Dragon Warrior IV, Dragon's Lair, Drop Zone, Duck Hunt,
-DuckTales, DuckTales 2, Dudes With Attitude, Dungeon Magic: Sword of the
-Elements, Dusty Diamond's All-Star Softball, Dynowarz: Destruction of
+Warrior III, Dragon Warrior IV, Dragon's Lair, Drop Zone, Duck Hunt, Duck
+Maze, DuckTales, DuckTales 2, Dudes With Attitude, Dungeon Magic: Sword of
+the Elements, Dusty Diamond's All-Star Softball, Dynowarz: Destruction of
 Spondylus, Déjà Vu, Elevator Action, Eliminator Boat Duel, Elite, Esper
 Dream 2: Aratanaru Tatakai, Evert & Lendl Top Player's Tennis, Excitebike,
 Exodus, F-1 Sensation, F-117A Stealth Fighter, F-15 City War, F-15 Strike
