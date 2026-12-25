@@ -387,7 +387,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and eighty-five of those were then annotated in depth by experiment with
+Eight hundred and eighty-six of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -439,11 +439,11 @@ Charlie, City Connection, Clash at Demonhead, Classic Concentration,
 Cliffhanger, Clu Clu Land, Cobra Command, Cobra Triangle, Cocoron, Code
 Name: Viper, Color a Dinosaur, Commando, Conan: The Mysteries of Time,
 Conflict, Conquest of the Crystal Palace, Contra, Contra Force, Cool
-World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street Challenge, Crisis
-Force, Crystal Mines, Crystalis, Cyberball, Cybernoid: The Fighting
-Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman, Darkwing
-Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days of
-Thunder, Deadly Towers, Death Race, Deathbots, Defender II, Defender of
+World, Cowboy Kid, Crackout, Crash 'n' the Boys: Street Challenge,
+Creatom, Crisis Force, Crystal Mines, Crystalis, Cyberball, Cybernoid: The
+Fighting Machine, Dance Aerobics, Danny Sullivan's Indy Heat, Darkman,
+Darkwing Duck, Dash Galaxy in the Alien Asylum, Day Dreamin' Davey, Days
+of Thunder, Deadly Towers, Death Race, Deathbots, Defender II, Defender of
 the Crown, Defenders of Dynatron City, Demon Sword, Desert Commander,
 Destination Earthstar, Destiny of an Emperor, Devil World, Dick Tracy, Die
 Hard, Dig Dug, Dig Dug II, Digger: The Legend of the Lost City, Digital
