@@ -387,7 +387,7 @@ USA library on the supported boards: NROM, CNROM, MMC1, MMC3, UxROM,
 AxROM and others), with no failures on that set. None of that output is
 distributed here; the list is only to say what the tools have been run on.
 
-Eight hundred and ninety of those were then annotated in depth by experiment with
+Eight hundred and ninety-one of those were then annotated in depth by experiment with
 `lab.py` (save states, RAM pokes, patches, input movies), and each of
 their listings was checked with `roundtrip.py` to reconstruct the ROM
 exactly:
@@ -404,15 +404,15 @@ Rocky and Bullwinkle and Friends, Adventures of Tom Sawyer, After Burner,
 Air Fortress, Airwolf, Akumajou Special: Boku Dracula-kun, Al Unser Jr.
 Turbo Racing, Aladdin, Alfred Chicken, Alien 3, Alien Syndrome, All-Pro
 Basketball, Alpha Mission, Amagon, American Gladiators, Anticipation,
-Arabian Dream Scheherazade, Arch Rivals, Archon, Arkanoid, Arkista's Ring,
-Armadillo, Asder 20 in 1, Asterix, Astyanax, Athena, Athletic World,
-Atlantis no Nazo, Attack of the Killer Tomatoes, Aussie Rules Footy, Baby
-Boomer, Back to the Future, Back to the Future Part II & III, Bad Dudes,
-Bad News Baseball, Bad Street Brawler, Balloon Fight, Banana Prince,
-Bandai Golf: Challenge Pebble Beach, Bandit Kings of Ancient China,
-Barbie, The Bard's Tale, Barker Bill's Trick Shooting, Base Wars,
-Baseball, Baseball Simulator 1.000, Baseball Stars, Baseball Stars II,
-Bases Loaded, Bases Loaded 3, Bases Loaded 4, Bases Loaded II, Batman,
+Arabian Dream Scheherazade, Arch Rivals, Archon, Arctic Adventure,
+Arkanoid, Arkista's Ring, Armadillo, Asder 20 in 1, Asterix, Astyanax,
+Athena, Athletic World, Atlantis no Nazo, Attack of the Killer Tomatoes,
+Aussie Rules Footy, Baby Boomer, Back to the Future, Back to the Future
+Part II & III, Bad Dudes, Bad News Baseball, Bad Street Brawler, Balloon
+Fight, Banana Prince, Bandai Golf: Challenge Pebble Beach, Bandit Kings of
+Ancient China, Barbie, The Bard's Tale, Barker Bill's Trick Shooting, Base
+Wars, Baseball, Baseball Simulator 1.000, Baseball Stars, Baseball Stars
+II, Bases Loaded, Bases Loaded 3, Bases Loaded 4, Bases Loaded II, Batman,
 Batman Returns, Batman: Return of the Joker, Battle Chess, The Battle of
 Olympus, Battle Tank, Battleship, Battletoads, Battletoads & Double
 Dragon, Beauty and the Beast, Bee 52, Beetlejuice, Best of the Best:
