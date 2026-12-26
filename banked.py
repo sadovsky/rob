@@ -36,7 +36,7 @@ import cdl as cdl_mod
 import disasm
 from cdl import BANK32, MMC3_LIKE, BANKED_MAPPERS
 
-PAIRED = (2, 71, 232, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021, cdl_mod.NTD03,
+PAIRED = (2, cdl_mod.UNROM_LOW, 71, 232, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021, cdl_mod.NTD03,
           cdl_mod.RACERMATE) + cdl_mod.MMC1_LIKE + cdl_mod.B74 \
     + cdl_mod.FCG                       # boards that move 16 KB at a time
 # Boards listed 32 KB at a time. Action 52's can also show one 16 KB bank
@@ -72,6 +72,8 @@ def register_name(mapper, addr, submapper=0):
         return 'ColorDreams_Bank' if addr >= 0x8000 else 'Rumble_Game'
     if mapper == cdl_mod.PCI556:
         return 'BitCorp_Banks' if 0x7000 <= addr < 0x8000 else None
+    if mapper == cdl_mod.JF11:
+        return 'JF11_Banks' if 0x6000 <= addr < 0x8000 else None
     if mapper == cdl_mod.TC112:
         return ('TC112_Chr0', 'TC112_Chr1000', 'TC112_Chr1800', 'TC112_PrgBank')[addr & 7] \
             if 0x6000 <= addr < 0x8000 and addr & 7 < 4 else None
@@ -190,7 +192,7 @@ def register_name(mapper, addr, submapper=0):
             return 'VRC_Mirroring' if low < 2 or vrc2 else 'VRC4_PrgMode'
         return None if vrc2 else ('VRC4_IrqLatchLo', 'VRC4_IrqLatchHi',
                                   'VRC4_IrqControl', 'VRC4_IrqAck')[low]
-    return {2: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank', 144: 'ColorDreams_Bank',
+    return {2: 'UxROM_PrgBank', cdl_mod.UNROM_LOW: 'UxROM_PrgBank', 7: 'AxROM_Bank', 11: 'ColorDreams_Bank', 144: 'ColorDreams_Bank',
             148: 'SA008A_Bank',
             66: 'GxROM_Bank', 34: 'BNROM_PrgBank', 241: 'BNROM_PrgBank'}.get(mapper)
 
@@ -314,6 +316,10 @@ def plan(rom, log=None, slots=None):
         for b in range(0, n8 - 2, 2):
             add((b, b + 1, n8 - 2, n8 - 1), (0, 1))
         add((None, None, n8 - 2, n8 - 1), (2, 3))
+    elif mapper == cdl_mod.UNROM_LOW:       # the first bank fixed below the others
+        for b in range(2, n8, 2):
+            add((0, 1, b, b + 1), (2, 3))
+        add((0, 1, None, None), (0, 1))
     elif mapper == cdl_mod.NWC:
         # Chip 1 in 32 KB banks; chip 2 as an MMC1 has it, last 16 KB fixed.
         for b in range(0, 16, 4):
@@ -505,6 +511,10 @@ def plan(rom, log=None, slots=None):
         v = View(units, prg)
         for s in slots:
             v.home[s] = True
+        if mapper == cdl_mod.UNROM_LOW and units[3] is None:
+            # The fixed bank holds the code the vectors point to, but each
+            # switched bank has its own copy of them: named from the last.
+            v.image = v.image[:-6] + prg[-6:]
         views.append(v)
     return views
 
@@ -843,6 +853,8 @@ class Analysis:
         if self.mapper in MMC3_LIKE + cdl_mod.VRC24 + (cdl_mod.H3001, cdl_mod.TC0190) or \
                 self.mapper in (1, 2, 71, cdl_mod.MMC4, cdl_mod.HC161, cdl_mod.SUNSOFT4, cdl_mod.N715021, cdl_mod.RACERMATE) + cdl_mod.FCG + cdl_mod.B74:
             return unit >= self.n8 - 2
+        if self.mapper == cdl_mod.UNROM_LOW:
+            return unit < 2
         if self.mapper in (cdl_mod.MMC2, cdl_mod.TC112):
             return unit >= self.n8 - 3
         if self.mapper == cdl_mod.MMC5:

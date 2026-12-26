@@ -113,8 +113,9 @@ python3 banked.py game.nes --score           # grade static-only analysis
 ```
 
 - The tracer emulates the mapper (MMC1, MMC3 with its scanline IRQ and its
-  TLSROM and Namco 108 variants (206, and 76 with its 2 KB CHR banks), Tengen RAMBO-1 (mappers 64 and 158), UxROM,
-  AxROM, Color Dreams, GxROM, BNROM (and mapper 241, BNROM with work RAM), NINA-03/06, Sachen SA-008-A (148), Camerica, MMC2 and
+  TLSROM and Namco 108 variants (206, and 76 with its 2 KB CHR banks), Tengen RAMBO-1 (mappers 64 and 158), UxROM
+  (and 180, with the first bank fixed instead of the last),
+  AxROM, Color Dreams, GxROM, Jaleco's JF-11 and JF-14 (140), BNROM (and mapper 241, BNROM with work RAM), NINA-03/06, Sachen SA-008-A (148), Camerica, MMC2 and
   MMC4 (9 and 10), Konami VRC1 (75), Taito X1-005 with a nametable per CHR bank
   (207), the Irem and Jaleco discrete board (78), Bandai's (70, 152), Sunsoft
   FME-7 with its cycle-counting IRQ (its sound channels are ignored), Konami
