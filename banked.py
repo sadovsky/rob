@@ -57,11 +57,11 @@ def native_units(mapper):
 def register_name(mapper, addr, submapper=0):
     """What a write to ROM address addr does on this board (the Taito
     X1-005's registers sit just below the ROM)."""
-    if mapper == cdl_mod.X1_005:
+    if mapper in cdl_mod.X1:
         if addr & 0xff70 != 0x7e70:
             return None
         return (('X1005_Chr0', 'X1005_Chr1', 'X1005_Chr2', 'X1005_Chr3', 'X1005_Chr4', 'X1005_Chr5')
-                + (None,) * 2 + ('X1005_RamEnable',) * 2 + ('X1005_PrgBank0',) * 2
+                + ('X1005_Mirroring' if mapper == cdl_mod.X1_005 else None, None) + ('X1005_RamEnable',) * 2 + ('X1005_PrgBank0',) * 2
                 + ('X1005_PrgBank1',) * 2 + ('X1005_PrgBank2',) * 2)[addr & 15]
     if mapper == cdl_mod.CALTRON:
         return 'Caltron_ChrBank' if addr >= 0x8000 else \
@@ -106,7 +106,7 @@ def register_name(mapper, addr, submapper=0):
         return ('Sunsoft4_Chr0', 'Sunsoft4_Chr1', 'Sunsoft4_Chr2', 'Sunsoft4_Chr3',
                 'Sunsoft4_Nametable0', 'Sunsoft4_Nametable1', 'Sunsoft4_Mirroring',
                 'Sunsoft4_PrgBank')[(addr >> 12) - 8]
-    if mapper == 76:
+    if mapper in (76, cdl_mod.N108_NT):
         return ('N108_BankSelect', 'N108_BankData')[addr & 1] if addr < 0xa000 else None
     if mapper == cdl_mod.VRC1:
         return ('VRC1_PrgBank0', 'VRC1_Control', 'VRC1_PrgBank1', None, 'VRC1_PrgBank2', None,
