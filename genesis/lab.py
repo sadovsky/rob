@@ -10,6 +10,7 @@ mean, on the Genesis Plus GX core (retro.py) with the tracer (trace.c).
     lab.py game.md bp 00A2F4 "idle*60" --from play.state        # registers each time PC gets there
     lab.py game.md calls "A*2 idle*10" --from play.state        # routines entered, with counts
     lab.py game.md cover "movie:run.bk2" --trace game.trace.json  # merge what ran into the trace
+    lab.py game.md explore 600000 --trace game.trace.json       # unattended play that looks for new code
     lab.py game.md dump FFC100 64 --from play.state
     lab.py game.md search 2A,00C8 --from play.state             # bytes / big-endian words in RAM
 
@@ -22,13 +23,26 @@ A script is a list of steps separated by spaces:
     movie:run.bk2   play a movie (.bk2/.gmv); movie:run.bk2:100-2000 plays those frames
     reset           the console's reset button
 
+`explore N` plays N frames with no script for the game: it keeps a pool of
+states, goes back to one, plays for a while (buttons at random, one button
+again and again, long walks, or menu taps; sometimes after the reset button,
+sometimes on both pads), and keeps the result when code ran that had not run
+before, or when the game read data it had not read before (a new place). Then it starts the game once more in each
+of the three regions, for the code behind a region check. --seed makes a run
+repeatable; the result is merged into the trace file, so runs with different
+seeds add up. The pad is the 3-button one unless the header lists the
+6-button pad (--pad 3 or 6 to choose). What the 68000 loaded into Z80 RAM,
+the sound driver, is written next to the trace as NAME.z80.bin, with the
+place in the ROM it was copied from when it lies there unpacked.
+
 --listing game.json names addresses in the output. States are files written by
 --save (the core's own state plus a frame number).
 """
 import argparse
-import json
 import os
+import random
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import movie as movielib  # noqa: E402
@@ -91,7 +105,8 @@ class Names:
     def __init__(self, path):
         self.names, self.starts = {}, []
         if path and os.path.exists(path):
-            j = json.load(open(path))
+            import disasm
+            j = disasm.load_listing(path)       # .json or .json.gz
             self.names = {int(k, 16): v for k, v in j["names"].items()}
             for k, v in j.get("ram", {}).items():
                 if v.get("name"):
@@ -281,6 +296,185 @@ def cmd_cover(a):
         md.save_file(a.save)
 
 
+REGIONS = ("ntsc-u", "ntsc-j", "pal")
+
+
+def header_pad6(rom):
+    """True if the header's list of devices names the 6-button pad."""
+    return b"6" in rom[0x190:0x1A0]
+
+
+def z80_image(md, rom):
+    """What lies in Z80 RAM, and where the 68000 took it from: (info, bytes) or (None, None)."""
+    w = md.z80_writes()
+    if not w:
+        return None, None
+    image = md.area("zram", 0x2000)
+    used = len(image[:w["hi"] - 0xA00000 + 1].rstrip(b"\0"))        # clearing the RAM first is no program
+    if not used:
+        return None, None
+    info = {"writes": w["count"], "lo": w["lo"], "hi": w["hi"], "loaders": w["pcs"], "rom": None, "same": 0}
+    for k in range(0, min(used, 0x800), 16):            # a stretch of it that the ROM holds as it is
+        chunk = image[k:k + 32]
+        if len(set(chunk)) < 8:
+            continue
+        at = rom.find(chunk)
+        if at >= k:
+            info["rom"] = at - k
+            info["same"] = sum(1 for i in range(used) if at - k + i < len(rom) and rom[at - k + i] == image[i])
+            break
+    return info, image[:used]
+
+
+def script_burst(rng, buttons, weights):
+    """(pad value, frames) for one stretch of play. Four ways of playing take turns: buttons at random,
+    one button pressed again and again (text boxes), walking (a direction held for a long time, a
+    button now and then) and menus (a few taps of a direction, then a button)."""
+    style = rng.choices(("random", "mash", "walk", "menu"), (4, 1.5, 2.5, 2))[0]
+    acts = [pad(x) for x in "ACBS"]
+    dirs = [pad(x) for x in ("^", "v", "<", ">", "^>", "v>", "^<", "v<")]
+    left = rng.choice((120, 300, 600, 1200)) * (2 if style == "walk" else 1)
+    if style == "random":
+        mash = rng.random() < 0.3       # alternate press and release: menus and text boxes want fresh presses
+        while left > 0:
+            b = rng.choices(buttons, weights)[0]
+            k = rng.choice((1, 2, 4, 8, 16, 30, 60))
+            if mash:
+                for _ in range(0, k, 2):
+                    yield b, 1
+                    yield 0, 1
+            else:
+                yield b, k
+            left -= k
+    elif style == "mash":
+        b = rng.choices(acts, (4, 4, 1, 2))[0]
+        while left > 0:
+            gap = rng.choice((2, 4, 8))
+            yield b, 2
+            yield 0, gap
+            left -= 2 + gap
+            if rng.random() < 0.05:
+                yield rng.choice(dirs[:4]), 2
+                yield 0, 4
+                left -= 6
+    elif style == "walk":
+        while left > 0:
+            k = rng.choice((20, 40, 80, 160))
+            yield rng.choices(dirs, (3, 3, 3, 3, 1, 1, 1, 1))[0], k
+            left -= k
+            if rng.random() < 0.15:
+                yield rng.choices(acts, (4, 4, 2, 1))[0], 2
+                yield 0, 10
+                left -= 12
+    else:
+        while left > 0:
+            for _ in range(rng.choice((0, 1, 1, 2, 3))):
+                yield rng.choice(dirs[:4]), 2
+                yield 0, 6
+                left -= 8
+            yield rng.choices(acts, (5, 5, 2, 1))[0], 2
+            yield 0, 12
+            left -= 14
+
+
+def cmd_explore(a):
+    """Coverage-guided play with no per-game script: keep a pool of save states,
+    go back to one, press buttons at random for a while, and keep the result
+    when it ran code that had not run before. Favors states that found
+    something recently. Writes the trace (and --save the deepest state)."""
+    import disasm
+    budget = int(a.args[0]) if a.args else 200000
+    rng = random.Random(a.seed)
+    rom = open(a.rom, "rb").read()
+    pad6 = header_pad6(rom) if not a.pad else a.pad == 6
+    md = Core(a.rom, trace=True, pad6=pad6)
+    if a.start:
+        md.load_file(a.start)
+    if len(a.args) > 1:
+        play(md, a.args[1])
+    covered = md.covered
+    pool = [[md.save(), 1.0, md.frame]]
+    best, seen = covered(), md.data_seen()
+    used = 0
+    buttons = ["A", "B", "C", "S", ">", "<", "^", "v", "A>", "B>", "C>", "B<", "C<", "AB", "BC", ">v", "<v", ">^", "Bv", "ABC", ""]
+    weights = [6, 5, 5, 1.5, 5, 2, 2, 2, 3, 3, 3, 1.5, 1.5, 1, 1, 1, 1, 1, 1, .3, 3]
+    if pad6:
+        buttons += ["X", "Y", "Z", "M"]
+        weights += [1.5, 1.5, 1.5, .3]
+    buttons = [pad(b) for b in buttons]
+    report = max(budget // 20, 1)
+    next_report = report
+    curve = []
+    t0 = time.time()
+    deadline = t0 + a.seconds if a.seconds else None
+    while used < budget and not (deadline and time.time() > deadline):
+        # states that found something lately, and among them the ones further into the game
+        deep = max(p[2] for p in pool) or 1
+        tot = sum(p[1] * (1 + p[2] / deep) for p in pool)
+        r = rng.random() * tot
+        for entry in pool:
+            r -= entry[1] * (1 + entry[2] / deep)
+            if r <= 0:
+                break
+        md.load(entry[0])
+        if rng.random() < 0.03:
+            md.reset()                  # the reset button: RAM and the battery memory stay as they are
+        both = rng.random() < 0.1       # the second pad as well
+        done = 0
+        for b, k in script_burst(rng, buttons, weights):
+            md.run(b, k, b if both else 0)
+            done += k
+        used += done
+        now, data = covered(), md.data_seen()
+        if now > best or data >= seen + 64:
+            # new code counts most; data read for the first time (a map, a text, a picture) means a new
+            # place in the game, and is worth going back to as well
+            gain = (now - best) + (data - seen) / 100.0
+            if now > best:
+                entry[1] = min(entry[1] * 1.3, 12.0)
+            best, seen = now, data
+            pool.append([md.save(), 1.0 + min(gain, 400) / 20.0, md.frame])
+            if len(pool) > a.pool:
+                # forget the least promising state, never the first
+                worst = min(range(1, len(pool) - 1), key=lambda i: pool[i][1])
+                pool.pop(worst)
+        else:
+            entry[1] = max(entry[1] * 0.93, 0.05)
+        if used >= next_report:
+            curve.append([used, best])
+            print("%8d frames: %d instructions, %d states, deepest frame %d" % (
+                used, best, len(pool), max(p[2] for p in pool)), flush=True)
+            next_report += report
+    deepest = max(pool, key=lambda p: p[2])
+    md.load(deepest[0])
+    z80, image = z80_image(md, rom)
+    run = {"frames": used, "seed": a.seed, "pad": 6 if pad6 else 3, "seconds": round(time.time() - t0, 1),
+           "curve": curve, "sram_bytes": len(md.sram())}
+    out = disasm.save_trace(a.trace, md.cdl(), md.readers(), md.edges(), readers2=md.readers2(), z80=z80, run=run)
+    if image and a.trace:
+        with open(a.trace.replace(".trace.json", "") + ".z80.bin", "wb") as f:
+            f.write(image)
+    if a.save:
+        md.save_file(a.save)
+    # the same cartridge in each kind of console: region checks and their messages
+    per = 0 if a.no_regions else min(max(budget // 20, 600), 3000)
+    for region in REGIONS if per else ():
+        other = Core(a.rom, trace=True, pad6=pad6, region=region)
+        n = 0
+        while n < per:
+            b = rng.choices(buttons, weights)[0] if n > 300 else 0
+            other.run(b, 8)
+            other.run(0, 8)
+            n += 16
+        got = other.covered()
+        out = disasm.save_trace(a.trace, other.cdl(), other.readers(), other.edges(), readers2=other.readers2())
+        print("%-7s %d frames: %d instructions" % (region, per, got), flush=True)
+    print("frame %d; trace now has %d instructions, %d data runs, %d indirect edges%s" % (
+        md.frame, len(out["code"]), len(out["data"]), len(out["edges"]),
+        "; Z80 program of %d bytes%s" % (len(image), " from ROM %06X" % z80["rom"] if z80["rom"] is not None else
+                                         ", not in the ROM as it is (packed)") if z80 else ""))
+
+
 def cmd_dump(a):
     md = open_core(a)
     if len(a.args) > 2:
@@ -308,7 +502,8 @@ def cmd_search(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rom")
-    ap.add_argument("cmd", choices=["run", "strip", "changes", "settle", "who", "bp", "calls", "cover", "dump", "search"])
+    ap.add_argument("cmd", choices=["run", "strip", "changes", "settle", "who", "bp", "calls", "cover", "explore", "dump",
+                                       "search"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--from", dest="start", help="state file to start from")
     ap.add_argument("--save", help="state file to write at the end")
@@ -322,6 +517,11 @@ def main():
     ap.add_argument("--limit", type=int, default=50)
     ap.add_argument("--every", type=int, default=30, help="strip: frames between pictures")
     ap.add_argument("--cols", type=int, default=4, help="strip: pictures across")
+    ap.add_argument("--seed", type=int, default=1, help="explore: random seed")
+    ap.add_argument("--pool", type=int, default=96, help="explore: save states kept")
+    ap.add_argument("--seconds", type=float, default=0, help="explore: stop after this much wall-clock time")
+    ap.add_argument("--pad", type=int, choices=(3, 6), help="explore: 3- or 6-button pad (default: what the header lists)")
+    ap.add_argument("--no-regions", action="store_true", help="explore: skip the starts in the three regions")
     a = ap.parse_args()
     globals()["cmd_" + a.cmd](a)
 

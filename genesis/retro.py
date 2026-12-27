@@ -113,7 +113,9 @@ def _tracer():
 
 
 class Core:
-    def __init__(self, rom_path, trace=False, video=False, core=None, variables=None, event_cap=1 << 20, pad6=False):
+    def __init__(self, rom_path, trace=False, video=False, core=None, variables=None, event_cap=1 << 20, pad6=False,
+                 region=None):
+        """region: None (from the header), "ntsc-u", "ntsc-j" or "pal" (the console the game is put in)."""
         path = core or os.path.join(CORE_DIR, HOOKED if trace else PLAIN)
         if not os.path.exists(path):
             raise RuntimeError("no core at %s; run genesis/build_core.sh" % path)
@@ -135,6 +137,8 @@ class Core:
         vars_ = dict(VARS)
         if os.path.basename(os.path.dirname(os.path.abspath(path))) == "genesis-bizhawk":
             vars_.update(VARS_BIZHAWK)
+        if region:
+            vars_[b"genesis_plus_gx_region_detect"] = region.encode()
         vars_.update(variables or {})
 
         ENV = C.CFUNCTYPE(C.c_bool, C.c_uint, C.c_void_p)
@@ -229,6 +233,12 @@ class Core:
                               C.cast(lib.rob_m68k_regs, C.c_void_p), event_cap)
             tr.rob_trace_cdl.restype = C.c_void_p
             tr.rob_trace_reader.restype = C.c_void_p
+            tr.rob_trace_reader2.restype = C.c_void_p
+            tr.rob_trace_z80.restype = C.c_void_p
+            tr.rob_trace_covered.restype = C.c_uint32
+            self.covered = tr.rob_trace_covered         # instructions that have run so far
+            tr.rob_trace_data_seen.restype = C.c_uint32
+            self.data_seen = tr.rob_trace_data_seen     # ROM bytes that have been read as data so far
             tr.rob_trace_count.restype = C.c_void_p
             tr.rob_trace_events.argtypes = [C.POINTER(C.POINTER(_Event)), C.POINTER(C.c_uint32)]
             tr.rob_trace_events.restype = C.c_uint32
@@ -398,6 +408,18 @@ class Core:
         """For each ROM byte, the PC of the first instruction that read it."""
         raw = C.string_at(self.tr.rob_trace_reader(), len(self.rom) * 4)
         return struct.unpack("<%dI" % len(self.rom), raw)
+
+    def readers2(self):
+        """For each ROM byte, the first other instruction that read it (0: none)."""
+        raw = C.string_at(self.tr.rob_trace_reader2(), len(self.rom) * 4)
+        return struct.unpack("<%dI" % len(self.rom), raw)
+
+    def z80_writes(self):
+        """What the 68000 wrote into Z80 RAM: {"count", "lo", "hi", "pcs"}, or None."""
+        raw = struct.unpack("<36I", C.string_at(self.tr.rob_trace_z80(), 36 * 4))
+        if not raw[0]:
+            return None
+        return {"count": raw[0], "lo": raw[1], "hi": raw[2], "pcs": sorted(raw[4:4 + raw[3]])}
 
     def edges(self):
         """(from, to) of every indirect jmp/jsr seen."""

@@ -10,12 +10,31 @@
                                         #   p pointer taken (lea/pea), c call, j jump, i immediate
     ins.text(sym)                       # "move.w  (Table,pc,d0.w),d1"; sym(addr) names addresses
 
+    assemble(text, pc, resolve)         # the bytes of that text again (resolve: name -> address)
+
 Addresses are 24-bit bus addresses: absolute short operands are sign-extended
-and masked, so work RAM shows as $FFxxxx however it was written.
+and masked, so work RAM shows as $FFxxxx however it was written. A long whose
+top byte is not the usual one for its address (00 below $E00000, FF from
+there) is written with all eight digits and never by name, so that the text
+always gives the same bytes back.
+
+    m68k.py --test                      every opcode with random extension words to text and back
+    m68k.py game.md 000200 [24]         decode from an address
 """
+import re
 
 SIZES = "bwl"
 CC = ["t", "f", "hi", "ls", "cc", "cs", "ne", "eq", "vc", "vs", "pl", "mi", "ge", "lt", "gt", "le"]
+
+
+def ext32(addr):
+    """The long an assembler writes for a 24-bit bus address."""
+    return addr | 0xFF000000 if addr >= 0xE00000 else addr
+
+
+def plain(value):
+    """True if a long is the usual way to write its 24-bit address."""
+    return ext32(value & 0xFFFFFF) == value
 
 
 class Operand:
@@ -43,6 +62,8 @@ class Operand:
             return "%s(%s)" % (_shex(self.value), an)
         if k == "index":
             return "%s(%s,%s)" % (_shex(self.value) if self.value else "", an, self.xreg)
+        if k == "absl" and not plain(self.value):
+            return "($%08X).l" % self.value
         if k in ("absw", "absl"):
             name = sym(self.addr) if sym else None
             return "(%s).%s" % (name or "$%06X" % self.addr, k[-1])
@@ -53,10 +74,12 @@ class Operand:
             name = sym(self.addr) if sym else None
             return "%s(pc,%s)" % (name or "$%06X" % self.addr, self.xreg)
         if k == "imm":
-            if self.size == "l" and sym and self.value >= 0x200:
-                name = sym(self.value & 0xFFFFFF) if (self.value >> 24) in (0, 0xFF) else None
+            if self.size == "l" and sym and self.value >= 0x200 and plain(self.value):
+                name = sym(self.value & 0xFFFFFF)
                 if name:
                     return "#" + name
+            if self.size == "b" and self.value > 0xFF:      # a negative byte written as a whole word
+                return "#-$%X" % (0x10000 - self.value)
             return "#$%X" % self.value if self.value > 9 else "#%d" % self.value
         if k == "reglist":
             return _reglist(self.value)
@@ -174,7 +197,8 @@ def _ea(r, mode, reg, size, cls):
     if reg == 0:
         return Operand("absw", addr=_s16(r.word()) & 0xFFFFFF)
     if reg == 1:
-        return Operand("absl", addr=r.long() & 0xFFFFFF)
+        v = r.long()
+        return Operand("absl", addr=v & 0xFFFFFF, value=v)
     if reg == 2:
         base = r.pc
         return Operand("pcdisp", addr=(base + _s16(r.word())) & 0xFFFFFF)
@@ -186,8 +210,8 @@ def _ea(r, mode, reg, size, cls):
         return Operand("pcindex", addr=(base + _s8(ext & 0xFF)) & 0xFFFFFF, xreg=_xreg(ext))
     if size == "b":
         v = r.word()
-        if v & 0xFF00:
-            raise _Bad                                      # assemblers leave the upper byte clear
+        if v & 0xFF00 and v < 0xFF80:
+            raise _Bad                                      # assemblers leave the upper byte clear, or sign-extend
         return Operand("imm", value=v, size=size)
     if size == "w":
         return Operand("imm", value=r.word(), size=size)
@@ -218,7 +242,7 @@ def decode(mem, pc, base=0):
     for op, how in zip(ops, access):
         if op.kind in _MEM and how:
             ins.refs.append((op.addr, how))
-        elif op.kind == "imm" and op.size == "l" and op.value >= 0x200:
+        elif op.kind == "imm" and op.size == "l" and op.value >= 0x200 and plain(op.value):
             ins.refs.append((op.value & 0xFFFFFF, "i"))
     if target is not None:
         ins.refs.append((target, "c" if flow in ("jsr", "bsr") else "j"))
@@ -475,8 +499,366 @@ class _Neg(Operand):
         return "#-$%X" % -self._v if self._v < -9 else "#%d" % self._v
 
 
+# ---- the way back: text to bytes ------------------------------------------
+
+_AREG = {"a%d" % i: i for i in range(7)}
+_AREG["sp"] = 7
+_DREG = {"d%d" % i: i for i in range(8)}
+_IMMOPS = {"ori": 0, "andi": 1, "subi": 2, "addi": 3, "eori": 5, "cmpi": 6}
+_BITOPS = {"btst": 0, "bchg": 1, "bclr": 2, "bset": 3}
+_BRANCH = dict({"bra": 0, "bsr": 1}, **{"b" + c: i for i, c in enumerate(CC) if i > 1})
+_DBCC = dict({"dbra": 1}, **{"db" + c: i for i, c in enumerate(CC) if i != 1})
+_SCC = {"s" + c: i for i, c in enumerate(CC)}
+_SHIFT = {n + d: (k, d == "l") for k, n in enumerate(("as", "ls", "rox", "ro")) for d in "lr"}
+_ONE = {"negx": 0x4000, "clr": 0x4200, "neg": 0x4400, "not": 0x4600, "tst": 0x4A00}
+_PLAIN = {"illegal": 0x4AFC, "reset": 0x4E70, "nop": 0x4E71, "rte": 0x4E73, "rts": 0x4E75, "trapv": 0x4E76,
+          "rtr": 0x4E77}
+
+
+def _split(s):
+    """Operands of an instruction: commas outside parentheses and quotes."""
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        if ch == "," and not depth:
+            out.append(cur)
+            cur = ""
+            continue
+        depth += ch == "("
+        depth -= ch == ")"
+        cur += ch
+    out.append(cur)
+    return [o.strip() for o in out]
+
+
+def number(s, resolve=None):
+    """$hex, decimal, a name, or a name with +offset; a leading minus allowed."""
+    s = s.strip()
+    if s.startswith("-"):
+        return -number(s[1:], resolve)
+    if s.startswith("$"):
+        return int(s[1:], 16)
+    if s.isdigit():
+        return int(s)
+    v = resolve(s) if resolve else None
+    if v is None and "+" in s:
+        name, _, off = s.rpartition("+")
+        v = resolve(name) if resolve else None
+        if v is not None:
+            v += number(off)
+    if v is None:
+        raise ValueError("unknown name %r" % s)
+    return v
+
+
+def _operand(s, resolve, reglist=False):
+    """(kind, reg, value, xreg) for one operand's text."""
+    if s in _DREG and not reglist:
+        return ("dn", _DREG[s], None, None)
+    if s in _AREG and not reglist:
+        return ("an", _AREG[s], None, None)
+    if s in ("ccr", "sr", "usp"):
+        return (s, None, None, None)
+    if reglist:
+        mask = 0
+        for part in s.split("/") if s else []:
+            a, _, b = part.partition("-")
+            lo = _DREG[a] if a in _DREG else 8 + _AREG[a]
+            hi = lo if not b else _DREG[b] if b in _DREG else 8 + _AREG[b]
+            for k in range(lo, hi + 1):
+                mask |= 1 << k
+        return ("reglist", None, mask, None)
+    if s.startswith("#"):
+        body = s[1:]
+        v = number(body, resolve)
+        named = not re.match(r"-?(\$[0-9A-Fa-f]+|\d+)$", body)
+        return ("imm", None, ext32(v) if named else v, None)
+    if s.startswith("-(") and s.endswith(")") and s[2:-1] in _AREG:
+        return ("predec", _AREG[s[2:-1]], None, None)
+    if s.startswith("(") and s.endswith(")+") and s[1:-2] in _AREG:
+        return ("postinc", _AREG[s[1:-2]], None, None)
+    if s.startswith("(") and s[-3:] in (").w", ").l"):
+        body = s[1:-3]
+        v = number(body, resolve)
+        if s[-1] == "l" and not re.match(r"\$[0-9A-Fa-f]{8}$", body):
+            v = ext32(v)
+        return ("abs" + s[-1], None, v, None)
+    if s.endswith(")"):
+        i = s.rindex("(")
+        head, inner = s[:i], [p.strip() for p in s[i + 1:-1].split(",")]
+        if inner[0] == "pc":
+            return ("pcdisp" if len(inner) == 1 else "pcindex", None, number(head, resolve), inner[1] if len(inner) > 1 else None)
+        if inner[0] in _AREG:
+            if len(inner) == 2:
+                return ("index", _AREG[inner[0]], number(head) if head else 0, inner[1])
+            if not head:
+                return ("ind", _AREG[inner[0]], None, None)
+            return ("disp", _AREG[inner[0]], number(head), None)
+    return ("target", None, number(s, resolve), None)
+
+
+def _fit(v, bits, what):
+    if not -(1 << (bits - 1)) <= v < (1 << (bits - 1)):
+        raise ValueError("%s does not fit in %d bits" % (what, bits))
+    return v & ((1 << bits) - 1)
+
+
+class _Asm:
+    def __init__(self, pc):
+        self.pc, self.words = pc, [0]
+
+    def here(self):
+        return self.pc + 2 * len(self.words)
+
+    def long(self, v):
+        self.words += [v >> 16 & 0xFFFF, v & 0xFFFF]
+
+    def index(self, xreg, disp):
+        m = re.match(r"([ad])([0-7])\.([wl])$", xreg)
+        if not m:
+            raise ValueError("bad index register %r" % xreg)
+        self.words.append((0x8000 if m.group(1) == "a" else 0) | int(m.group(2)) << 12 |
+                          (0x800 if m.group(3) == "l" else 0) | _fit(disp, 8, "index displacement"))
+
+    def imm(self, o, size):
+        v = o[2]
+        if size == "l":
+            self.long(v & 0xFFFFFFFF)
+        elif size == "b":
+            self.words.append(v & 0xFFFF if v < 0 else v & 0xFF)
+        else:
+            self.words.append(v & 0xFFFF)
+
+    def ea(self, o, size=None):
+        """Mode and register bits of an operand; its extension words are added."""
+        kind, reg, v, xreg = o
+        if kind == "dn":
+            return reg
+        if kind == "an":
+            return 0x08 | reg
+        if kind == "ind":
+            return 0x10 | reg
+        if kind == "postinc":
+            return 0x18 | reg
+        if kind == "predec":
+            return 0x20 | reg
+        if kind == "disp":
+            self.words.append(_fit(v, 16, "displacement"))
+            return 0x28 | reg
+        if kind == "index":
+            self.index(xreg, v)
+            return 0x30 | reg
+        if kind == "absw":
+            v &= 0xFFFFFF
+            if not (v < 0x8000 or v >= 0xFF8000):
+                raise ValueError("$%06X is out of reach of a short address" % v)
+            self.words.append(v & 0xFFFF)
+            return 0x38
+        if kind == "absl":
+            self.long(v & 0xFFFFFFFF)
+            return 0x39
+        if kind == "pcdisp":
+            self.words.append(_fit(v - self.here(), 16, "PC displacement"))
+            return 0x3A
+        if kind == "pcindex":
+            self.index(xreg, v - self.here())
+            return 0x3B
+        if kind == "imm":
+            self.imm(o, size)
+            return 0x3C
+        raise ValueError("no such operand here: %s" % kind)
+
+
+def assemble(text, pc, resolve=None):
+    """The bytes of one instruction as Ins.text() writes it. `resolve` turns a
+    name into its address (or None). Raises ValueError for anything else."""
+    parts = text.split(None, 1)
+    mnem = parts[0]
+    base, _, size = mnem.partition(".")
+    movem = base == "movem"
+    raw = _split(parts[1]) if len(parts) > 1 else []
+    if movem:
+        ops = [_operand(o, resolve, reglist=not (o.endswith(")") or o.endswith(")+") or o[-2:] in (".w", ".l")))
+               for o in raw]
+    else:
+        ops = [_operand(o, resolve) for o in raw]
+    a = _Asm(pc)
+    w = a.words
+    sz = SIZES.index(size) if size in ("b", "w", "l") else None
+    k = [o[0] for o in ops]
+
+    if mnem in _PLAIN:
+        w[0] = _PLAIN[mnem]
+    elif base in _IMMOPS and sz is None:                    # to ccr / sr
+        w[0] = _IMMOPS[base] << 9 | (0x3C if k[1] == "ccr" else 0x7C)
+        a.imm(ops[0], "b" if k[1] == "ccr" else "w")
+    elif base in _IMMOPS:
+        a.imm(ops[0], size)
+        w[0] = _IMMOPS[base] << 9 | sz << 6 | a.ea(ops[1])
+    elif base in _BITOPS and not size:
+        if k[0] == "dn":
+            w[0] = 0x0100 | ops[0][1] << 9 | _BITOPS[base] << 6 | a.ea(ops[1], "b")
+        else:
+            a.imm(ops[0], "b")
+            w[0] = 0x0800 | _BITOPS[base] << 6 | a.ea(ops[1])
+    elif base == "movep":
+        mem, dn = (ops[1], ops[0]) if k[0] == "dn" else (ops[0], ops[1])
+        w[0] = 0x0108 | dn[1] << 9 | (0x40 if size == "l" else 0) | (0x80 if k[0] == "dn" else 0) | mem[1]
+        w.append(_fit(mem[2] or 0, 16, "displacement"))
+    elif base in ("move", "movea") and sz is not None:
+        top = {"b": 1, "w": 3, "l": 2}[size]
+        src = a.ea(ops[0], size)
+        dst = a.ea(ops[1])
+        w[0] = top << 12 | (dst & 7) << 9 | (dst >> 3) << 6 | src
+    elif mnem == "move":
+        if k[0] == "sr":
+            w[0] = 0x40C0 | a.ea(ops[1])
+        elif k[1] == "ccr":
+            w[0] = 0x44C0 | a.ea(ops[0], "w")
+        elif k[1] == "sr":
+            w[0] = 0x46C0 | a.ea(ops[0], "w")
+        elif k[1] == "usp":
+            w[0] = 0x4E60 | ops[0][1]
+        elif k[0] == "usp":
+            w[0] = 0x4E68 | ops[1][1]
+        else:
+            raise ValueError("move without a size")
+    elif mnem == "lea":
+        w[0] = 0x41C0 | ops[1][1] << 9 | a.ea(ops[0])
+    elif mnem == "chk":
+        w[0] = 0x4180 | ops[1][1] << 9 | a.ea(ops[0], "w")
+    elif base in _ONE and sz is not None:
+        w[0] = _ONE[base] | sz << 6 | a.ea(ops[0])
+    elif mnem == "nbcd":
+        w[0] = 0x4800 | a.ea(ops[0])
+    elif mnem == "swap":
+        w[0] = 0x4840 | ops[0][1]
+    elif mnem == "pea":
+        w[0] = 0x4840 | a.ea(ops[0])
+    elif base == "ext":
+        w[0] = (0x48C0 if size == "l" else 0x4880) | ops[0][1]
+    elif movem:
+        long_ = 0x40 if size == "l" else 0
+        if k[0] == "reglist":
+            mask = ops[0][2]
+            if k[1] == "predec":
+                mask = int("{:016b}".format(mask)[::-1], 2)
+            w.append(mask)
+            w[0] = 0x4880 | long_ | a.ea(ops[1])
+        else:
+            w.append(ops[1][2])
+            w[0] = 0x4C80 | long_ | a.ea(ops[0])
+    elif mnem == "tas":
+        w[0] = 0x4AC0 | a.ea(ops[0])
+    elif mnem in ("jsr", "jmp"):
+        w[0] = (0x4E80 if mnem == "jsr" else 0x4EC0) | a.ea(ops[0])
+    elif mnem == "trap":
+        w[0] = 0x4E40 | ops[0][2] & 15
+    elif mnem == "link":
+        w[0] = 0x4E50 | ops[0][1]
+        w.append(ops[1][2] & 0xFFFF)
+    elif mnem == "unlk":
+        w[0] = 0x4E58 | ops[0][1]
+    elif mnem == "stop":
+        w[0] = 0x4E72
+        w.append(ops[0][2] & 0xFFFF)
+    elif mnem in _DBCC:
+        w[0] = 0x50C8 | _DBCC[mnem] << 8 | ops[0][1]
+        w.append(_fit(ops[1][2] - (pc + 2), 16, "branch"))
+    elif mnem in _SCC:
+        w[0] = 0x50C0 | _SCC[mnem] << 8 | a.ea(ops[0])
+    elif base in ("addq", "subq"):
+        w[0] = 0x5000 | (ops[0][2] & 7) << 9 | (0x100 if base == "subq" else 0) | sz << 6 | a.ea(ops[1])
+    elif base in _BRANCH and size in ("s", "w"):
+        d = ops[0][2] - (pc + 2)
+        if size == "s":
+            if d in (0, -1):
+                raise ValueError("a short branch cannot go there")
+            w[0] = 0x6000 | _BRANCH[base] << 8 | _fit(d, 8, "branch")
+        else:
+            w[0] = 0x6000 | _BRANCH[base] << 8
+            w.append(_fit(d, 16, "branch"))
+    elif mnem == "moveq":
+        w[0] = 0x7000 | ops[1][1] << 9 | ops[0][2] & 0xFF
+    elif mnem in ("divu", "divs", "mulu", "muls"):
+        w[0] = (0x8000 if mnem[0] == "d" else 0xC000) | ops[1][1] << 9 | (0x1C0 if mnem[3] == "s" else 0xC0) | a.ea(ops[0], "w")
+    elif mnem in ("sbcd", "abcd"):
+        w[0] = (0x8100 if mnem[0] == "s" else 0xC100) | ops[1][1] << 9 | (8 if k[0] == "predec" else 0) | ops[0][1]
+    elif mnem == "exg":
+        if k[0] == k[1]:
+            w[0] = (0xC140 if k[0] == "dn" else 0xC148) | ops[0][1] << 9 | ops[1][1]
+        else:
+            w[0] = 0xC188 | ops[0][1] << 9 | ops[1][1]
+    elif base in ("or", "and", "sub", "add") and sz is not None:
+        top = {"or": 0x8000, "sub": 0x9000, "and": 0xC000, "add": 0xD000}[base]
+        if k[1] == "dn":
+            w[0] = top | ops[1][1] << 9 | sz << 6 | a.ea(ops[0], size)
+        else:
+            w[0] = top | ops[0][1] << 9 | (4 + sz) << 6 | a.ea(ops[1])
+    elif base in ("suba", "adda", "cmpa"):
+        top = {"suba": 0x9000, "cmpa": 0xB000, "adda": 0xD000}[base]
+        w[0] = top | ops[1][1] << 9 | (0x1C0 if size == "l" else 0xC0) | a.ea(ops[0], size)
+    elif base in ("subx", "addx"):
+        w[0] = (0x9100 if base == "subx" else 0xD100) | ops[1][1] << 9 | sz << 6 | (8 if k[0] == "predec" else 0) | ops[0][1]
+    elif base == "cmp":
+        w[0] = 0xB000 | ops[1][1] << 9 | sz << 6 | a.ea(ops[0], size)
+    elif base == "cmpm":
+        w[0] = 0xB108 | ops[1][1] << 9 | sz << 6 | ops[0][1]
+    elif base == "eor":
+        w[0] = 0xB100 | ops[0][1] << 9 | sz << 6 | a.ea(ops[1])
+    elif base in _SHIFT:
+        kind, left = _SHIFT[base]
+        if len(ops) == 1:
+            w[0] = 0xE0C0 | kind << 9 | (0x100 if left else 0) | a.ea(ops[0])
+        else:
+            w[0] = 0xE000 | (ops[0][1] if k[0] == "dn" else ops[0][2] & 7) << 9 | (0x100 if left else 0) | sz << 6 | \
+                (0x20 if k[0] == "dn" else 0) | kind << 3 | ops[1][1]
+    else:
+        raise ValueError("unknown instruction %r" % mnem)
+    return b"".join(x.to_bytes(2, "big") for x in w)
+
+
+def test(rounds=3, seed=1):
+    """Every first word with random extension words: decode, write as text, assemble, compare. Once with
+    plain numbers and once with every address replaced by a name."""
+    import random
+    rng = random.Random(seed)
+    names = {}
+
+    def sym(addr):
+        return names.setdefault(addr, "L_%06X" % addr)
+
+    def resolve(name):
+        return int(name[2:], 16) if name.startswith("L_") else None
+
+    bad = decoded = 0
+    pc = 0x012340
+    for op in range(0x10000):
+        for _ in range(rounds):
+            mem = op.to_bytes(2, "big") + bytes(rng.randrange(256) for _ in range(8))
+            if rng.random() < 0.5:                          # small extension words: short addresses, byte immediates
+                mem = mem[:2] + bytes(b if i & 1 else rng.choice((0, 0, 0xFF)) for i, b in enumerate(mem[2:]))
+            ins = decode(mem, pc, pc)
+            if ins is None:
+                continue
+            decoded += 1
+            for s in (None, sym):
+                text = ins.text(s)
+                try:
+                    got = assemble(text, pc, resolve)
+                except (ValueError, KeyError, IndexError, TypeError) as e:
+                    got = repr(e)
+                if got != mem[:ins.size]:
+                    bad += 1
+                    if bad <= 20:
+                        print("%s  %-40s -> %s" % (mem[:ins.size].hex(), text, got.hex() if isinstance(got, bytes) else got))
+    print("%d instructions decoded, %d did not come back" % (decoded, bad))
+    return bad
+
+
 if __name__ == "__main__":
     import sys
+    if sys.argv[1:2] == ["--test"]:
+        sys.exit(1 if test() else 0)
     data = open(sys.argv[1], "rb").read()
     at = int(sys.argv[2], 16)
     for _ in range(int(sys.argv[3]) if len(sys.argv) > 3 else 24):

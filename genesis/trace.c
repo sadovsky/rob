@@ -5,7 +5,11 @@
  *
  *   cdl[]     one flag byte per ROM byte: CODE (an instruction started here),
  *             DATA (the CPU read it), TARGET (reached by an indirect jmp/jsr)
- *   reader[]  for each DATA byte, the PC of the first instruction that read it
+ *   reader[]  for each DATA byte, the PC of the first instruction that read it,
+ *             and reader2[] the first other one (a boot checksum reads every
+ *             byte first; the second reader is the one that means something)
+ *   z80       writes of the 68000 to Z80 RAM ($A00000-$A01FFF): how many, the
+ *             range, and the instructions that made them (the sound driver's loader)
  *   edges[]   (from, to) for every indirect jmp/jsr seen
  *   count[]   executions per instruction address, while counting is on
  *   events[]  reads, writes and executions inside the watched ranges, with
@@ -29,7 +33,9 @@ typedef struct {
 static const uint8_t *rom;
 static uint32_t romsize;
 static uint8_t *cdl;
-static uint32_t *reader;
+static uint32_t *reader, *reader2;
+static uint32_t ncode, ndata;
+static struct { uint32_t count, lo, hi, npc, pc[32]; } z80w;
 static uint32_t *count;
 static int counting;
 static uint32_t pc, prev_indirect;
@@ -85,7 +91,7 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
     if (type == T_EXEC) {
         if (addr < romsize) {
             unsigned op = rom[addr] << 8 | rom[addr + 1], mode, reg;
-            cdl[addr] |= CODE;
+            if (!(cdl[addr] & CODE)) { cdl[addr] |= CODE; ncode++; }
             if (prev_indirect) { cdl[addr] |= TARGET; add_edge(pc, addr); }
             if (counting) count[addr >> 1]++;
             /* jsr/jmp through a register or an index: (An) d16(An) d8(An,Xn) d8(PC,Xn) */
@@ -100,10 +106,19 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
         if (addr < romsize) {
             int i;
             for (i = 0; i < width && addr + i < romsize; i++)
-                if (!(cdl[addr + i] & DATA)) { cdl[addr + i] |= DATA; reader[addr + i] = pc; }
+                if (!(cdl[addr + i] & DATA)) { cdl[addr + i] |= DATA; reader[addr + i] = pc; ndata++; }
+                else if (reader[addr + i] != pc && !reader2[addr + i]) reader2[addr + i] = pc;
         }
         if (nwatch) check_watch(T_READ, width, addr, value);
     } else if (type == T_WRITE) {
+        if (addr >= 0xa00000 && addr < 0xa02000) {
+            uint32_t i;
+            if (!z80w.count || addr < z80w.lo) z80w.lo = addr;
+            if (!z80w.count || addr + width - 1 > z80w.hi) z80w.hi = addr + width - 1;
+            z80w.count += width;
+            for (i = 0; i < z80w.npc && z80w.pc[i] != pc; i++) ;
+            if (i == z80w.npc && z80w.npc < 32) z80w.pc[z80w.npc++] = pc;
+        }
         if (nwatch) check_watch(T_WRITE, width, addr, value);
     }
 }
@@ -113,6 +128,7 @@ void rob_trace_init(const uint8_t *rom_bytes, uint32_t size, void (*regs)(uint32
     rom = rom_bytes; romsize = size; get_regs = regs;
     cdl = calloc(size + 4, 1);
     reader = calloc(size + 4, sizeof *reader);
+    reader2 = calloc(size + 4, sizeof *reader2);
     count = calloc(size / 2 + 2, sizeof *count);
     capevents = event_cap;
     events = malloc((size_t)event_cap * sizeof *events);
@@ -125,6 +141,10 @@ void rob_trace_clear_data(void)
     for (i = 0; i < romsize; i++) cdl[i] &= ~DATA;
 }
 uint32_t *rob_trace_reader(void) { return reader; }
+uint32_t *rob_trace_reader2(void) { return reader2; }
+uint32_t rob_trace_covered(void) { return ncode; }
+uint32_t rob_trace_data_seen(void) { return ndata; }
+uint32_t *rob_trace_z80(void) { return (uint32_t *)&z80w; }
 uint32_t *rob_trace_count(void) { return count; }
 void rob_trace_counting(int on, int clear)
 {

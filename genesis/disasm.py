@@ -6,19 +6,26 @@
     disasm.py --listing game.json show 00A2F4 [-n 60]     # print part of a listing
     disasm.py --listing game.json refs FFC100             # who names this address
     disasm.py --listing game.json find "jsr     (a0)"     # search instruction text
+    disasm.py --test                                      # a small made-up cartridge through all of it
 
-Code is found in three tiers, strongest first:
+Code is found in four tiers, strongest first (the mark in the second column):
 
-  ran    every instruction the tracer executed (lab.py cover writes the trace),
-         and everything statically reachable from one
-  flow   reachable from the exception vectors, and entries of jump tables
-         (`jmp T(pc,dn)` with word offsets or bra.w rows; targets the trace saw)
-  guess  the bytes after a routine's end, accepted only if they decode
-         cleanly to a terminator without touching known code or data; shown
-         with `?` in the tier column
+  ran     (blank) every instruction the tracer executed (lab.py explore and
+          cover write the trace)
+  reached  +  not seen running, but a branch, jump or call of code that ran
+          leads there, or it follows such code
+  flow     .  reachable from the exception vectors, and entries of tables:
+          `jmp T(pc,dn)` with word offsets or bra.w rows, word offsets from a
+          base worked out from where the trace saw an indexed jump land, and
+          tables of longs that hold the addresses of routines it went to
+  guess    ?  the bytes after a routine's end, or the place a long immediate
+          points at, accepted only if they decode cleanly to a terminator
+          without touching known code or data
 
 Bytes the trace saw read as data are never decoded as code. Everything else
-is data, listed as dc.b/dc.w with the instruction that read it when known.
+is data: the vectors and the cartridge header field by field, tables by name,
+text as text, `dc.b`/`dc.w`/`dc.l`, and long runs as `hex` lines of 32 bytes.
+Every byte of the ROM is in the listing; roundtrip.py builds the ROM from it.
 
 Labels file (hand edited, or by lab.py):
 
@@ -32,6 +39,7 @@ there should be shown, and "code": true to force a decode from that address.
 """
 import argparse
 import bisect
+import gzip
 import json
 import os
 import sys
@@ -39,32 +47,46 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import m68k  # noqa: E402
 
-RAN, FLOW, GUESS = 1, 2, 3
-TIER = {RAN: " ", FLOW: ".", GUESS: "?"}
+RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
+TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 VECTORS = ["InitialSP", "Reset", "BusError", "AddressError", "IllegalInstruction", "ZeroDivide", "CHK", "TRAPV",
            "PrivilegeViolation", "Trace", "LineA", "LineF"] + ["Reserved%02X" % i for i in range(12, 24)] + \
           ["Spurious", "IRQ1", "IRQ2_Ext", "IRQ3", "IRQ4_HBlank", "IRQ5", "IRQ6_VBlank", "IRQ7"] + \
           ["Trap%X" % i for i in range(16)] + ["Reserved%02X" % i for i in range(48, 64)]
 HW = {
     0xA00000: "Z80_RAM", 0xA04000: "YM2612_A0", 0xA04001: "YM2612_D0", 0xA04002: "YM2612_A1", 0xA04003: "YM2612_D1",
+    0xA06000: "Z80_Bank",
     0xA10001: "IO_Version", 0xA10003: "IO_Data1", 0xA10005: "IO_Data2", 0xA10007: "IO_DataExt",
     0xA10009: "IO_Ctrl1", 0xA1000B: "IO_Ctrl2", 0xA1000D: "IO_CtrlExt",
-    0xA10002: "IO_Data1w", 0xA10004: "IO_Data2w", 0xA10008: "IO_Ctrl1w", 0xA1000A: "IO_Ctrl2w", 0xA1000C: "IO_CtrlExtw",
-    0xA11100: "Z80_BusReq", 0xA11200: "Z80_Reset", 0xA14000: "TMSS",
-    0xC00000: "VDP_Data", 0xC00004: "VDP_Ctrl", 0xC00008: "VDP_HV", 0xC00011: "PSG",
+    0xA10000: "IO_Versionw", 0xA10002: "IO_Data1w", 0xA10004: "IO_Data2w", 0xA10006: "IO_DataExtw",
+    0xA10008: "IO_Ctrl1w", 0xA1000A: "IO_Ctrl2w", 0xA1000C: "IO_CtrlExtw",
+    0xA1000F: "IO_TxData1", 0xA10011: "IO_RxData1", 0xA10013: "IO_SCtrl1",
+    0xA10015: "IO_TxData2", 0xA10017: "IO_RxData2", 0xA10019: "IO_SCtrl2",
+    0xA1001B: "IO_TxDataExt", 0xA1001D: "IO_RxDataExt", 0xA1001F: "IO_SCtrlExt",
+    0xA11000: "Mem_Mode", 0xA11100: "Z80_BusReq", 0xA11200: "Z80_Reset",
+    0xA130F1: "SRAM_Ctrl", 0xA130F3: "Bank_080000", 0xA130F5: "Bank_100000", 0xA130F7: "Bank_180000",
+    0xA130F9: "Bank_200000", 0xA130FB: "Bank_280000", 0xA130FD: "Bank_300000", 0xA130FF: "Bank_380000",
+    0xA14000: "TMSS", 0xA14101: "TMSS_Cart",
+    0xC00000: "VDP_Data", 0xC00002: "VDP_Data2", 0xC00004: "VDP_Ctrl", 0xC00006: "VDP_Ctrl2", 0xC00008: "VDP_HV",
+    0xC00011: "PSG", 0xC0001C: "VDP_Debug",
 }
 
 
 def load_trace(path):
-    """{"code": [addr...], "data": [[lo, hi, reader]...], "edges": [[from, to]...]}"""
+    """{"code": [addr...], "data": [[lo, hi, reader]...], "edges": [[from, to]...]}, and from lab.py explore
+    "z80": what was loaded into Z80 RAM, "runs": one entry per exploration."""
     if not path or not os.path.exists(path):
         return {"code": [], "data": [], "edges": []}
     with open(path) as f:
         return json.load(f)
 
 
-def save_trace(path, cdl, readers, edges, old=None):
-    """Merge a tracer's flags into the trace file at `path`."""
+def save_trace(path, cdl, readers, edges, old=None, readers2=None, z80=None, run=None):
+    """Merge a tracer's flags into the trace file at `path`.
+
+    An instruction that was the first to read most of the ROM is a checksum at
+    start-up: its reads say nothing. A byte it read counts as data only if
+    something else read it too (readers2), and that one is named as its reader."""
     old = old or load_trace(path)
     code = set(old["code"])
     code.update(a for a, b in enumerate(cdl) if b & 1)
@@ -72,9 +94,19 @@ def save_trace(path, cdl, readers, edges, old=None):
     for lo, hi, rd in old["data"]:
         for a in range(lo, hi + 1):
             data[a] = rd
+    count = {}
+    for a, b in enumerate(cdl):
+        if b & 2:
+            count[readers[a]] = count.get(readers[a], 0) + 1
+    bulk = {pc for pc, n in count.items() if n >= len(cdl) * 0.6}
     for a, b in enumerate(cdl):
         if b & 2 and a not in data:
-            data[a] = readers[a]
+            rd = readers[a]
+            if rd in bulk:
+                rd = readers2[a] if readers2 else 0
+                if not rd or rd in bulk:
+                    continue
+            data[a] = rd
     runs = []
     for a in sorted(data):
         if runs and runs[-1][1] == a - 1 and runs[-1][2] == data[a]:
@@ -82,10 +114,55 @@ def save_trace(path, cdl, readers, edges, old=None):
         else:
             runs.append([a, a, data[a]])
     es = sorted(set(map(tuple, old["edges"])) | set(edges))
-    out = {"code": sorted(code), "data": runs, "edges": [list(e) for e in es]}
-    with open(path, "w") as f:
-        json.dump(out, f, separators=(",", ":"))
+    out = dict(old, code=sorted(code), data=runs, edges=[list(e) for e in es])
+    if bulk:
+        out["checksum"] = sorted(set(out.get("checksum", [])) | bulk)
+    if z80:
+        was = out.get("z80")
+        if was:
+            z80 = dict(z80, loaders=sorted(set(was["loaders"]) | set(z80["loaders"])))
+        out["z80"] = z80
+    if run:
+        out.setdefault("runs", []).append(run)
+    if path:
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(out, f, separators=(",", ":"))
+        os.replace(tmp, path)
     return out
+
+
+HEADER = [   # offset, size, how, what
+    (0x100, 16, "text", "console"), (0x110, 16, "text", "copyright and date"), (0x120, 48, "text", "title (Japan)"),
+    (0x150, 48, "text", "title (overseas)"), (0x180, 14, "text", "serial number"), (0x18E, 2, "w", "checksum"),
+    (0x190, 16, "text", "devices"), (0x1A0, 4, "l", "ROM start"), (0x1A4, 4, "l", "ROM end"),
+    (0x1A8, 4, "l", "RAM start"), (0x1AC, 4, "l", "RAM end"), (0x1B0, 2, "text", "extra memory: RA if any"),
+    (0x1B2, 2, "b", "its kind (bit 6: kept by a battery; bits 3-4: 16 bit, even or odd bytes)"),
+    (0x1B4, 4, "l", "extra memory start"), (0x1B8, 4, "l", "extra memory end"), (0x1BC, 12, "text", "modem"),
+    (0x1C8, 40, "text", "memo"), (0x1F0, 16, "text", "regions")]
+
+
+def header(rom):
+    """The cartridge header as a dict, or None if there is none."""
+    if len(rom) < 0x200 or b"SEGA" not in rom[0x100:0x110]:
+        return None
+
+    def text(lo, n):
+        return " ".join(rom[lo:lo + n].decode("ascii", "replace").replace("\ufffd", "?").split())
+
+    words = sum(int.from_bytes(rom[i:i + 2], "big") for i in range(0x200, len(rom) & ~1, 2)) & 0xFFFF
+    h = {"console": text(0x100, 16), "copyright": text(0x110, 16), "title_japan": text(0x120, 48),
+         "title": text(0x150, 48), "serial": text(0x180, 14), "devices": text(0x190, 16), "regions": text(0x1F0, 16),
+         "checksum": "%04X" % int.from_bytes(rom[0x18E:0x190], "big"), "checksum_right": words == int.from_bytes(rom[0x18E:0x190], "big"),
+         "rom_end": "%06X" % int.from_bytes(rom[0x1A4:0x1A8], "big"), "sram": None}
+    if rom[0x1B0:0x1B2] == b"RA":
+        kind = rom[0x1B2]
+        lo, hi = int.from_bytes(rom[0x1B4:0x1B8], "big"), int.from_bytes(rom[0x1B8:0x1BC], "big")
+        h["sram"] = {"start": "%06X" % (lo & 0xFFFFFF), "end": "%06X" % (hi & 0xFFFFFF), "battery": bool(kind & 0x40),
+                     "kind": "eeprom" if rom[0x1B3] == 0x40 else "ram",
+                     "bytes": {0: "both", 1: "serial", 2: "even", 3: "odd"}[kind >> 3 & 3],
+                     "inside_rom": (lo & 0xFFFFFF) < len(rom)}
+    return h
 
 
 class Listing:
@@ -95,22 +172,30 @@ class Listing:
         self.trace = trace or {"code": [], "data": [], "edges": []}
         self.labels = labels or {}
         self.ins = {}                   # addr -> m68k.Ins
-        self.tier = {}                  # addr -> RAN / FLOW / GUESS
+        self.tier = {}                  # addr -> RAN / REACH / FLOW / GUESS
         self.owner = bytearray(self.size)   # 1 where a decoded instruction covers the byte
         self.isdata = bytearray(self.size)  # 1 where the trace saw a data read
         self.reader = {}
         self.xrefs = {}                 # addr -> [(from, kind)]
-        self.tables = {}                # addr -> (kind, count) for jump tables
+        self.tables = {}                # addr -> (kind, count, base): offsets / branches / longs
+        self.breaks = set()             # where a data row must begin
         self.names = {}
         self.entries = set()            # call targets
+        self.undecoded = 0              # traced addresses that are no 68000 instruction
+        self._tabled, self._sought, self._tried = set(), set(), set()
+        self._intable = bytearray(self.size)
+        self._runs = sorted(list(r) for r in self.trace["data"])
+        self.header = header(rom)
+        self.fields = {lo: (how, what) for lo, n, how, what in HEADER} if self.header else {}
+        self.sram = None
+        if self.header and self.header["sram"]:
+            self.sram = (int(self.header["sram"]["start"], 16), int(self.header["sram"]["end"], 16))
         for lo, hi, rd in self.trace["data"]:
             for a in range(lo, min(hi, self.size - 1) + 1):
                 self.isdata[a] = 1
             self.reader[lo] = rd
-        ran = set(self.trace["code"])
-        for a in ran:                   # an executed byte is code even if something also read it
-            pass
-        self._ran = ran
+        self._ran = set(a for a in self.trace["code"] if a < self.size - 1)
+        ran = self._ran
         # `trap #n` followed by an inline argument word: known when the trace
         # saw the word after an executed trap read as data (by the handler)
         self.trap_inline = set()
@@ -152,7 +237,7 @@ class Listing:
                     ok = False
                     break
                 self.ins[a] = ins
-                self.tier[a] = tier
+                self.tier[a] = RAN if a in self._ran else tier
                 for k in range(ins.size):
                     self.owner[a + k] = 1
                 added.append(a)
@@ -204,21 +289,52 @@ class Listing:
 
     def analyze(self):
         rom, size = self.rom, self.size
-        self._descend(sorted(self._ran), RAN)
+        # what ran first, each instruction on its own: nothing else may claim its bytes
+        for a in sorted(self._ran):
+            if a in self.ins:
+                continue
+            ins = m68k.decode(rom, a)
+            if ins is None or any(self.owner[a + k] for k in range(ins.size) if a + k < size):
+                self.undecoded += 1
+                continue
+            self.ins[a] = ins
+            self.tier[a] = RAN
+            for k in range(ins.size):
+                self.owner[a + k] = 1
+        for a in sorted(self._ran):     # then what they lead to
+            ins = self.ins.get(a)
+            if ins is None:
+                continue
+            seeds = [ins.target] if ins.target is not None and ins.target < size else []
+            nxt = a + ins.size
+            if ins.flow not in ("jmp", "bra", "ret", "stop"):
+                if ins.mnem == "trap" and ins.ops[0].value in self.trap_inline and nxt + 1 < size and not self.owner[nxt]:
+                    self.inline.add(nxt)
+                    self.owner[nxt] = self.owner[nxt + 1] = 2
+                    tgt = self.trap_target(ins.ops[0].value, nxt)
+                    if tgt is not None:
+                        ins.refs.append((tgt, "c"))
+                        seeds.append(tgt)
+                    nxt += 2
+                seeds.append(nxt)
+            self._descend([s for s in seeds if s not in self.ins and not (s < size and self.owner[s])], REACH)
         forced = [int(k, 16) for k, v in self.labels.get("rom", {}).items() if v.get("code")]
-        self._descend(forced, RAN)
+        self._descend(forced, REACH)
         vectors = []
         for i in range(1, 64):
             v = int.from_bytes(rom[i * 4:i * 4 + 4], "big")
             if 0x200 <= v < size and not v & 1:
                 vectors.append(v)
         self._descend(vectors, FLOW)
-        self._descend([t for f, t in self.trace["edges"] if t < size], RAN)
-        # jump tables, then guesses, until nothing new turns up
+        self._descend([t for f, t in self.trace["edges"] if t < size], REACH)
+        # tables and guesses, until nothing new turns up
         while True:
             n = len(self.ins)
             self._jump_tables()
+            self._pointer_tables()
+            self._offset_tables()
             self._guess()
+            self._guess_pointers()
             if len(self.ins) == n:
                 break
         self._xref()
@@ -237,31 +353,7 @@ class Listing:
             # a table of word offsets read by the instruction just before
             prev = self._prev(a)
             if prev and prev.mnem == "move.w" and prev.ops[0].kind == "pcindex":
-                t = prev.ops[0].addr
-                targets = []
-                low = size_limit = self.size
-                at = t
-                while at + 1 < min(low, size_limit):
-                    if at != t and (at in self.ins or self.owner[at]):
-                        break
-                    off = int.from_bytes(self.rom[at:at + 2], "big")
-                    off -= 0x10000 if off & 0x8000 else 0
-                    tgt = base + off
-                    if tgt & 1 or not 0x200 <= tgt < self.size or self._inside(tgt):
-                        break
-                    targets.append(tgt)
-                    if tgt > t:
-                        low = min(low, tgt)
-                    at += 2
-                    if len(targets) > 512:
-                        break
-                if targets:
-                    self.tables[t] = ("offsets", len(targets), base)
-                    for k in range(len(targets) * 2):
-                        self.isdata[t + k] = 1
-                    self._descend(targets, FLOW)
-                    for i, tgt in enumerate(targets):
-                        self.xrefs.setdefault(tgt, []).append((t + i * 2, "t"))
+                if self._offsets(prev.ops[0].addr, base, self.tier[a]):
                     continue
             # a row of branches: decode forward while they are bra.w / jmp abs
             at, count = base, 0
@@ -279,6 +371,120 @@ class Listing:
             if count:
                 self.tables[base] = ("branches", count, base)
 
+    def _offsets(self, t, base, tier=FLOW):
+        """A table of word offsets at t, each added to base: its entries are code. True if there is one."""
+        if t in self.tables:
+            return True
+        targets = []
+        low = self.size
+        at = t
+        while at + 1 < min(low, self.size) and len(targets) <= 512:
+            if self.owner[at] or self.owner[at + 1] or self._intable[at & ~3]:
+                break
+            off = int.from_bytes(self.rom[at:at + 2], "big")
+            off -= 0x10000 if off & 0x8000 else 0
+            tgt = base + off
+            if tgt & 1 or not 0x200 <= tgt < self.size or self._inside(tgt) or t <= tgt < at + 2:
+                break
+            if tgt not in self.ins and not self._descend([tgt], FLOW, strict=True):
+                break
+            targets.append(tgt)
+            if tgt > t:
+                low = min(low, tgt)
+            at += 2
+        if not targets:
+            return False
+        self.tables[t] = ("offsets", len(targets), base)
+        for k in range(len(targets) * 2):
+            self.isdata[t + k] = 1
+        for i, tgt in enumerate(targets):
+            self.xrefs.setdefault(tgt, []).append((t + i * 2, "t"))
+        return True
+
+    def _offset_tables(self):
+        """`jmp (a1,d0.w)` and the like, where the trace saw the jump land: the words read just before
+        it, added to one base, give the places it went. That base and those words are the table."""
+        by = {}
+        for f, t in self.trace["edges"]:
+            by.setdefault(f, set()).add(t)
+        if not by:
+            return
+        runs = sorted((rd, lo, hi) for lo, hi, rd in self.trace["data"])
+        keys = [r[0] for r in runs]
+        for f, targets in sorted(by.items()):
+            ins = self.ins.get(f)
+            if ins is None or ins.ops[0].kind != "index" or f in self._tabled:
+                continue
+            words = []
+            for rd, lo, hi in runs[bisect.bisect_left(keys, f - 16):bisect.bisect_left(keys, f)]:
+                if hi - lo < 4096:
+                    words.extend(range(lo & ~1, hi, 2))
+            if not words:
+                continue
+            votes = {}
+            for w in words[:2048]:
+                off = int.from_bytes(self.rom[w:w + 2], "big")
+                off -= 0x10000 if off & 0x8000 else 0
+                for t in targets:
+                    votes.setdefault(t - off, set()).add(t)
+            base, hit = max(votes.items(), key=lambda kv: (len(kv[1]), -abs(kv[0] - min(words))))
+            if len(hit) < min(2, len(targets)) or base & 1 or not 0 <= base < self.size:
+                continue
+            mine = [w for w in words if base + _s16(self.rom, w) in targets]
+            # one landing place proves little: then the offsets must be counted from the table itself
+            if len(hit) < 2 and base != min(mine):
+                continue
+            self._tabled.add(f)
+            self._offsets(min(mine), base)
+
+    def _pointer_tables(self):
+        """Longs in data that hold the address of a routine an indirect jump went to, and their
+        neighbors that point at code as well: tables of routine addresses."""
+        by = {}
+        for f, t in self.trace["edges"]:
+            if 0x200 <= t < self.size:
+                by.setdefault(t, []).append(f)
+        runs = self._runs
+        for t in sorted(set(by) - self._sought):
+            self._sought.add(t)
+            needle = t.to_bytes(4, "big")
+            at = self.rom.find(needle)
+            while at >= 0:
+                if not at & 1 and self.isdata[at] and not any(self.owner[at:at + 4]) and not self._intable[at]:
+                    # read by the instructions that lead up to the jump, not by something that copies pictures
+                    i = bisect.bisect_right(runs, [at, self.size, 0]) - 1
+                    rd = runs[i][2] if i >= 0 and runs[i][1] >= at else None
+                    if rd is not None and any(f - 64 <= rd <= f for f in by[t]):
+                        self._long_table(at)
+                at = self.rom.find(needle, at + 1)
+
+    def _long_table(self, seed):
+        def good(at):
+            if at < 0x200 or at + 4 > self.size or any(self.owner[at:at + 4]) or self._intable[at]:
+                return False
+            v = int.from_bytes(self.rom[at:at + 4], "big")
+            if v & 1 or not 0x200 <= v < self.size or self._inside(v) or at - 2 < v < at + 4:
+                return False
+            return v in self.ins or self._descend([v], FLOW, strict=True)
+
+        lo = hi = seed
+        self._intable[seed] = 1
+        while hi - lo < 4096 and good(hi + 4):
+            hi += 4
+            self._intable[hi] = 1
+        while hi - lo < 4096 and good(lo - 4):
+            lo -= 4
+            self._intable[lo] = 1
+        n = (hi - lo) // 4 + 1
+        self.tables[lo] = ("longs", n, 0)
+        self.breaks.update((lo, hi + 4))
+        for i in range(n):
+            v = int.from_bytes(self.rom[lo + i * 4:lo + i * 4 + 4], "big")
+            self.xrefs.setdefault(v, []).append((lo + i * 4, "t"))
+            self.entries.add(v)
+            for k in range(4):
+                self.isdata[lo + i * 4 + k] = 1
+
     def _prev(self, a):
         for back in (2, 4, 6, 8, 10):
             p = self.ins.get(a - back)
@@ -293,15 +499,25 @@ class Listing:
             # skip padding
             while a + 1 < self.size and not self.owner[a] and self.rom[a:a + 2] in (b"\x4e\x71",):
                 a += 2
-            if a >= self.size - 1 or self.owner[a] or self.isdata[a] or a in self.ins:
-                continue
-            first = m68k.decode(self.rom, a)
-            if first is None:
-                continue
-            # zero words decode as ori.b #0,d0: never start a guess on them
-            if self.rom[a:a + 2] in (b"\0\0", b"\xff\xff"):
-                continue
-            self._descend([a], GUESS, strict=True)
+            self._try(a)
+
+    def _try(self, a):
+        if a & 1 or a >= self.size - 1 or self.owner[a] or self.isdata[a] or a in self.ins or a in self._tried:
+            return
+        self._tried.add(a)
+        # zero words decode as ori.b #0,d0: never start a guess on them
+        if self.rom[a:a + 2] in (b"\0\0", b"\xff\xff") or m68k.decode(self.rom, a) is None:
+            return
+        self._descend([a], GUESS, strict=True)
+
+    def _guess_pointers(self):
+        """A long immediate or a pushed address that points at bytes that read as a routine: a routine
+        kept in a variable, or a return address."""
+        for a in sorted(self.ins):
+            ins = self.ins[a]
+            for addr, kind in ins.refs:
+                if 0x200 <= addr < self.size and (kind == "i" or kind == "p" and ins.mnem == "pea"):
+                    self._try(addr)
 
     def _xref(self):
         for a, ins in self.ins.items():
@@ -318,10 +534,24 @@ class Listing:
         names = self.names
         for a, n in HW.items():
             names[a] = n
+        if self.sram and self.sram[0] >= self.size:
+            names[self.sram[0]] = "EEPROM" if self.header["sram"]["kind"] == "eeprom" else "SRAM"
+        # the entry points: reset and the interrupts by what they are, the rest by the first vector that names them
+        used = {}
         for i in range(1, 64):
             v = int.from_bytes(self.rom[i * 4:i * 4 + 4], "big")
-            if v in self.ins and v not in names:
-                names[v] = "Vec_" + VECTORS[i]
+            if v in self.ins:
+                used.setdefault(v, []).append(i)
+        special = {1: "Reset", 30: "VBlank", 28: "HBlank", 26: "ExtInt"}
+        for v, idx in used.items():
+            own = [special[i] for i in idx if i in special]
+            if len(idx) >= 8 and (not own or len(own) > 1):
+                names[v] = "Vec_Unused"         # one handler for the errors and everything not wanted
+            elif own:
+                names[v] = own[0]
+            else:
+                names[v] = "Vec_" + VECTORS[idx[0]]
+            self.entries.add(v)
         for addr, refs in self.xrefs.items():
             if addr in names:
                 continue
@@ -330,25 +560,43 @@ class Listing:
                     kinds = {k for _, k in refs}
                     if "c" in kinds or addr in self.entries:
                         names[addr] = "sub_%06X" % addr
-                    elif kinds & {"j", "d", "t"}:
-                        names[addr] = "loc_%06X" % addr
                     else:
                         names[addr] = "loc_%06X" % addr
                 elif not self.owner[addr]:
                     names[addr] = "dat_%06X" % addr
         for t, (kind, count, base) in self.tables.items():
-            names.setdefault(t, "jtbl_%06X" % t)
+            if kind == "longs":
+                if count > 1:
+                    names.setdefault(t, "ptbl_%06X" % t)
+            else:
+                if names.get(t, "dat_").startswith("dat_"):
+                    names[t] = "jtbl_%06X" % t
+                if base < self.size and not self._inside(base):
+                    names.setdefault(base, "dat_%06X" % base)
+        z = self.trace.get("z80")
+        if z and z.get("rom") is not None and not self.owner[z["rom"]]:
+            names[z["rom"]] = "Z80_Program"
         for k, v in self.labels.get("rom", {}).items():
             if v.get("name"):
                 names[int(k, 16)] = v["name"]
         for k, v in self.labels.get("ram", {}).items():
             if v.get("name"):
                 names[int(k, 16)] = v["name"]
+        # one name, one address: the listing is assembled by name
+        seen = {}
+        for a in sorted(names):
+            if names[a] in seen:
+                names[a] = "%s_%06X" % (names[a], a)
+            seen[names[a]] = a
 
     def sym(self, addr):
         n = self.names.get(addr)
         if n:
             return n
+        if 0xA00000 < addr < 0xA02000:
+            return "Z80_RAM+$%X" % (addr - 0xA00000)
+        if self.sram and self.size <= self.sram[0] < addr <= self.sram[1]:
+            return "%s+$%X" % (self.names[self.sram[0]], addr - self.sram[0])
         # inside a named RAM variable
         if addr >= 0xFF0000:
             for back in (1, 2, 3):
@@ -357,6 +605,11 @@ class Listing:
                     return "%s+%d" % (v["name"], back)
         return None
 
+    def _long(self, v):
+        """A long in data: by name when it is the plain form of a named address."""
+        name = self.sym(v & 0xFFFFFF) if v >= 0x200 and m68k.plain(v) else None
+        return name or "$%08X" % v
+
     # ---- output ------------------------------------------------------------
     def items(self):
         """[addr, size, kind, text, comment] for the whole ROM, in order.
@@ -364,7 +617,8 @@ class Listing:
         out = []
         rom_lab = self.labels.get("rom", {})
         a = 0
-        marks = sorted(set(self.names) | set(self.reader) | {int(k, 16) for k in rom_lab})
+        marks = sorted(set(self.names) | set(self.reader) | {int(k, 16) for k in rom_lab} | self.breaks |
+                       set(self.fields) | {0x100, 0x200})
         starts = sorted(set(self.ins) | self.inline)
         while a < self.size:
             if a in self.ins:
@@ -378,6 +632,10 @@ class Listing:
                 out.append([a, 2, "d", "dc.w    $%04X" % int.from_bytes(self.rom[a:a + 2], "big"),
                             "-> %s" % (self.sym(tgt) or "%06X" % tgt) if tgt is not None else "argument of the trap"])
                 a += 2
+                continue
+            if a < 0x100 and not a & 3 and not any(self.owner[a:a + 4]):
+                out.append([a, 4, "d", "dc.l    %s" % self._long(int.from_bytes(self.rom[a:a + 4], "big")), VECTORS[a >> 2]])
+                a += 4
                 continue
             # data up to the next instruction or label
             k = bisect.bisect_right(starts, a)
@@ -394,23 +652,20 @@ class Listing:
         how = self.labels.get("rom", {}).get("%06X" % a, {}).get("data")
         rd = self.reader.get(a)
         note = "read by %06X" % rd if rd is not None else ""
+        if a in self.fields:
+            how, note = how or self.fields[a][0], self.fields[a][1]
         out = []
-        if a == 0 and end >= 0x100:
-            for i in range(64):
-                v = int.from_bytes(rom[i * 4:i * 4 + 4], "big")
-                out.append([i * 4, 4, "d", "dc.l    %s" % (self.sym(v) or "$%08X" % v), VECTORS[i]])
-            return out + self._data(0x100, end)
         if a in self.tables and self.tables[a][0] == "offsets":
             kind, count, base = self.tables[a]
             for i in range(count):
-                if a + i * 2 >= end:
+                if a + i * 2 + 2 > end:
                     break
                 off = int.from_bytes(rom[a + i * 2:a + i * 2 + 2], "big")
                 off -= 0x10000 if off & 0x8000 else 0
                 tgt = base + off
                 out.append([a + i * 2, 2, "d", "dc.w    %s-%s" % (self.sym(tgt) or "$%06X" % tgt,
                                                                   self.sym(base) or "$%06X" % base), "%d" % i])
-            a += min(count * 2, end - a)
+            a += len(out) * 2
             if a >= end:
                 return out
             return out + self._data(a, end)
@@ -422,14 +677,14 @@ class Listing:
             at = a
             while at < end:
                 n = min(48, end - at)
-                s = "".join(chr(b) if 32 <= b < 127 and b != 34 else "\\x%02X" % b for b in rom[at:at + n])
+                s = "".join(chr(b) if 32 <= b < 127 and b not in (34, 92) else "\\x%02X" % b for b in rom[at:at + n])
                 out.append([at, n, "d", 'dc.b    "%s"' % s, note if at == a else ""])
                 at += n
             return out
-        if how == "l" or (how is None and (end - a) % 4 == 0 and a % 2 == 0 and self._pointers(a, end)):
+        if a % 2 == 0 and (end - a) % 4 == 0 and (how == "l" or how is None and (
+                self.tables.get(a, ("",))[0] == "longs" or self._pointers(a, end))):
             for at in range(a, end - 3, 4):
-                v = int.from_bytes(rom[at:at + 4], "big")
-                out.append([at, 4, "d", "dc.l    %s" % (self.sym(v & 0xFFFFFF) or "$%08X" % v), note if at == a else ""])
+                out.append([at, 4, "d", "dc.l    %s" % self._long(int.from_bytes(rom[at:at + 4], "big")), note if at == a else ""])
             return out
         if how == "w" and a % 2 == 0:
             at = a
@@ -442,6 +697,12 @@ class Listing:
                 out.append([at, 1, "d", "dc.b    $%02X" % rom[at], ""])
             return out
         at = a
+        if end - a >= 64 and how is None:           # a long run of plain data: 32 bytes to the line, bare hex
+            while at < end:
+                n = min(32, end - at)
+                out.append([at, n, "d", "hex     " + rom[at:at + n].hex().upper(), note if at == a else ""])
+                at += n
+            return out
         while at < end:
             n = min(16, end - at)
             out.append([at, n, "d", "dc.b    " + ",".join("$%02X" % b for b in rom[at:at + n]), note if at == a else ""])
@@ -449,19 +710,17 @@ class Listing:
         return out
 
     def _pointers(self, a, end):
-        """A run of longs that all point at known code or labelled places."""
+        """A run of longs that all point at known code or labeled places."""
         if end - a > 4096:
             return False
         for at in range(a, end, 4):
             v = int.from_bytes(self.rom[at:at + 4], "big")
-            if v not in self.ins and v not in self.names:
-                return False
-            if v < 0x200:
+            if v < 0x200 or not m68k.plain(v) or (v not in self.ins and v not in self.names):
                 return False
         return True
 
     def comment_block(self, addr):
-        """Lines shown above a labelled address."""
+        """Lines shown above a labeled address."""
         lines = []
         lab = self.labels.get("rom", {}).get("%06X" % addr, {})
         for ln in lab.get("pre", []):
@@ -487,13 +746,21 @@ class Listing:
             c = rom_lab.get("%06X" % it[0], {}).get("comment")
             if c:
                 it[4] = c if not it[4] else c + " (" + it[4] + ")"
-        counts = {t: 0 for t in (RAN, FLOW, GUESS)}
+        counts = {t: 0 for t in (RAN, REACH, FLOW, GUESS)}
         for a, t in self.tier.items():
             counts[t] += self.ins[a].size
+        meta = dict(self.labels.get("_meta", {}), size=self.size,
+                    code_bytes={"ran": counts[RAN], "reached": counts[REACH], "flow": counts[FLOW], "guess": counts[GUESS]},
+                    traced_instructions=len(self._ran), traced_undecoded=self.undecoded,
+                    jump_tables=len(self.tables), routines=len([e for e in self.entries if e in self.ins]),
+                    header=self.header)
+        if self.header and not meta.get("title"):
+            meta["title"] = self.header["title"] or self.header["title_japan"]
+        for k in ("z80", "runs", "checksum"):
+            if k in self.trace:
+                meta[k if k != "checksum" else "checksum_code"] = self.trace[k]
         return {
-            "_meta": dict(self.labels.get("_meta", {}), size=self.size,
-                          code_bytes={"ran": counts[RAN], "flow": counts[FLOW], "guess": counts[GUESS]},
-                          traced_instructions=len(self._ran)),
+            "_meta": meta,
             "names": {"%06X" % a: n for a, n in sorted(self.names.items())},
             "pre": {"%06X" % a: self.comment_block(a) for a in sorted(set(self.names) | {int(k, 16) for k in rom_lab})
                     if a < self.size and self.comment_block(a)},
@@ -501,6 +768,11 @@ class Listing:
             "ram": self.labels.get("ram", {}),
             "items": items,
         }
+
+
+def _s16(rom, at):
+    v = int.from_bytes(rom[at:at + 2], "big")
+    return v - 0x10000 if v & 0x8000 else v
 
 
 def _texty(run):
@@ -529,7 +801,7 @@ def render(listing_json, lo=0, hi=None, rom=None):
             if key in names:
                 out.append("%s:" % names[key])
         raw = ""
-        if rom is not None:
+        if rom is not None and kind[0] == "c":
             raw = rom[a:a + min(size, 10)].hex()
         tier = kind[1] if len(kind) > 1 else " "
         line = "%06X %s %-20s %s" % (a, tier, raw, text) if rom is not None else "%06X %s %s" % (a, tier, text)
@@ -538,6 +810,77 @@ def render(listing_json, lo=0, hi=None, rom=None):
         out.append(line)
         i += 1
     return out
+
+
+def test():
+    """A made-up cartridge: is each kind of code found in its tier, are the tables found, do the names of the
+    entry points come out, and does the listing build the same bytes again?"""
+    import roundtrip
+    sym = {}
+    src = [     # (label or None, text); labels are resolved in a second pass
+        ("Reset", "moveq   #0,d0"), (None, "move.w  jt(pc,d0.w),d0"), ("jump", "jmp     jt(pc,d0.w)"),
+        ("jt", "dc.w A-jt"), (None, "dc.w B-jt"),
+        ("A", "tst.w   ($FFFF8000).w"), (None, "beq.s   G"), ("load", "movea.l pt(pc,d0.w),a1"), ("call", "jsr     (a1)"),
+        (None, "move.b  #1,($A130F1).l"), (None, "move.w  #$8F02,($C00004).l"), (None, "move.l  #$00FF0010,d1"),
+        ("stay", "bra.s   stay"),
+        ("B", "bsr.s   C"), (None, "rts"), ("C", "rts"), ("G", "rts"),
+        ("pt", "dc.l D"), (None, "dc.l E"), ("D", "rts"), ("E", "nop"), (None, "rts"),
+        ("F", "moveq   #1,d0"), (None, "rts"), ("VB", "rte"), ("Err", "bra.s   Err")]
+    for final in (False, True):
+        out, pc = bytearray(), 0x200
+        for label, text in src:
+            if label:
+                sym[label] = pc
+            if text.startswith("dc."):
+                got = roundtrip.row_bytes("d", text.replace("dc.w ", "dc.w    ").replace("dc.l ", "dc.l    "), pc,
+                                          lambda n: sym.get(n, 0x200))
+            else:
+                got = m68k.assemble(text, pc, lambda n: sym.get(n, pc + 4))
+            out += got
+            pc += len(got)
+    head = bytearray(0x200)
+    head[0:4] = (0xFFFFFE00).to_bytes(4, "big")
+    for i in range(1, 64):
+        head[i * 4:i * 4 + 4] = sym["VB" if i == 30 else "Reset" if i == 1 else "Err"].to_bytes(4, "big")
+    head[0x100:0x110] = b"SEGA GENESIS    "
+    head[0x110:0x200] = b" " * 0xF0
+    head[0x150:0x15C] = b"ROB SELFTEST"
+    head[0x1A4:0x1A8] = (0x200 + len(out) + 63).to_bytes(4, "big")
+    head[0x1B0:0x1BC] = b"RA\xf8\x20" + (0x200001).to_bytes(4, "big") + (0x203FFF).to_bytes(4, "big")
+    head[0x1F0:0x1F3] = b"JUE"
+    rom = bytes(head) + bytes(out) + bytes(range(64))
+    ran = ["Reset", sym["Reset"] + 2, "jump", "A", sym["A"] + 4, "load", "call", "D"]
+    trace = {"code": sorted(sym.get(a, a) for a in ran), "data": [[sym["jt"], sym["jt"] + 1, sym["Reset"] + 2],
+                                                                   [sym["pt"], sym["pt"] + 3, sym["load"]]],
+             "edges": [[sym["jump"], sym["A"]], [sym["call"], sym["D"]]]}
+    lst = Listing(rom, trace, {})
+    j = lst.to_json()
+    bad = []
+
+    def want(what, ok):
+        if not ok:
+            bad.append(what)
+
+    for label, tier in (("Reset", RAN), ("A", RAN), ("D", RAN), ("G", REACH), ("stay", REACH), ("B", FLOW), ("C", FLOW),
+                        ("E", FLOW), ("VB", FLOW), ("F", GUESS)):
+        want("%s should be in tier %d, is in %s" % (label, tier, lst.tier.get(sym[label])), lst.tier.get(sym[label]) == tier)
+    want("table of offsets", lst.tables.get(sym["jt"], ("",))[0] == "offsets" and lst.tables[sym["jt"]][1] == 2)
+    want("table of longs", lst.tables.get(sym["pt"], ("",))[0] == "longs" and lst.tables[sym["pt"]][1] == 2)
+    names = lst.names
+    want("names of the entry points", names.get(sym["Reset"]) == "Reset" and names.get(sym["VB"]) == "VBlank" and
+         names.get(sym["Err"]) == "Vec_Unused")
+    text = "\n".join(render(j, rom=rom))
+    for piece in ("(SRAM_Ctrl).l", "(VDP_Ctrl).l", "#$FF0010", "dc.l    Reset", '"SEGA GENESIS    "', "; checksum",
+                  "dc.w    loc_%06X-jtbl_%06X" % (sym["B"], sym["jt"]), "hex     000102"):
+        want("the listing should have %r" % piece, piece in text)
+    want("header", j["_meta"]["header"]["title"] == "ROB SELFTEST" and j["_meta"]["header"]["sram"]["start"] == "200001")
+    built, problems = roundtrip.build(j)
+    want("round trip: %s" % problems[:3], not problems and built == rom)
+    for b in bad:
+        print("FAILED: " + b)
+    print("%d rows, %d bytes of code in four tiers, %d tables: %s" % (
+        len(j["items"]), sum(j["_meta"]["code_bytes"].values()), len(lst.tables), "all as expected" if not bad else "%d failures" % len(bad)))
+    return len(bad)
 
 
 def main():
@@ -550,7 +893,10 @@ def main():
     ap.add_argument("--listing")
     ap.add_argument("-n", type=int, default=40, help="instructions to show")
     ap.add_argument("cmd", nargs="*")
+    ap.add_argument("--test", action="store_true", help="check the tools on a small made-up cartridge")
     a = ap.parse_args()
+    if a.test:
+        return 1 if test() else 0
     if a.listing:
         cmd = a.cmd if a.rom is None else [a.rom] + a.cmd
         return query(a.listing, cmd, a.n)
@@ -559,8 +905,9 @@ def main():
     lst = Listing(rom, load_trace(a.trace), labels)
     j = lst.to_json()
     m = j["_meta"]
-    print("code bytes: ran %d, flow %d, guess %d of %d; %d names" % (
-        m["code_bytes"]["ran"], m["code_bytes"]["flow"], m["code_bytes"]["guess"], len(rom), len(j["names"])))
+    c = m["code_bytes"]
+    print("code bytes: ran %d, reached %d, flow %d, guess %d of %d; %d tables, %d routines, %d names" % (
+        c["ran"], c["reached"], c["flow"], c["guess"], len(rom), m["jump_tables"], m["routines"], len(j["names"])))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(j, f, separators=(",", ":"))
@@ -569,8 +916,14 @@ def main():
             f.write("\n".join(render(j, rom=rom)) + "\n")
 
 
+def load_listing(path):
+    """A listing written by --json, gzipped or not."""
+    with (gzip.open(path, "rt") if path.endswith(".gz") else open(path)) as f:
+        return json.load(f)
+
+
 def query(path, cmd, n=40):
-    j = json.load(open(path))
+    j = load_listing(path)
     if not cmd:
         print(json.dumps(j["_meta"], indent=1))
         return

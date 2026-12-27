@@ -226,44 +226,44 @@ python3 propagate.py ../dissassembly/NES --sources ... --write
 
 ## Genesis / Mega Drive (`genesis/`)
 
-A second set of tools for 68000 games, built around the Genesis Plus GX
-libretro core rather than a tracer of our own:
+68000 tools on the Genesis Plus GX libretro core: a tracer, unattended play
+that looks for new code (`lab.py explore`), a listing in four tiers with the
+header, the vectors, hardware registers and jump and pointer tables named, a
+round trip that builds the ROM from the listing alone, a static listing of the
+Z80 sound program, and a batch script. Same commands and file layout as
+`gba/`, `sms/` and `pce/`; see [`genesis/README.md`](genesis/README.md).
 
 ```
 genesis/build_core.sh                        # clone and build the plain and the hooked core
-python3 genesis/retro.py game.md --trace     # speed check; the Core class is the API
-python3 genesis/lab.py game.md cover "movie:run.gmv" --trace game.trace.json
+python3 genesis/lab.py game.md explore 600000 --trace game.trace.json
 python3 genesis/disasm.py game.md --trace game.trace.json --labels game.labels.json \
         --json game.json --text game.txt
+python3 genesis/roundtrip.py game.md game.json
+python3 genesis/batch.py ROMDIR --out OUT    # all of it for a folder
 python3 genesis/disasm.py --listing game.json show 0010B4 -n 40
 python3 genesis/lab.py game.md --listing game.json who FF2008:2 "A*2 idle*30" --from x.state
 ```
 
-- `retro.py` drives the core from Python: frames, 3- or 6-button pads, work
-  RAM by bus address, states in memory or on disk, pictures as PNG. With
-  `trace=True` it loads the hooked core and `trace.c`, which records which
-  ROM bytes ran, which were read as data and by which instruction, where
-  indirect jumps landed, per-address execution counts, and reads, writes and
-  executions inside watched ranges (with D0-D7/A0-A7 for executions).
-  `gpgx-hook.patch` is the whole change to the core: PC-relative reads are
-  reported to the hook, and three small exports give registers and memory
-  areas. Both cores run at about 2,400 frames a second.
-- `m68k.py` decodes the plain 68000. `disasm.py` builds the listing: code
-  that ran, code reachable from it and from the vectors, jump tables
-  (`jmp T(pc,dn)` with word offsets or rows of branches), guesses after
-  routine ends (marked `?`), `trap #n` calls with an inline argument word
-  (found from the trace; a labels file can name the table of routines a trap
-  goes through), cross-references for absolute and PC-relative operands.
+- `retro.py` drives the core from Python: frames, 3- or 6-button pads, the
+  region of the console, work RAM by bus address, states in memory or on
+  disk, pictures as PNG. With `trace=True` it loads the hooked core and
+  `trace.c`, which records which ROM bytes ran, which were read as data and
+  by which instructions, where indirect jumps landed, what was written into
+  Z80 RAM, per-address execution counts, and reads, writes and executions
+  inside watched ranges (with D0-D7/A0-A7 for executions).
+- `m68k.py` decodes and assembles the plain 68000 (`--test`: every opcode to
+  text and back). `disasm.py` builds the listing; `roundtrip.py` checks it
+  and rebuilds the ROM; `z80list.py` lists the Z80 program.
 - `lab.py` is the bench: `run`, `strip` (tiled pictures of a script),
-  `changes`, `settle`, `who`, `bp`, `calls`, `cover`, `dump`, `search`, with
-  scripts of button steps, pokes, held values and movies.
+  `changes`, `settle`, `who`, `bp`, `calls`, `cover`, `explore`, `dump`,
+  `search`, with scripts of button steps, pokes, held values and movies.
 - `movie.py` reads Gens `.gmv` and BizHawk `.bk2` and writes both.
 - `search.py`: breadth-first search over input with states merged by RAM
   (small menus only), and `chain`, which shortens a stretch of dialogue or
   cutscene event by event on all cores.
 
-First used on Shining in the Darkness; nothing here has been run on another
-game yet, and there is no HTML output for Genesis listings.
+First used on Shining in the Darkness. There is no HTML output for Genesis
+listings yet.
 
 ## Game Boy / Game Boy Color (`gb/`)
 

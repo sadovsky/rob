@@ -1,0 +1,209 @@
+# Genesis / Mega Drive tools
+
+Trace a real emulator (Genesis Plus GX), turn the trace into a labeled 68000
+listing, and rebuild the ROM from the listing byte for byte. Same commands and
+file layout as `gba/`, `sms/` and `pce/`. No ROMs, listings or other game data
+are part of this repository: bring your own dumps (`.md`, `.bin`, `.gen`).
+
+## Building the core
+
+```
+genesis/build_core.sh                        # needs git, cc and make
+python3 genesis/retro.py game.md --trace     # speed check
+python3 genesis/m68k.py --test               # every opcode to text and back
+python3 genesis/disasm.py --test             # a made-up cartridge through listing and round trip
+```
+
+`gpgx-hook.patch` is the whole change to the core: PC-relative reads are
+reported to the hook, and a few exports give registers and memory areas.
+`trace.c` is the tracer. An older hooked core, built when the patch did not
+yet report PC-relative reads, runs the games alike but says nothing about
+tables that lie next to the code: `lab.py who` on such a table shows no
+reads, and the listing finds fewer tables. Build it again.
+`GENESIS_CORE_DIR` names another folder
+with the two cores.
+
+## A session
+
+```
+lab.py game.md explore 600000 --trace game.trace.json       # unattended play, no script needed
+disasm.py game.md --trace game.trace.json --labels game.labels.json --json game.json --text game.txt
+roundtrip.py game.md game.json                              # every row assembled and compared
+roundtrip.py --build out.md game.json                       # the ROM from the listing alone
+disasm.py --listing game.json show 0010B4 -n 40
+disasm.py --listing game.json refs FF2008
+z80list.py game.z80.bin --text game.z80.txt                 # the sound program in Z80 RAM
+lab.py game.md run "idle*300 S*5 idle*60" --save play.state --png play.png
+lab.py game.md --listing game.json who FF2008:2 "A*2 idle*30" --from play.state
+batch.py ROMDIR --out OUT                                   # all of it for a folder
+```
+
+`lab.py -h` has the script language and the other commands (`strip`,
+`changes`, `settle`, `bp`, `calls`, `cover`, `dump`, `search`). `movie.py`
+reads and writes Gens `.gmv` and BizHawk `.bk2`; `search.py` searches over
+input.
+
+## Unattended play (`lab.py explore`)
+
+`explore N` plays N frames and keeps a pool of save states. Each turn it goes
+back to one of them, plays a stretch, and keeps the new state when code ran
+that had not run before, or when the game read at least 64 bytes of the ROM it
+had not read before (a new map, text or picture: a new place). States that
+found something lately are chosen more often, and among them the ones further
+into the game. A stretch is played in one of four ways: buttons at random; one
+button pressed again and again (text boxes); a walk (a direction held for a
+long time, a button now and then); menu taps (a few taps of a direction, then
+a button). Three stretches in a hundred start with the reset button, which
+keeps RAM and the battery memory, so the code behind a saved game gets its
+turn; one in ten presses the second pad as well.
+
+What is specific to the console:
+
+- **Pads.** The 3-button pad, unless the header's list of devices has a `6`;
+  `--pad 3` or `--pad 6` chooses. With the 6-button pad X, Y, Z and Mode are
+  pressed too.
+- **Regions.** After the main run the game is started once more as a US, a
+  Japanese and a European console (`ntsc-u`, `ntsc-j`, `pal`), for the code
+  behind a region check and its message. `--no-regions` leaves that out.
+- **TMSS.** The core has no boot ROM. A game's own write of `SEGA` to $A14000
+  runs as on a later console, and the register is named in the listing.
+- **Battery memory.** It starts empty in every run (the core's save folder is
+  a temporary one). It is not part of a save state, so what the game saved
+  stays when explore goes back to an older state: later stretches meet a
+  cartridge that already holds a game.
+- **The start-up checksum.** A game that adds up its whole ROM reads every
+  byte. An instruction that was the first reader of more than 60 % of the ROM
+  is taken for that loop (`checksum` in the trace); a byte it read counts as
+  data only if another instruction read it too, and that one is named as its
+  reader.
+- **The Z80 program.** The tracer notes every write of the 68000 into Z80 RAM
+  ($A00000-$A01FFF): how many, and the instructions that made them (the
+  loader). At the end the contents of Z80 RAM are written next to the trace as
+  `NAME.z80.bin`. If the ROM holds a stretch of it as it is, the place is in
+  the trace (`z80.rom`) and the listing names it `Z80_Program`; if not, the
+  driver is packed in the ROM. `z80list.py` lists the image with the decoder
+  of `sms/`. The core does not report what the Z80 runs, so that listing is
+  static: code followed from 0000, 0038 and 0066, the rest as data.
+
+`--seed` makes a run repeatable. A trace file is merged into, never replaced:
+runs with other seeds, `cover` with a movie, and hand-made scripts add up.
+
+## What a listing says
+
+```
+000216   227b0020             movea.l ptbl_000238(pc,d0.w),a1
+00021A   4e91                 jsr     (a1)
+```
+
+Address, tier, bytes, instruction. The tier column is
+
+- blank for an instruction the tracer saw run,
+- `+` for code that was not seen running but that a branch, jump or call of
+  code that ran leads to (or that follows such code),
+- `.` for code reached from the exception vectors or through a table,
+- `?` for a guess: the bytes after a routine's end, or the place a long
+  immediate or a `pea` points at, kept only when they decode cleanly up to a
+  `rts`, `rte`, `jmp` or `bra` without touching known code or data.
+
+Bytes the tracer saw read as data are never listed as code.
+
+Tables come from three places. `jmp T(pc,dn)` after `move.w T(pc,dn),dn` is a
+table of word offsets, and a row of `bra.w` after such a jump is a table of
+branches; both are found without a trace. For `jmp (an,dn.w)` the trace knows
+where the jump landed and which words were read just before it: the base that
+turns those words into those landing places gives the table (`jtbl_`). For
+`jsr (an)` the trace knows the routine: a long with its address, read by an
+instruction within 64 bytes before the jump, is an entry of a table of routine
+addresses, and its neighbors that point at clean code are too (`ptbl_`).
+
+Names: `Reset`, `VBlank`, `HBlank`, `ExtInt` for the entry points, `Vec_...`
+for the other vectors (`Vec_Unused` for the one handler most games give to
+all the rest), `sub_` for call targets, `loc_` for branch targets, `dat_` for
+data named by an instruction. Hardware is named: the VDP ports, the pad and
+serial ports, the Z80 bus and reset lines, Z80 RAM, the YM2612 and PSG, the
+TMSS register, the battery memory switch at $A130F1 and the bank registers
+after it, and the cartridge's own battery memory or EEPROM at the address its
+header gives. The 64 vectors and the header are listed field by field.
+
+A labels file (`game.labels.json`) carries your own names and comments for
+ROM and RAM addresses, the form of a stretch of data (`"data": "w"`, `"l"`,
+`"b"`, `"text"`), forced code (`"code": true`), and the table behind a
+`trap #n` with an inline argument. See the top of `disasm.py`.
+
+## The round trip
+
+`m68k.py` is the decoder and the assembler. Where two encodings would read
+the same, the text keeps them apart: `.s` and `.w` on branches, `(x).w` and
+`(x).l` on absolute addresses, `addi`/`addq`/`adda`/`movea`/`moveq` by name, a
+zero displacement as `$0(a0)`. A long address whose top byte is not the usual
+one for it (00 below $E00000, FF from there) is written with all eight digits
+and without a name. A byte immediate that the game's assembler sign-extended
+into the upper byte reads `#-$1`.
+
+Data rows are `dc.b`, `dc.w`, `dc.l`, `dcb.b COUNT,VALUE`, quoted text with
+`\xNN` for other bytes, table entries as `dc.w Target-Base`, and for long
+runs `hex` with 32 bytes to the line. Nothing is left out: `roundtrip.py
+--build` reads only the listing and writes the cartridge.
+
+## Batch
+
+```
+batch.py ROMDIR --out OUT [--only SLUG ...] [--jobs 3] [--first 600000] [--explore N] [--seed 2]
+batch.py ROMDIR --out OUT --table
+```
+
+Writes `OUT/Genesis/traces`, `labels`, `json` (gzip), `text`, `z80` and
+`results.json`. A game with a trace is not explored again unless `--explore`
+adds frames; a stopped run goes on where it was. `results.json` has, per
+game, the header's fields, the code bytes per tier, tables, routines, the
+round trip, the Z80 program, and from the first exploration the number of
+frames after which 90 % and 99 % of its instructions had been found.
+
+## Tested on
+
+Ten games, 600,000 frames of `explore` each (seed 1, about 11 minutes a game
+at 900 frames a second on a busy machine), then `batch.py`:
+
+| Game | Size | Code bytes: ran / reached / tables and vectors / guess | Share of ROM | Tables | 90 % / 99 % of the run's code after | Z80 program | Round trip |
+|---|---|---|---|---|---|---|---|
+| Aladdin | 2048 KB | 27,248 / 12,054 / 11,846 / 11,176 | 3.0 % | 3 | 90,137 / 600,164 frames | at $1B8480, 5,643 bytes of code | ok |
+| Contra - Hard Corps | 2048 KB | 40,458 / 6,932 / 203,768 / 47,346 | 14.2 % | 539 | 60,524 / 182,358 frames | at $0A8258, 4,651 bytes of code | ok |
+| Gunstar Heroes | 1024 KB | 92,808 / 17,234 / 56,872 / 59,702 | 21.6 % | 106 | 121,866 / 510,113 frames | at $0666B4, 347 bytes of code | ok |
+| Mega Man - The Wily Wars | 2048 KB | 63,538 / 11,892 / 36,688 / 299,498 | 19.6 % | 123 | 570,106 / 600,164 frames | at $1E505A, 2,353 bytes of code | ok |
+| Mortal Kombat | 2048 KB | 47,284 / 13,770 / 2,382 / 13,676 | 3.7 % | 18 | 90,137 / 420,051 frames | packed, 1,898 bytes of code | ok |
+| Phantasy Star II | 768 KB | 34,496 / 8,936 / 17,194 / 8,962 | 8.8 % | 90 | 481,150 / 570,106 frames | at $0BDC2A, 222 bytes of code | ok |
+| Phantasy Star III - Generations of Doom | 768 KB | 21,106 / 7,874 / 46,322 / 11,922 | 11.1 % | 206 | 30,202 / 150,914 frames | at $0757B8, 2,500 bytes of code | ok |
+| Phantasy Star IV | 3072 KB | 59,848 / 13,162 / 50,380 / 85,996 | 6.7 % | 88 | 270,315 / 540,174 frames | at $0D153E, 517 bytes of code | ok |
+| Road Rash II | 1024 KB | 71,070 / 33,768 / 760 / 7,456 | 10.8 % | 19 | 150,914 / 390,777 frames | at $02F76E, 535 bytes of code | ok |
+| Sonic The Hedgehog | 512 KB | 39,794 / 7,408 / 35,776 / 6,418 | 17.1 % | 173 | 150,914 / 270,315 frames | packed, 198 bytes of code | ok |
+
+"Share of ROM" is all four tiers together. The frames columns say when the
+run had found 90 % and 99 % of the instructions it found in the end. Action
+games are close to their final count after 100,000 to 150,000 frames and gain
+little after 300,000 to 400,000. Games that need a plan (the role-playing
+games, and Wily Wars with its three games behind menus) were still finding
+code when the run stopped, or stopped early at a place random play does not
+get past: there the tiers below "ran" carry most of the listing, and a movie
+through `cover` is worth more than more frames.
+
+How far the tiers below "ran" can be trusted was checked by building a
+listing from a short trace and holding it against a long one of the same
+game. Phantasy Star II, 60,000 frames against 600,000: of 4,243 guessed
+instructions 1,382 ran later and 2 lay in bytes later read as data; of 7,529
+reached through tables 2,366 ran later and none was contradicted; no
+instruction of the long trace was missing or cut differently in the short
+listing. Sonic The Hedgehog, 30,000 against 600,000: 157 of 1,863 guesses ran
+later, 6 were contradicted, and 2 instructions of the long trace were not in
+the short listing as code.
+
+## Limits
+
+- Random play goes far in action games and not far in games that need a plan.
+  A role-playing game gets its start, towns, menus and battles; for the rest,
+  give `cover` a movie (`movie:run.bk2`) or a script, into the same trace.
+- Code that a game copies to RAM and runs there is not traced.
+- `m68k.py` is the plain 68000. Line-A and line-F words, and index words with
+  68020 bits set, are data.
+- Cartridges with a mapper of their own (the bank registers at $A130F3 and
+  up) are listed as one flat ROM.
+- No HTML output yet.
