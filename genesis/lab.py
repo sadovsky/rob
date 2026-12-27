@@ -135,6 +135,18 @@ def open_core(a, trace=False, video=False):
     return md
 
 
+STALE = ("the hooked core does not report PC-relative reads: it was built from an older gpgx-hook.patch. "
+         "Tables next to the code would go unseen. Run genesis/build_core.sh again.")
+
+
+def check_core(md, fatal=False):
+    """Say so when the hooked core is an old one, instead of recording less."""
+    if md.pcrel_reported() is False:
+        if fatal:
+            sys.exit("lab.py: " + STALE)
+        print("WARNING: " + STALE, file=sys.stderr)
+
+
 def cmd_run(a):
     md = open_core(a, video=bool(a.png))
     play(md, a.args[0] if a.args else "")
@@ -234,6 +246,7 @@ def cmd_who(a):
     hi = lo + int(ln or 1) - 1
     md.watch(lo, hi, a.kinds)
     play(md, script)
+    check_core(md)
     names = Names(a.listing)
     by = {}
     evs = md.events()
@@ -289,6 +302,7 @@ def cmd_cover(a):
             md.forget_data()
 
     play(md, a.args[0] if a.args else "", frame)
+    check_core(md, fatal=True)
     out = disasm.save_trace(a.trace, md.cdl(), md.readers(), md.edges())
     print("frame %d; trace now has %d instructions, %d data runs, %d indirect edges" % (
         md.frame, len(out["code"]), len(out["data"]), len(out["edges"])))
@@ -425,6 +439,7 @@ def cmd_explore(a):
             md.run(b, k, b if both else 0)
             done += k
         used += done
+        check_core(md, fatal=True)      # an old core: stop before anything is written
         now, data = covered(), md.data_seen()
         if now > best or data >= seen + 64:
             # new code counts most; data read for the first time (a map, a text, a picture) means a new

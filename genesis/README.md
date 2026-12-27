@@ -18,8 +18,9 @@ python3 genesis/disasm.py --test             # a made-up cartridge through listi
 reported to the hook, and a few exports give registers and memory areas.
 `trace.c` is the tracer. An older hooked core, built when the patch did not
 yet report PC-relative reads, runs the games alike but says nothing about
-tables that lie next to the code: `lab.py who` on such a table shows no
-reads, and the listing finds fewer tables. Build it again.
+tables that lie next to the code. The tracer notices (an instruction with a
+PC-relative source ran and no read followed): `explore` and `cover` stop with
+a message before they write anything, `who` warns. Build the core again.
 `GENESIS_CORE_DIR` names another folder
 with the two cores.
 
@@ -105,7 +106,10 @@ Address, tier, bytes, instruction. The tier column is
   immediate or a `pea` points at, kept only when they decode cleanly up to a
   `rts`, `rte`, `jmp` or `bra` without touching known code or data.
 
-Bytes the tracer saw read as data are never listed as code.
+Bytes the tracer saw read as data are never listed as code. Guessed code is
+marked three times: the `?` on every line, `GUESS: not seen running, nothing
+known leads here` at the start of every stretch, and the counts at the top of
+the text and in `results.json` (`code_bytes.guess`, `guessed_share_of_code`).
 
 Tables come from three places. `jmp T(pc,dn)` after `move.w T(pc,dn),dn` is a
 table of word offsets, and a row of `bra.w` after such a jump is a table of
@@ -129,6 +133,20 @@ A labels file (`game.labels.json`) carries your own names and comments for
 ROM and RAM addresses, the form of a stretch of data (`"data": "w"`, `"l"`,
 `"b"`, `"text"`), forced code (`"code": true`), and the table behind a
 `trap #n` with an inline argument. See the top of `disasm.py`.
+
+## What the ROM is made of
+
+`_meta.split` in a listing and `split` in `results.json` divide the ROM's
+bytes, as far as trace and listing can tell: `code`, `code_guessed`, `header`,
+`tables`, `graphics` (data read by a routine that also names a VDP port),
+`sound` (the Z80 program where it lies unpacked, and data read by a routine
+that names the YM2612, the PSG, Z80 RAM or the Z80 bus lines), `text` (rows
+of plain ASCII), `read_other` (read by some other routine: packed pictures
+that go through RAM first, maps, scripts, numbers), `filler`, and `unknown`
+(never read, never run). Text in a game's own letter codes and pictures that
+are unpacked into RAM before they reach the VDP are not recognized; they are
+in `read_other` or `unknown`. After random play alone most of a large ROM is
+`unknown`.
 
 ## The round trip
 

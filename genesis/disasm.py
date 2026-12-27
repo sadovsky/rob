@@ -739,9 +739,78 @@ class Listing:
                                                 " and %d more" % (len(fs) - 12) if len(fs) > 12 else ""))
         return lines
 
+    def split(self, items):
+        """What the ROM is made of, as far as trace and listing can tell, in bytes:
+
+          code          instructions seen running, or reached from them, the vectors or a table
+          code_guessed  instructions of the guess tier: never seen, nothing known leads there
+          header        vectors and cartridge header
+          graphics      data read by a routine that also names a VDP port
+          sound         the Z80 program where it lies unpacked, and data read by a routine that
+                        names the YM2612, the PSG, Z80 RAM or the Z80 bus lines, or by the loader
+          text          rows of plain ASCII
+          tables        jump and pointer tables
+          read_other    data some other routine read (packed pictures that go through RAM first,
+                        maps, scripts, numbers: the trace cannot tell them apart)
+          filler        runs of one value of 32 bytes or more
+          unknown       never read, never run
+
+        A routine is the stretch from one call target to the next."""
+        out = dict.fromkeys(("code", "code_guessed", "header", "graphics", "sound", "text", "tables", "read_other",
+                             "filler", "unknown"), 0)
+        starts = sorted(e for e in self.entries if e in self.ins)
+        kind = {}                       # routine start -> "graphics" / "sound"
+
+        def routine(pc):
+            i = bisect.bisect_right(starts, pc) - 1
+            return starts[i] if i >= 0 else None
+
+        for a, ins in self.ins.items():
+            for addr, _ in ins.refs:
+                what = "graphics" if 0xC00000 <= addr < 0xC00010 else \
+                    "sound" if 0xA00000 <= addr < 0xA10000 or addr in (0xA11100, 0xA11200, 0xC00011) else None
+                if what:
+                    kind.setdefault(routine(a), what)
+        z = self.trace.get("z80") or {}
+        for pc in z.get("loaders", []):
+            kind[routine(pc)] = "sound"
+        cls = bytearray(self.size)      # 0 nothing, 1 graphics, 2 sound, 3 other reader
+        for lo, hi, rd in self.trace["data"]:
+            c = {"graphics": 1, "sound": 2}.get(kind.get(routine(rd)), 3)
+            for a in range(lo, min(hi, self.size - 1) + 1):
+                cls[a] = c
+        if z.get("rom") is not None:
+            for a in range(z["rom"], min(z["rom"] + z.get("same", 0), self.size)):
+                cls[a] = 2
+        tables = bytearray(self.size)
+        for t, (k, count, base) in self.tables.items():
+            if k != "branches":
+                for a in range(t, min(t + count * (4 if k == "longs" else 2), self.size)):
+                    tables[a] = 1
+        for a, size, k, text, _ in items:
+            if k[0] == "c":
+                out["code_guessed" if k == "c?" else "code"] += size
+            elif a < 0x200:
+                out["header"] += size
+            elif tables[a]:
+                out["tables"] += size
+            elif text.startswith('dc.b    "'):
+                out["text"] += size
+            elif text.startswith("dcb.b"):
+                out["filler"] += size
+            else:
+                for b in range(a, a + size):
+                    out[("unknown", "graphics", "sound", "read_other")[cls[b]]] += 1
+        return out
+
     def to_json(self):
         rom_lab = self.labels.get("rom", {})
         items = self.items()
+        prev = None
+        for it in items:                # say it in words at the start of each stretch of guessed code
+            if it[2] == "c?" and prev != "c?":
+                it[4] = "GUESS: not seen running, nothing known leads here"
+            prev = it[2]
         for it in items:
             c = rom_lab.get("%06X" % it[0], {}).get("comment")
             if c:
@@ -751,6 +820,8 @@ class Listing:
             counts[t] += self.ins[a].size
         meta = dict(self.labels.get("_meta", {}), size=self.size,
                     code_bytes={"ran": counts[RAN], "reached": counts[REACH], "flow": counts[FLOW], "guess": counts[GUESS]},
+                    guessed_share_of_code=round(counts[GUESS] / max(1, sum(counts.values())), 3),
+                    split=self.split(items),
                     traced_instructions=len(self._ran), traced_undecoded=self.undecoded,
                     jump_tables=len(self.tables), routines=len([e for e in self.entries if e in self.ins]),
                     header=self.header)
@@ -791,6 +862,14 @@ def render(listing_json, lo=0, hi=None, rom=None):
     if i and i < len(items) and items[i][0] > lo:
         i -= 1
     out = []
+    if lo == 0 and hi is None:
+        c = listing_json["_meta"].get("code_bytes")
+        out += ["; second column: blank = seen running, + = reached from code that ran, . = reached from a vector or a table,",
+                ";                ? = GUESS (decodes cleanly, but never seen and nothing known leads there)"]
+        if c:
+            out.append("; code bytes: %d ran, %d reached, %d by vector or table, %d guessed" % (
+                c["ran"], c["reached"], c["flow"], c["guess"]))
+        out.append("")
     while i < len(items) and (hi is None or items[i][0] < hi):
         a, size, kind, text, comment = items[i]
         key = "%06X" % a

@@ -114,6 +114,7 @@ def build(job):
     return s, {"title": lab.get("_meta", {}).get("title") or title(fn), "size": m["size"], "serial": h.get("serial"),
                "regions": h.get("regions"), "devices": h.get("devices"), "sram": h.get("sram"),
                "checksum_right": h.get("checksum_right"), "code_bytes": m["code_bytes"],
+               "guessed_share_of_code": m["guessed_share_of_code"], "split": m["split"],
                "traced_instructions": m["traced_instructions"], "traced_undecoded": m["traced_undecoded"],
                "jump_tables": m["jump_tables"], "routines": m["routines"], "names": len(j["names"]),
                "hand_labels": hand, "explored": settled(m.get("runs", [])), "z80": zinfo,

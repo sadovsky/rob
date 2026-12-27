@@ -35,6 +35,7 @@ static uint32_t romsize;
 static uint8_t *cdl;
 static uint32_t *reader, *reader2;
 static uint32_t ncode, ndata;
+static uint32_t pcrel_due, pcrel_seen, pcrel_missed;   /* does the core report PC-relative reads? */
 static struct { uint32_t count, lo, hi, npc, pc[32]; } z80w;
 static uint32_t *count;
 static int counting;
@@ -91,7 +92,14 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
     if (type == T_EXEC) {
         if (addr < romsize) {
             unsigned op = rom[addr] << 8 | rom[addr + 1], mode, reg;
+            unsigned top;
             if (!(cdl[addr] & CODE)) { cdl[addr] |= CODE; ncode++; }
+            if (pcrel_due) { pcrel_missed++; pcrel_due = 0; }
+            /* move, or, sub, cmp, and, add with a PC-relative source: a read of the ROM must follow */
+            top = rom[addr] >> 4;
+            if ((rom[addr + 1] & 0x3e) == 0x3a && (top == 1 || top == 2 || top == 3 || top == 8 || top == 9 ||
+                                                  top == 0xb || top == 0xc || top == 0xd))
+                pcrel_due = 1;
             if (prev_indirect) { cdl[addr] |= TARGET; add_edge(pc, addr); }
             if (counting) count[addr >> 1]++;
             /* jsr/jmp through a register or an index: (An) d16(An) d8(An,Xn) d8(PC,Xn) */
@@ -105,6 +113,7 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
     } else if (type == T_READ) {
         if (addr < romsize) {
             int i;
+            if (pcrel_due) { pcrel_seen++; pcrel_due = 0; }
             for (i = 0; i < width && addr + i < romsize; i++)
                 if (!(cdl[addr + i] & DATA)) { cdl[addr + i] |= DATA; reader[addr + i] = pc; ndata++; }
                 else if (reader[addr + i] != pc && !reader2[addr + i]) reader2[addr + i] = pc;
@@ -144,6 +153,7 @@ uint32_t *rob_trace_reader(void) { return reader; }
 uint32_t *rob_trace_reader2(void) { return reader2; }
 uint32_t rob_trace_covered(void) { return ncode; }
 uint32_t rob_trace_data_seen(void) { return ndata; }
+uint32_t rob_trace_pcrel(int missed) { return missed ? pcrel_missed : pcrel_seen; }
 uint32_t *rob_trace_z80(void) { return (uint32_t *)&z80w; }
 uint32_t *rob_trace_count(void) { return count; }
 void rob_trace_counting(int on, int clear)

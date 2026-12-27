@@ -236,6 +236,7 @@ class Core:
             tr.rob_trace_reader2.restype = C.c_void_p
             tr.rob_trace_z80.restype = C.c_void_p
             tr.rob_trace_covered.restype = C.c_uint32
+            tr.rob_trace_pcrel.restype = C.c_uint32
             self.covered = tr.rob_trace_covered         # instructions that have run so far
             tr.rob_trace_data_seen.restype = C.c_uint32
             self.data_seen = tr.rob_trace_data_seen     # ROM bytes that have been read as data so far
@@ -408,6 +409,15 @@ class Core:
         """For each ROM byte, the PC of the first instruction that read it."""
         raw = C.string_at(self.tr.rob_trace_reader(), len(self.rom) * 4)
         return struct.unpack("<%dI" % len(self.rom), raw)
+
+    def pcrel_reported(self):
+        """Does this core tell the tracer about PC-relative reads? True, False, or None while no
+        instruction with such an operand has run. False means a hooked core built from an older
+        gpgx-hook.patch: tables next to the code go unseen. Run build_core.sh again."""
+        seen, missed = self.tr.rob_trace_pcrel(0), self.tr.rob_trace_pcrel(1)
+        if seen:
+            return True
+        return False if missed >= 8 else None
 
     def readers2(self):
         """For each ROM byte, the first other instruction that read it (0: none)."""
