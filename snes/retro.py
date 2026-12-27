@@ -27,6 +27,7 @@ import time
 ID_BITS = (0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100, 0x0080, 0x0040, 0x0020, 0x0010)
 ENV_SET_PIXEL_FORMAT, ENV_GET_SYSTEM_DIRECTORY, ENV_GET_VARIABLE, ENV_GET_VARIABLE_UPDATE = 10, 9, 15, 17
 ENV_GET_SAVE_DIRECTORY, ENV_GET_CAN_DUPE = 31, 3
+ENV_GET_AUDIO_VIDEO_ENABLE = 47 | 0x10000
 MEMORY_SYSTEM_RAM, MEMORY_SAVE_RAM = 2, 0
 
 
@@ -54,8 +55,12 @@ class Core:
         self.audio = None        # set to f(bytes) to receive sound: 16-bit stereo samples
         self.pixel_format = 0    # 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565 (as libretro numbers them)
         self._last = None
+        self.av_enable = None    # set to 2 and a core that asks draws no picture (bit 0 video, bit 1 sound)
 
         def env(cmd, data):
+            if cmd == ENV_GET_AUDIO_VIDEO_ENABLE and self.av_enable is not None:
+                ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0] = self.av_enable
+                return True
             if cmd == ENV_SET_PIXEL_FORMAT:
                 self.pixel_format = ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0]
                 return True

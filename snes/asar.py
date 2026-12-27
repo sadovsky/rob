@@ -199,12 +199,24 @@ class Expr:
             return (min if name == 'min' else max)(args)
         if name == 'bank':
             return int(args[0]) >> 16 & 0xff
+        if name in _COMPARE and name not in self.functions:
+            return int(_COMPARE[name](*args))
         if name not in self.functions:
             raise AsmError(f'unknown function {name}')
         params, body = self.functions[name]
         if len(params) != len(args):
             raise AsmError(f'{name}: wrong argument count')
         return Expr(body, self.resolve, self.functions, dict(zip(params, args))).value()
+
+
+# asar's built-in comparison and logic functions
+_COMPARE = {
+    'equal': lambda a, b: a == b, 'notequal': lambda a, b: a != b,
+    'less': lambda a, b: a < b, 'lessequal': lambda a, b: a <= b,
+    'greater': lambda a, b: a > b, 'greaterequal': lambda a, b: a >= b,
+    'not': lambda a: not a, 'and': lambda a, b: bool(a) and bool(b), 'or': lambda a, b: bool(a) or bool(b),
+    'nand': lambda a, b: not (a and b), 'nor': lambda a, b: not (a or b), 'xor': lambda a, b: bool(a) != bool(b),
+}
 
 
 # --------------------------------------------------------------------------

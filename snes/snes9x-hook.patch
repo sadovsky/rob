@@ -1,0 +1,135 @@
+This patch is a change to Snes9x (github.com/libretro/snes9x) and, as a derived
+work, falls under the Snes9x license: free for non-commercial use, see LICENSE
+in the Snes9x source. It adds calls to a tracer in five places and does nothing
+until one is attached. The tracer itself (trace.cpp) and the Python tools are
+rob's own and under rob's license. Apply with `git apply` (build_core.sh does).
+
+diff --git a/cpuexec.cpp b/cpuexec.cpp
+index 0494810..2a11d29 100644
+--- a/cpuexec.cpp
++++ b/cpuexec.cpp
+@@ -21,6 +21,10 @@
+ 
+ static inline void S9xReschedule (void);
+ 
++extern int rob_on;
++void rob_exec (uint8 op);
++void rob_interrupt (void);
++
+ void S9xMainLoop (void)
+ {
+ 	#define CHECK_FOR_IRQ_CHANGE() \
+@@ -65,6 +69,7 @@ void S9xMainLoop (void)
+ 				}
+ 
+ 				CHECK_FOR_IRQ_CHANGE();
++				if (rob_on) rob_interrupt();
+ 				S9xOpcode_NMI();
+ 			}
+ 		}
+@@ -94,6 +99,7 @@ void S9xMainLoop (void)
+ 			{
+ 				/* The flag pushed onto the stack is the new value */
+ 				CHECK_FOR_IRQ_CHANGE();
++				if (rob_on) rob_interrupt();
+ 				S9xOpcode_IRQ();
+ 			}
+ 		}
+@@ -168,6 +174,7 @@ void S9xMainLoop (void)
+ 				Opcodes = S9xOpcodesSlow;
+ 		}
+ 
++		if (rob_on) rob_exec(Op);
+ 		Registers.PCw++;
+ 		(*Opcodes[Op].S9xOpcode)();
+ 
+diff --git a/dma.cpp b/dma.cpp
+index 95cb1a9..fb4c781 100644
+--- a/dma.cpp
++++ b/dma.cpp
+@@ -14,6 +14,8 @@
+ #include "missing.h"
+ #endif
+ 
++void rob_dma (int bank, int address, int count, int inc, int target, int reverse);
++
+ #define ADD_CYCLES(n)	{ CPU.Cycles += (n); }
+ 
+ extern uint8	*HDMAMemPointers[8];
+@@ -120,6 +122,7 @@ bool8 S9xDoDMA (uint8 Channel)
+ 	// Writing $0000 to $43x5 actually results in a transfer of $10000 bytes, not 0.
+ 	if (count == 0)
+ 		count = 0x10000;
++	if (rob_on) rob_dma(d->ABank, d->AAddress, count, inc, d->BAddress, d->ReverseTransfer);
+ 
+ 	// Prepare for custom chip DMA
+ 
+diff --git a/getset.h b/getset.h
+index bd3b365..435491c 100644
+--- a/getset.h
++++ b/getset.h
+@@ -36,6 +36,10 @@
+ 
+ extern uint8	OpenBus;
+ 
++extern int rob_on;
++void rob_read (uint32 address, int size);
++void rob_write (uint32 address, int size, uint32 value);
++
+ static inline int32 memory_speed (uint32 address)
+ {
+ 	if (address & 0x408000)
+@@ -57,6 +61,7 @@ static inline int32 memory_speed (uint32 address)
+ 
+ inline uint8 S9xGetByte (uint32 Address)
+ {
++	if (rob_on) rob_read(Address, 1);
+ 	int		block = (Address & 0xffffff) >> MEMMAP_SHIFT;
+ 	uint8	*GetAddress = Memory.Map[block];
+ 	int32	speed = memory_speed(Address);
+@@ -173,6 +178,7 @@ inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
+ 	uint16	word;
+ 
+ 	uint32	mask = MEMMAP_MASK & (w == WRAP_PAGE ? 0xff : (w == WRAP_BANK ? 0xffff : 0xffffff));
++	if (rob_on && (Address & mask) != mask) rob_read(Address, 2);
+ 	if ((Address & mask) == mask)
+ 	{
+ 		PC_t	a;
+@@ -339,6 +345,7 @@ inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
+ 
+ inline void S9xSetByte (uint8 Byte, uint32 Address)
+ {
++	if (rob_on) rob_write(Address, 1, Byte);
+ 	int		block = (Address & 0xffffff) >> MEMMAP_SHIFT;
+ 	uint8	*SetAddress = Memory.WriteMap[block];
+ 	int32	speed = memory_speed(Address);
+@@ -451,6 +458,7 @@ inline void S9xSetByte (uint8 Byte, uint32 Address)
+ inline void S9xSetWord (uint16 Word, uint32 Address, enum s9xwrap_t w = WRAP_NONE, enum s9xwriteorder_t o = WRITE_01)
+ {
+ 	uint32	mask = MEMMAP_MASK & (w == WRAP_PAGE ? 0xff : (w == WRAP_BANK ? 0xffff : 0xffffff));
++	if (rob_on && (Address & mask) != mask) rob_write(Address, 2, Word);
+ 	if ((Address & mask) == mask)
+ 	{
+ 		PC_t	a;
+diff --git a/libretro/Makefile.common b/libretro/Makefile.common
+index 2321bdd..46b3cdf 100644
+--- a/libretro/Makefile.common
++++ b/libretro/Makefile.common
+@@ -32,6 +32,7 @@ SOURCES_CXX := $(CORE_DIR)/apu/apu.cpp \
+ 	       $(CORE_DIR)/controls.cpp \
+ 	       $(CORE_DIR)/cpu.cpp \
+ 	       $(CORE_DIR)/cpuexec.cpp \
++	       $(CORE_DIR)/rob.cpp \
+ 	       $(CORE_DIR)/cpuops.cpp \
+ 	       $(CORE_DIR)/crosshairs.cpp \
+ 	       $(CORE_DIR)/dma.cpp \
+diff --git a/libretro/link.T b/libretro/link.T
+index 9e82b5d..cd2dbf8 100644
+--- a/libretro/link.T
++++ b/libretro/link.T
+@@ -1,4 +1,4 @@
+ {
+-   global: retro_*;
++   global: retro_*; rob_trace_*;
+    local: *;
+ };

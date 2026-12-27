@@ -29,6 +29,7 @@ class Rom:
         self.complement = raw[0x1c] | raw[0x1d] << 8
         self.checksum = raw[0x1e] | raw[0x1f] << 8
         self.fast = bool(self.map_mode & 0x10)
+        self.low = False               # name LoROM addresses by the mirror below $80 (set for a game that runs there)
 
     def header_offset(self):
         return 0xffc0 if self.hirom else 0x7fc0
@@ -53,7 +54,30 @@ class Rom:
         """Canonical SNES address of a file offset (the fast, $80+ mirror)."""
         if self.hirom:
             return 0xc00000 | off
-        return (0x80 | off >> 15) << 16 | 0x8000 | (off & 0x7fff)
+        bank = off >> 15
+        if not self.low or bank >= 0x7e:
+            bank |= 0x80
+        return bank << 16 | 0x8000 | (off & 0x7fff)
+
+    def sram_size(self):
+        return (1 << self.sram_size_code) * 1024 if self.sram_size_code else 0
+
+    def area(self, addr):
+        """What a 24-bit address is: 'rom', 'wram', 'sram', 'hw' (PPU, CPU and DMA registers), or None."""
+        bank, a = addr >> 16 & 0xff, addr & 0xffff
+        if self.offset(addr) is not None:
+            return 'rom'
+        if bank in (0x7e, 0x7f) or (a < 0x2000 and (bank & 0x7f) < 0x40):
+            return 'wram'
+        if a < 0x6000 and (bank & 0x7f) < 0x40:
+            return 'hw'
+        if self.sram_size():
+            if self.hirom:
+                if 0x6000 <= a < 0x8000 and 0x20 <= (bank & 0x7f) < 0x40:
+                    return 'sram'
+            elif a < 0x8000 and 0x70 <= (bank & 0x7f) < 0x7e:
+                return 'sram'
+        return None
 
     def canon(self, addr):
         """Fold mirrors: ROM addresses to the $80+ image, low RAM to bank $7E."""

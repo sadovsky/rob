@@ -75,7 +75,7 @@ python3 cdl.py game.nes --score         # grade static-only analysis
 
 `--explore` needs no per-game script: it keeps a pool of save states and
 rewinds to them to chase code it has not run yet. While it plays it also
-watches RAM and reports bytes it can identify by behaviour (the
+watches RAM and reports bytes it can identify by behavior (the
 controller mirror, per-frame counters).
 
 `--score` is the regression test for the static tiers: it disassembles
@@ -159,7 +159,7 @@ code is proven and the rest is layered on top.
 Disk images (`.fds`, with or without the 16-byte fwNES header) load
 like cartridges in `cdl.py`, `lab.py` and `disasm.load_ines`. The RAM
 adapter (32 KB of RAM at $6000-$dfff, 8 KB CHR RAM, the timer and disk
-IRQs, byte-at-a-time disk reads and writes) and the drive are modelled
+IRQs, byte-at-a-time disk reads and writes) and the drive are modeled
 on FCEUmm, which they match frame for frame in RAM on the games tried.
 The BIOS is not part of rob: name your copy of `DISKSYS.ROM` in
 `$ROB_FDS_BIOS`. Disk writes stay in memory; the image file is never
@@ -259,7 +259,7 @@ python3 genesis/lab.py game.md --listing game.json who FF2008:2 "A*2 idle*30" --
   `search`, with scripts of button steps, pokes, held values and movies.
 - `movie.py` reads Gens `.gmv` and BizHawk `.bk2` and writes both.
 - `search.py`: breadth-first search over input with states merged by RAM
-  (small menus only), and `chain`, which shortens a stretch of dialogue or
+  (small menus only), and `chain`, which shortens a stretch of dialog or
   cutscene event by event on all cores.
 
 First used on Shining in the Darkness. There is no HTML output for Genesis
@@ -377,7 +377,7 @@ python3 atari2600/lab.py game.a26 --listing game.json who GRP0 "idle*2" --from x
 ```
 
 Every instruction that ran is shown with the part of the frame, scanlines and
-colour clocks it ran at, so display kernels, vertical blank and overscan code
+color clocks it ran at, so display kernels, vertical blank and overscan code
 can be told apart at a glance, and data tables say which register their bytes
 ended up in. Bank switching (F8, F6, E0, Superchip RAM, DPC), the undocumented
 opcodes and the mirrored addresses all round-trip. See `atari2600/README.md`
@@ -696,11 +696,22 @@ Metroid.
 
 ## SNES (`snes/`)
 
-A second, separate set of tools for 65816 code in SNES ROMs. It is younger
-than the NES side: there is no tracing emulator yet, so code is found by
-static analysis or supplied by an annotation.
+A second, separate set of tools for 65816 code in SNES ROMs. A listing
+comes from one of three places: from running the game in a traced emulator
+(a Snes9x core with rob's hooks), which needs no outside source and is
+described in [`snes/README.md`](snes/README.md). Snes9x is not part of this
+repository and has its own, non-commercial license; the small hook patch
+here is a change to Snes9x and falls under that license, the tracer and the
+Python tools are rob's; from a published
+disassembly, imported and checked against the ROM; or from static analysis
+alone.
 
 ```
+snes/build_core.sh                                          # the traced Snes9x core
+python3 snes/lab.py game.sfc explore 600000 --trace game.trace.json     # unattended play that covers code
+python3 snes/listing.py game.sfc --trace game.trace.json --json game.json.gz --text game.txt
+python3 snes/roundtrip.py game.sfc game.json.gz             # the listing assembles back to the ROM
+python3 snes/batch.py ROMDIR --out OUT --jobs 3             # trace, listing and round trip for a folder
 python3 snes/disasm.py game.sfc --out listing/              # static analysis only
 python3 snes/analyze.py game.sfc                            # what static analysis finds
 python3 snes/asar.py main.asm game.sfc --export a.json.gz   # import a published disassembly
@@ -715,7 +726,22 @@ python3 snes/tas.py game.sfc --site 809468 --mesen DIR --values reads.txt --colu
 
 - `snes/rom.py` reads a `.sfc` / `.smc` image (copier header, LoROM or HiROM
   by scoring the internal header) and maps addresses.
-- `snes/cpu.py` is the 65C816 opcode table, decoder and encoder lookup.
+- `snes/cpu.py` is the 65C816 opcode table, the decoder, and an assembler
+  for the text the listings use (`cpu.py --test`).
+- `snes/snes9x.py` drives the traced core (`snes9x-hook.patch`, `trace.cpp`,
+  `build_core.sh`): for every ROM byte whether it ran and with which M, X
+  and E flags, data bank and direct page, who read it, whether a DMA or the
+  sound CPU got it, and where computed jumps went. `snes/trace.py` is the
+  file that record is kept in, merged run after run.
+- `snes/lab.py` is the bench, as for the other systems: scripted pads,
+  states, pictures, pokes, who reads or writes an address, and `explore`,
+  unattended play that looks for new code.
+- `snes/listing.py` builds the annotation from a trace: code that ran,
+  code reached by following it and through jump tables (both marked), data
+  rows with their readers, DMA sources and sound uploads as blocks.
+  `--score` grades it against an annotation known to be right.
+- `snes/batch.py` does all of it for a folder of games and keeps
+  `results.json`.
 - `snes/analyze.py` follows execution from the interrupt vectors while
   tracking the M and X flags that decide operand widths (REP / SEP, PHP /
   PLP, and the flags each routine was seen to return with), and reads
@@ -743,14 +769,16 @@ python3 snes/tas.py game.sfc --site 809468 --mesen DIR --values reads.txt --colu
   with its annotation is flagged. Binary blocks (graphics, sound,
   compressed data) are named and measured but not listed.
 - `snes/roundtrip.py` reads the pages back and confirms they reproduce the
-  whole image, with no gap and no overlap.
+  whole image, with no gap and no overlap. Given a listing file instead, it
+  assembles every instruction and data row and compares with the ROM.
 - `snes/hw.py` names the PPU, CPU and DMA registers.
 - `snes/cheats.py` decodes Game Genie and Pro Action Replay codes and
   finds the instruction or RAM name each one changes; `--merge` writes the
   cheat descriptions into the annotation.
 - `snes/mesen_trace.lua` plays a per-frame input file (or nothing, so the
   game runs its own demos) in a headless Mesen 2 and saves its code/data
-  log. There is no SNES tracer in rob yet; this borrows one.
+  log. It predates rob's own tracer and is still the second opinion: the
+  two logs can be compared.
 - `snes/lsnes_reads.lua` makes a TAS movie usable there. A movie only
   stays in sync on the emulator it was recorded on, so this plays it in
   lsnes and writes down what every controller read returned;
@@ -792,7 +820,7 @@ python3 snes/tas.py game.sfc --site 809468 --mesen DIR --values reads.txt --colu
 unchanged except that the ROM addresses in them become links into it.
 
 An annotation may mix sources: a line comment, a comment block or a memory
-note can carry a source key, and is then drawn in a second colour so a
+note can carry a source key, and is then drawn in a second color so a
 reader can tell whose words they are.
 
 ## Usage

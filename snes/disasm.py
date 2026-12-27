@@ -3,6 +3,7 @@
 
     python3 snes/disasm.py game.sfc --out DIR                 # static analysis only
     python3 snes/disasm.py game.sfc --annot A.json.gz --out DIR --json JDIR
+    python3 snes/disasm.py game.sfc --trace game.trace.json [--labels L.json] --out DIR   # from a run (listing.py)
 
 One page per ROM bank, plus an index, a memory map, a symbol list and (when
 the annotation defines data macros) a page of data formats. Every name is a
@@ -23,7 +24,9 @@ Annotation file (written by snes/asar.py --export, or by hand):
           _meta.sources[key] rather than the main one. A "c" entry of `pre`
           may carry the same key as a third element, and a memory entry may
           end with {"post": [lines shown under the name], "cs": key}.
-          Such text is shown in a second colour.
+          Such text is shown in a second colour. {"tier": "flow"} or "guess" marks
+          an instruction that never ran in the trace the listing was made from
+          (see listing.py); it is shown paler.
 
 The bytes always come from the ROM; the annotation only says how to read
 them. An instruction whose opcode does not agree with its annotation is
@@ -78,6 +81,8 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .bad { background: #ffd6d6; }
 .m { color: #555; }
 :target { background: #fff3a8; }
+.t1 { opacity: .68; }
+.t2 { opacity: .68; font-style: italic; }
 """
 
 _IDENT = re.compile(
@@ -133,7 +138,8 @@ class Listing:
                 continue
             items.append({'o': off, 'a': a, 'n': n, 'k': kind, 't': text, 'c': comment,
                           'pre': pre, 'refs': refs,
-                          'cs': (rest[0] or {}).get('cs') if rest else None})
+                          'cs': (rest[0] or {}).get('cs') if rest else None,
+                          'tier': (rest[0] or {}).get('tier') if rest else None})
         items.sort(key=lambda r: r['o'])
 
         # cut anything that crosses a bank and fill what the annotation leaves out
@@ -415,6 +421,10 @@ class Listing:
             cls = ' class="bad"'
         if cls:
             body = f'<span{cls}>{body}</span>'
+        elif r.get('tier'):
+            how = ('reached by following code that ran' if r['tier'] == 'flow'
+                   else 'reached through a jump table entry that was never taken')
+            body = f'<span class="t{1 if r["tier"] == "flow" else 2}" title="never ran in the trace: {how}">{body}</span>'
         line = f'<span id="a{a:06X}"{attrs}>{a:06X}</span>  {field:<12}  {body}'
         if comment:
             other = ' o' if r.get('cs') else ''
@@ -643,6 +653,8 @@ class Listing:
                 row['b'] = data[r['o']:r['o'] + r['n']].hex()
             if r.get('c'):
                 row['c'] = r['c']
+            if r.get('tier'):
+                row['tier'] = r['tier']
             labels = [p[2] for p in r.get('pre', ()) if p[0] == 'l' and p[2]]
             if labels:
                 row['l'] = labels
@@ -689,6 +701,9 @@ def main():
     ap.add_argument('--annot', help='annotation file (.json or .json.gz)')
     ap.add_argument('--cdl', action='append', default=[], metavar='FILE',
                     help="without --annot: an emulator's code/data log to start the analysis from")
+    ap.add_argument('--trace', metavar='FILE',
+                    help='without --annot: build the listing from an execution trace (lab.py explore, listing.py)')
+    ap.add_argument('--labels', metavar='FILE', help='with --trace: names and comments (see listing.py)')
     ap.add_argument('--out', required=True, help='directory for the HTML pages')
     ap.add_argument('--json', help='directory for the listing as JSON, one file per bank')
     ap.add_argument('--title')
@@ -701,6 +716,18 @@ def main():
     rom = rommod.load(args.rom)
     if args.annot:
         annot = load_annot(args.annot)
+        rom.low = bool(annot.get('_meta', {}).get('low_mirror'))
+    elif args.trace:
+        try:
+            from . import listing, trace
+        except ImportError:
+            import listing
+            import trace
+        labels = {}
+        if args.labels and os.path.exists(args.labels):
+            with open(args.labels, encoding='utf-8') as f:
+                labels = json.load(f)
+        annot = listing.Builder(rom, trace.Trace.load(args.trace), labels).annotation()
     else:
         try:
             from . import analyze

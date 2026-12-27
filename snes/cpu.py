@@ -1,4 +1,6 @@
-"""65C816 opcode table, decoder and encoder lookup.
+"""65C816 opcode table, decoder, and an assembler for the text the listings use.
+
+    cpu.py --test     every opcode under all four register widths to text and back
 
 Addressing modes (operand bytes in brackets):
   imp  [0]  implied              acc  [0]  accumulator
@@ -130,3 +132,110 @@ def suffix(mode, n):
     if mode in ('imp', 'acc', 'rel', 'rell', 'bm', 'imm8'):
         return ''
     return {2: '.B', 3: '.W', 4: '.L'}[n]
+
+
+_SHAPES = (
+    (r'#(.+)', 'imm'), (r'\((.+),S\),Y', 'sry'), (r'\((.+),X\)', 'px'), (r'\((.+)\),Y', 'py'), (r'\((.+)\)', 'p'),
+    (r'\[(.+)\],Y', 'by'), (r'\[(.+)\]', 'b'), (r'(.+),S', 'sr'), (r'(.+),X', 'x'), (r'(.+),Y', 'y'), (r'(.+)', 'v'),
+)
+# (operand shape, operand bytes) -> addressing modes to try
+_MODES = {
+    ('imm', 0): ('imm8',), ('imm', 1): ('immm', 'immx'), ('imm', 2): ('immm', 'immx'),
+    ('v', 1): ('dp',), ('v', 2): ('abs', 'imm16'), ('v', 3): ('abl',), ('v', 0): ('rel', 'rell'),
+    ('x', 1): ('dpx',), ('x', 2): ('abx',), ('x', 3): ('alx',), ('y', 1): ('dpy',), ('y', 2): ('aby',),
+    ('p', 1): ('idp',), ('p', 2): ('ind',), ('px', 1): ('idx',), ('px', 2): ('iax',), ('py', 1): ('idy',),
+    ('b', 1): ('idl',), ('b', 2): ('ial',), ('by', 1): ('idly',), ('sr', 1): ('sr',), ('sry', 1): ('sry',),
+}
+_WIDTH = {'.B': 1, '.W': 2, '.L': 3}
+
+
+def _adjust(s):
+    """'+12', '-1', '-$800000' or None -> the number"""
+    if not s:
+        return 0
+    v = int(s[2:], 16) if s[1] == '$' else int(s[1:])
+    return -v if s[0] == '-' else v
+
+
+def assemble(text, pc, resolve=None):
+    """Bytes of one instruction written the way fmt_operand and suffix write it: `LDA.W $1234,X`,
+    `JSL.L name`, `BNE $8012`, `MVN $7E,$7F`. A branch names where it goes. `resolve(name)` gives the
+    address of a name (a trailing -N or +N is applied here); the operand takes as many low bytes as fit."""
+    import re
+    head, _, rest = text.strip().partition(' ')
+    mne, width = head[:3].upper(), _WIDTH.get(head[3:].upper(), 0)
+    rest = rest.strip()
+
+    def value(tok):
+        tok = tok.strip()
+        m = re.fullmatch(r'(.+?)([+-](?:\$[0-9A-Fa-f]+|\d+))?', tok)
+        base, adj = m.group(1), _adjust(m.group(2))
+        if base.startswith('$'):
+            return int(base[1:], 16) + adj
+        if resolve is None:
+            raise ValueError('no value for %r' % base)
+        v = resolve(base)
+        if v is None:
+            raise ValueError('unknown name %r' % base)
+        return v + adj
+    if not rest or rest == 'A':
+        mode = 'acc' if rest == 'A' else 'imp'
+        if (mne, mode) not in ENCODE and (mne, 'imp') in ENCODE:
+            mode = 'imp'
+        return bytes([ENCODE[(mne, mode)]])
+    if (mne, 'bm') in ENCODE:
+        a, b = rest.split(',')
+        return bytes([ENCODE[(mne, 'bm')], value(b) & 0xff, value(a) & 0xff])
+    for pat, shape in _SHAPES:
+        m = re.fullmatch(pat, rest)
+        if not m:
+            continue
+        for mode in _MODES.get((shape, width), ()):
+            if (mne, mode) not in ENCODE:
+                continue
+            v = value(m.group(1))
+            if mode in ('rel', 'rell'):
+                n = 2 if mode == 'rel' else 3
+                d = (v - (pc + n)) & 0xffff
+                if mode == 'rel':
+                    if not (d < 0x80 or d >= 0xff80):
+                        raise ValueError('branch out of range in %r' % text)
+                    return bytes([ENCODE[(mne, mode)], d & 0xff])
+                return bytes([ENCODE[(mne, mode)], d & 0xff, d >> 8])
+            n = width if mode != 'imm8' else 1
+            return bytes([ENCODE[(mne, mode)]]) + (v & (1 << 8 * n) - 1).to_bytes(n, 'little')
+    raise ValueError('cannot assemble %r' % text)
+
+
+def selftest():
+    """Every opcode, with 8- and 16-bit accumulator and index registers and random operands: decode, write
+    as text, assemble, compare."""
+    import random
+    rng = random.Random(1)
+    bad = n = 0
+    for op in range(256):
+        for m in (False, True):
+            for x in (False, True):
+                for _ in range(16):
+                    raw = bytes([op]) + bytes(rng.randrange(256) for _ in range(3))
+                    pc = 0x808000 + rng.randrange(0x7000)
+                    mne, mode, ln, v = decode(raw, 0, m, x)
+                    sym = '$%04X' % (target(pc, mode, ln, v) & 0xffff) if mode in ('rel', 'rell') else None
+                    o = fmt_operand(mode, ln, v, sym)
+                    text = mne + suffix(mode, ln) + (' ' + o if o else '')
+                    try:
+                        got = assemble(text, pc)
+                    except ValueError as e:
+                        got = e
+                    n += 1
+                    if got != raw[:ln]:
+                        bad += 1
+                        if bad < 10:
+                            print('%s: %s, not %s' % (text, got.hex() if isinstance(got, bytes) else got, raw[:ln].hex()))
+    print('%d instructions to text and back, %d wrong' % (n, bad))
+    return bad
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(1 if '--test' not in sys.argv or selftest() else 0)
