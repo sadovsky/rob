@@ -60,3 +60,5 @@ check('.bk2, one controller only',
 check('.fm2, both controllers and reset',
       fm2('|0|.......A|......B.||', '|1|........|........||', '|2|........|........||'),
       [0x0201, RESET, 0])
+check('.fm2, a Zapper in port 2 is not controller 2',
+      fm2('port0 1', 'port1 2', '|0|.......A|124 111 1 0 944590||'), [1])

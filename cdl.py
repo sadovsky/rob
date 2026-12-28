@@ -4175,15 +4175,20 @@ def movie_steps(path):
     steps = []
     if path.lower().endswith('.bk2'):
         return _bk2_steps(path)
+    guns = set()
     with open(path, errors='replace') as f:
         for line in f:
             if not line.startswith('|'):
+                if line.split() in (['port0', '2'], ['port1', '2']):
+                    guns.add(int(line[4]))       # a Zapper: position and trigger, no buttons
                 continue
             cols = line.rstrip('\n').split('|')
             mask = 0
             if cols[1].strip().isdigit() and int(cols[1]) & 1:
                 mask = MOVIE_RESET               # the reset button was pressed
             for shift, pad in ((0, cols[2:3]), (8, cols[3:4])):
+                if shift // 8 in guns:
+                    continue
                 for bit, ch in zip(order, pad[0] if pad else ''):
                     if ch not in '. ':
                         mask |= bit << shift     # controller 2 in bits 8-15
