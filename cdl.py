@@ -4235,24 +4235,33 @@ def movie_region(path):
 
 def _bk2_steps(path):
     """BizHawk .bk2: a zip whose "Input Log.txt" names its columns in a
-    LogKey line, e.g. #Reset|Power|#P1 Up|P1 Down|...|P1 A|"""
+    LogKey line, e.g. #Reset|Power|#P1 Up|P1 Down|...|P1 A|#P2 Up|...
+    Same result as for an .fm2: controller 2 in bits 8-15, a press of the
+    reset button as MOVIE_RESET, power cycles ignored."""
     import zipfile
     bits = {'Up': 0x10, 'Down': 0x20, 'Left': 0x40, 'Right': 0x80,
             'Start': 0x08, 'Select': 0x04, 'B': 0x02, 'A': 0x01}
     with zipfile.ZipFile(path) as z:
         text = z.read('Input Log.txt').decode('utf-8', 'replace')
-    col, keys, steps = None, [], []
+    groups, steps = None, []
+
+    def bit(name):
+        pad, _, button = name.partition(' ')
+        if name == 'Reset':
+            return MOVIE_RESET
+        return bits.get(button, 0) << {'P1': 0, 'P2': 8}.get(pad, 32) & 0xffff
+
     for line in text.splitlines():
         if line.startswith('LogKey:'):
-            groups = [g for g in line[7:].split('#') if g]
-            for i, g in enumerate(groups):
-                names = [n for n in g.split('|') if n]
-                if names and names[0].startswith('P1 '):
-                    col, keys = i, [bits.get(n[3:], 0) for n in names]
-        elif line.startswith('|') and col is not None:
-            cols = line.split('|')[1:-1]
-            pad = cols[col] if col < len(cols) else ''
-            steps.append((sum(b for b, ch in zip(keys, pad) if ch != '.'), 1))
+            groups = [[bit(n) for n in g.split('|') if n]
+                      for g in line[7:].split('#') if g]
+        elif line.startswith('|') and groups:
+            mask = 0
+            for keys, pad in zip(groups, line.split('|')[1:-1]):
+                for b, ch in zip(keys, pad):
+                    if ch not in '. ':
+                        mask |= b
+            steps.append((mask, 1))
     return steps
 
 
