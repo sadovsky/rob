@@ -85,8 +85,8 @@ def load_trace(path):
 def save_trace(path, cdl, readers, edges, old=None, readers2=None, z80=None, run=None):
     """Merge a tracer's flags into the trace file at `path`.
 
-    An instruction that was the first to read most of the ROM is a checksum at
-    start-up: its reads say nothing. A byte it read counts as data only if
+    An instruction, or a short row of them, that was the first to read most of the
+    ROM is a checksum at start-up: its reads say nothing. A byte it read counts as data only if
     something else read it too (readers2), and that one is named as its reader."""
     old = old or load_trace(path)
     code = set(old["code"])
@@ -99,7 +99,12 @@ def save_trace(path, cdl, readers, edges, old=None, readers2=None, z80=None, run
     for a, b in enumerate(cdl):
         if b & 2:
             count[readers[a]] = count.get(readers[a], 0) + 1
-    bulk = {pc for pc, n in count.items() if n >= len(cdl) * 0.6}
+    # the loop may be unrolled: the reads of instructions in a row (within 128 bytes) count together
+    bulk, order = set(), sorted(count)
+    for i, first in enumerate(order):
+        row = [pc for pc in order[i:i + 64] if pc < first + 128 and count[pc] * 4 >= max(count[first], 1)]
+        if sum(count[pc] for pc in row) >= len(cdl) * 0.6 and count[first] >= len(cdl) * 0.01:
+            bulk.update(pc for pc in row if count[pc] >= len(cdl) * 0.01)
     for a, b in enumerate(cdl):
         if b & 2 and a not in data:
             rd = readers[a]
@@ -1041,6 +1046,11 @@ def test():
     want("header", j["_meta"]["header"]["title"] == "ROB SELFTEST" and j["_meta"]["header"]["sram"]["start"] == "200001")
     built, problems = roundtrip.build(j)
     want("round trip: %s" % problems[:3], not problems and built == rom)
+    size = 4096                                       # a checksum loop of eight reads, and one real read
+    cdl, first, second = bytearray(b"\2" * size), [0x300 + a // 2 % 8 * 2 for a in range(size)], [0] * size
+    first[0:0x300], second[0x800:0x804] = [0x500] * 0x300, [0x500] * 4
+    got = save_trace(None, cdl, first, [], {"code": [], "data": [], "edges": []}, second)
+    want("unrolled checksum loop: %s" % got["data"][:3], got["data"] == [[0, 0x2FF, 0x500], [0x800, 0x803, 0x500]])
     for b in bad:
         print("FAILED: " + b)
     print("%d rows, %d bytes of code in four tiers, %d tables: %s" % (
