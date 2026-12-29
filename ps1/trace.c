@@ -31,7 +31,7 @@ enum { EXEC = 1, READ = 2, WRITE = 4, TARGET = 8, SEEN = 128 };
 enum { WORDS = 0x80000 };
 
 typedef struct { uint32_t frame, pc, addr, value, type, width, ra, sp; } Event;
-typedef struct { uint32_t from, to, count, frame; } Edge;
+typedef struct { uint32_t from, to, count, frame, fromsrc, tosrc; } Edge;     /* src[] of both ends: overlays share addresses */
 typedef struct { uint32_t frame, pc, instr, writer, from; } Made;
 
 uint8_t ram[WORDS], bios[0x20000];
@@ -71,16 +71,25 @@ void trace_forget(void) { memset(wpc, 0, sizeof wpc); memset(src, 0, sizeof src)
 void trace_watch(uint32_t lo, uint32_t hi, uint32_t mask) { if (nwatch < 32) { watch[nwatch].lo = lo; watch[nwatch].hi = hi; watch[nwatch++].mask = mask; } }
 void trace_unwatch(void) { nwatch = 0; }
 
+/* an address in main RAM (any mirror), or ~0 */
+static inline uint32_t main_ram(uint32_t a)
+{
+    uint32_t p = a >= 0x80000000u && a < 0xC0000000u ? a & 0x1fffffff : a;
+    return p < 0x800000 ? p & 0x1fffff : ~0u;
+}
+
 static void edge(uint32_t from, uint32_t to)
 {
-    uint32_t h = (from * 2654435761u ^ to * 40503u) >> 14;
+    uint32_t p = main_ram(from), q = main_ram(to);
+    uint32_t fs = p == ~0u || wpc[p >> 2] ? 0 : src[p >> 2], ts = q == ~0u || wpc[q >> 2] ? 0 : src[q >> 2];
+    uint32_t h = (from * 2654435761u ^ to * 40503u ^ (fs + ts * 7) * 97u) >> 14;
     while (edges[h & (EH - 1)].count) {
         Edge *e = &edges[h & (EH - 1)];
-        if (e->from == from && e->to == to) { e->count++; return; }
+        if (e->from == from && e->to == to && e->fromsrc == fs && e->tosrc == ts) { e->count++; return; }
         h++;
     }
     if (nedges > EH / 2) return;
-    edges[h & (EH - 1)] = (Edge){ from, to, 1, frame };
+    edges[h & (EH - 1)] = (Edge){ from, to, 1, frame, fs, ts };
     nedges++;
 }
 
@@ -92,13 +101,6 @@ static inline void check(const uint32_t *r, uint32_t pc, uint32_t a, uint32_t v,
             else dropped++;
             return;
         }
-}
-
-/* an address in main RAM (any mirror), or ~0 */
-static inline uint32_t main_ram(uint32_t a)
-{
-    uint32_t p = a >= 0x80000000u && a < 0xC0000000u ? a & 0x1fffffff : a;
-    return p < 0x800000 ? p & 0x1fffff : ~0u;
 }
 
 static const uint8_t width_of[16] = { 1, 2, 4, 4, 1, 2, 4, 0, 1, 2, 4, 4, 0, 0, 4, 0 };

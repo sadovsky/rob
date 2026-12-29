@@ -7,7 +7,7 @@
 One Core a process: the emulator lives at a fixed address. State files are exact and good in other
 processes; a script that uses them calls fixed_address() first. BIOS files: $PSX_BIOS_DIR (scph5500.bin, scph5501.bin, scph5502.bin). $NYMASHOCK_CORE: the library.
 """
-import argparse, ctypes as C, hashlib, os, struct, subprocess, sys, time, zipfile, zlib
+import argparse, bisect, ctypes as C, gzip, hashlib, json, os, re, struct, subprocess, sys, time, zipfile, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from disc import Disc
 
@@ -121,7 +121,7 @@ class Core:
 
 
 class Event(C.Structure): _fields_ = [(n, C.c_uint32) for n in "frame pc addr value type width ra sp".split()]
-class Edge(C.Structure): _fields_ = [(n, C.c_uint32) for n in "src dst count frame".split()]
+class Edge(C.Structure): _fields_ = [(n, C.c_uint32) for n in "src dst count frame srcdisc dstdisc".split()]
 class Made(C.Structure): _fields_ = [(n, C.c_uint32) for n in "frame pc instr writer prev".split()]
 EXEC, READ, WRITE, TARGET = 1, 2, 4, 8
 
@@ -159,6 +159,29 @@ class Trace:
         n = C.c_uint32.in_dll(self.t, "nevents")
         r = self._rows("events", Event, n.value); n.value = 0
         return r
+
+    def dump(self, path, **meta):
+        """What ran, was read and was jumped to, file by file of the disc, for disasm.py. A run is [byte offset, words]."""
+        def runs(b, bit):
+            r = re.escape(bytes(x for x in range(256) if x & bit))
+            return [[m.start() * 4, m.end() - m.start()] for m in re.finditer(b"[" + r + b"]+", b)]
+        files = {}
+        where = []
+        for lba, size, name in self.core.disc.files():
+            w = (size + 3) // 4; where.append((lba * 512, lba * 512 + w, name))
+            b = C.string_at(C.addressof(self.disc.contents) + lba * 512, w)
+            if not any(x & EXEC for x in set(b)): continue
+            va = {}                                         # load address - offset in the file: how many words
+            for i in range(w):
+                if b[i] & EXEC: k = self.discva[lba * 512 + i] - i * 4; va[k] = va.get(k, 0) + 1
+            files[name] = dict(size=size, bases={"%08X" % k: n for k, n in va.items()}, ran=runs(b, EXEC), read=runs(b, READ))
+        where.sort()
+        def place(a, d):
+            i = bisect.bisect_right(where, (d - 1, 1 << 40, "")) - 1 if d else -1
+            return [where[i][2], (d - 1 - where[i][0]) * 4] if i >= 0 and d - 1 < where[i][1] else ["", a]
+        j = [place(e.src, e.srcdisc) + place(e.dst, e.dstdisc) + [e.count] for e in self.edges()]
+        with gzip.open(path + ".part", "wt") as f: json.dump(dict(meta, files=files, jumps=j), f)
+        os.replace(path + ".part", path)
 
 
 class Movie:
@@ -231,15 +254,18 @@ def main():
     ap.add_argument("cue"); ap.add_argument("cmd", choices=["play"]); ap.add_argument("movie")
     ap.add_argument("--frames", type=int); ap.add_argument("--hash", type=int, default=0); ap.add_argument("--png", default="")
     ap.add_argument("--png-dir", default="."); ap.add_argument("--save"); ap.add_argument("--cycles", action="store_true")
+    ap.add_argument("--trace", help="write what ran, for disasm.py (.json.gz)")
     a = ap.parse_args()
-    m = Movie(a.movie); c = Core(a.cue)
+    m = Movie(a.movie); c = Core(a.cue); t = Trace(c) if a.trace else None
     want = {int(x) for x in a.png.split(",") if x}
     n = a.frames or len(m.frames)
     m.frames += [([{}] * 8, 0, 0, 0)] * (n - len(m.frames))
     for f in m.play(c, stop=n):
         if a.cycles: print("c", f, c.cycles, str(c.lagged).lower())
         if a.hash and f % a.hash == 0: print("h", f, hashlib.sha256(c.ram).hexdigest().upper())
+        if t and f % 20000 == 0: t.dump(a.trace, movie=os.path.basename(a.movie), frames=f)
         if f in want: c.png("%s/%d.png" % (a.png_dir, f))
+    if t: t.dump(a.trace, movie=os.path.basename(a.movie), frames=c.frame)
     if a.save: open(a.save, "wb").write(c.save())
     print("frame", c.frame, "cycles", c.cycles, "ram", hashlib.sha256(c.ram).hexdigest())
 

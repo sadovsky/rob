@@ -28,7 +28,24 @@ Movies made in another BizHawk version need that version's core:
 ```
 disc.py GAME.cue                             # boot program, region, files
 psx.py GAME.cue play MOVIE.bk2 --hash 100 --png 1000,2000 --save end.state
+psx.py GAME.cue play MOVIE.bk2 --trace game.json.gz       # what ran, by file of the disc
+disasm.py GAME.cue                                       # which files hold code
+disasm.py GAME.cue FILE --trace game.json.gz --out FILE.txt
+roundtrip.py GAME.cue FILE.txt                           # the file, rebuilt from the listing alone
+grade.py GAME.cue SOURCES --no-trace --floor 97          # against a decompilation of the same disc
 ```
+
+A listing covers one program file: the boot program or an overlay. The tracer
+knows for every word in RAM which sector of the disc it came from, so overlays
+that share an address stay apart. Without a trace `disasm.py` works out where an
+overlay is loaded from its calls, or from the other overlays in its folder.
+
+Graded on the US version of Vagrant Story (SLUS_010.40) against
+[rood-reverse](https://github.com/ser-pounce/rood-reverse) (CC0), without running
+the game: all 1,173 routines whose names carry an address are shown as code, 1,154 of
+them as the beginning of a routine (the rest are second entries and hand-written
+assembly); none of the 579 data names is shown as code; every program file is rebuilt
+byte for byte.
 
 From Python: `Core(cue)` with `step`, `pack`, `save`, `load`, `ram`, `regs`,
 `png`; `Movie(path).play(core)`; `Trace(core)`. The comment at the top of

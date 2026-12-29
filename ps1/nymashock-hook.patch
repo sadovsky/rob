@@ -17,7 +17,7 @@ index c409eec..8447189 100644
  
       memcpy(SB, buf + 12 + offs, size);
       SB_In = size;
-+     rob_sb_lba = CurSector;
++     rob_sb_lba = AMSF_to_LBA(BCD_to_U8(buf[12]), BCD_to_U8(buf[13]), BCD_to_U8(buf[14]));
 +     rob_sb_end = 12 + offs + size;
       SetAIP(CDCIRQ_DATA_READY, MakeStatus());
      }
