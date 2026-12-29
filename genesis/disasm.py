@@ -30,7 +30,8 @@ Every byte of the ROM is in the listing; roundtrip.py builds the ROM from it.
 Labels file (hand edited, or by lab.py):
 
     {"_meta": {"title": "...", "notes": ["..."],
-             "trap_tables": {"1": "00161C"}},     (trap #1 + word = call through a table of longs)
+             "trap_tables": {"1": "00161C"}},     (trap #1 + word = call through a table of longs;
+                                                   only needed where disasm.py does not find it itself)
      "rom": {"00A2F4": {"name": "Battle_RollDamage", "comment": "...", "pre": ["lines above"]}},
      "ram": {"FFC100": {"name": "Gold", "size": 4, "comment": "..."}}}
 
@@ -203,6 +204,11 @@ class Listing:
         for a in ran:
             if rom[a] == 0x4E and rom[a + 1] & 0xF0 == 0x40 and a + 3 < self.size and self.isdata[a + 2]:
                 self.trap_inline.add(rom[a + 1] & 15)
+        self.trap_tables = {int(n): int(t, 16) for n, t in self.labels.get("_meta", {}).get("trap_tables", {}).items()}
+        for n in sorted(self.trap_inline - set(self.trap_tables)):
+            table = self._trap_table(n)
+            if table is not None:
+                self.trap_tables[n] = table
         self.analyze()
 
     # ---- code discovery --------------------------------------------------
@@ -274,14 +280,44 @@ class Listing:
         return True
 
     def trap_target(self, n, arg_addr):
-        """Where `trap #n` with the inline word at arg_addr goes, when the labels
-        file names a table of longs for that trap: _meta.trap_tables {"1": "00161C"}."""
-        table = self.labels.get("_meta", {}).get("trap_tables", {}).get(str(n))
+        """Where `trap #n` with the inline word at arg_addr goes: a long in the table its handler
+        reads. The labels file can name the table (_meta.trap_tables {"1": "00161C"})."""
+        table = self.trap_tables.get(n)
         if table is None:
             return None
-        at = int(table, 16) + int.from_bytes(self.rom[arg_addr:arg_addr + 2], "big")
+        at = table + int.from_bytes(self.rom[arg_addr:arg_addr + 2], "big")
         tgt = int.from_bytes(self.rom[at:at + 4], "big")
         return tgt if 0x200 <= tgt < self.size and not tgt & 1 else None
+
+    def _trap_table(self, n):
+        """The table of longs behind `trap #n` + word, read off its handler: the first long the handler
+        loads through an index register, off a fixed base. Believed only if nearly every such trap
+        that ran leads by it to code that ran."""
+        a = int.from_bytes(self.rom[0x80 + n * 4:0x84 + n * 4], "big")
+        base, table = {}, None
+        for _ in range(32):
+            ins = m68k.decode(self.rom, a) if 0x200 <= a < self.size and not a & 1 else None
+            if ins is None or ins.flow in ("jmp", "bra", "ret", "stop"):
+                return None
+            src = ins.ops[0] if ins.ops else None
+            if ins.mnem == "lea":
+                base[ins.ops[1].reg] = src.addr if src.kind in ("pcdisp", "absl", "absw") else None
+            elif ins.mnem == "movea.l" and src.kind == "pcindex":
+                table = src.addr
+            elif ins.mnem == "movea.l" and src.kind == "index" and base.get(src.reg) is not None:
+                table = base[src.reg] + (src.value or 0)
+            if table is not None:
+                break
+            a += ins.size
+        if table is None or not 0x200 <= table < self.size:
+            return None
+        good = total = 0
+        for a in self._ran:
+            if self.rom[a] == 0x4E and self.rom[a + 1] == 0x40 | n and a + 3 < self.size and self.isdata[a + 2]:
+                at = table + int.from_bytes(self.rom[a + 2:a + 4], "big")
+                total += 1
+                good += int.from_bytes(self.rom[at:at + 4], "big") in self._ran
+        return table if total and good >= total * 0.9 else None
 
     def _inside(self, a):
         """True if `a` is inside an instruction but not at its start."""
@@ -333,6 +369,8 @@ class Listing:
             self._jump_tables()
             self._pointer_tables()
             self._offset_tables()
+            if len(self.ins) == n:      # the weaker evidence only when the stronger finds nothing more
+                self._long_runs()
             self._guess()
             self._guess_pointers()
             if len(self.ins) == n:
@@ -457,6 +495,47 @@ class Listing:
                     if rd is not None and any(f - 64 <= rd <= f for f in by[t]):
                         self._long_table(at)
                 at = self.rom.find(needle, at + 1)
+
+    def _long_runs(self):
+        """Rows of longs in data that nobody was seen to jump through: where two neighbors hold addresses of
+        known instructions, it is a table of routines (objects by number, scenes by number). The entries
+        beside them that read as clean code are taken as guesses."""
+        rom, ins = self.rom, self.ins
+        top = self.size >> 16
+
+        def value(at):
+            if at < 0x200 or at + 4 > self.size or rom[at] or rom[at + 1] > top or rom[at + 3] & 1:
+                return None
+            v = int.from_bytes(rom[at:at + 4], "big")
+            if not 0x200 <= v < self.size or any(self.owner[at:at + 4]) or self._intable[at] or self._inside(v):
+                return None
+            return v
+
+        at = rom.find(b"\0", 0x200)
+        while 0 <= at < self.size - 8:
+            if at & 1 or value(at) not in ins or value(at + 4) not in ins:
+                at = rom.find(b"\0", at + 1)
+                continue
+            lo, hi = at, at + 8
+            while lo - 4 >= at - 4096 and self._run_entry(value(lo - 4), lo - 4):
+                lo -= 4
+            while hi < at + 4096 and self._run_entry(value(hi), hi):
+                hi += 4
+            for k in range(lo, hi, 4):
+                self._intable[k] = 1
+                self.xrefs.setdefault(int.from_bytes(rom[k:k + 4], "big"), []).append((k, "t"))
+            for k in range(lo, hi):
+                self.isdata[k] = 1
+            self.tables[lo] = ("longs", (hi - lo) // 4, 0)
+            self.breaks.update((lo, hi))
+            at = rom.find(b"\0", hi)
+
+    def _run_entry(self, v, at):
+        if v is None or at - 2 < v < at + 4:
+            return False
+        if v in self.ins:
+            return True
+        return not self.isdata[v] and self.rom[v:v + 2] not in (b"\0\0", b"\xff\xff") and self._descend([v], GUESS, strict=True)
 
     def _long_table(self, seed):
         def good(at):

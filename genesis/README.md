@@ -24,6 +24,19 @@ a message before they write anything, `who` warns. Build the core again.
 `GENESIS_CORE_DIR` names another folder
 with the two cores.
 
+### Movies made in an older BizHawk
+
+BizHawk's Genesis core changed several times, and a movie made in one version
+loses step in another, often in the first level. `build_old_bizhawk_core.sh
+VERSION` builds the core of that version as it was, with the tracing hook, for
+the same `retro.py` (`GENESIS_CORE_DIR` or `Core(core=...)`). The version is in
+the movie's header (`movie.py run.bk2`, the line `OriginalEmuVersion` or, in
+older files, `emuVersion`). There are five different ones: 2.2.1 to 2.3.1, 2.4
+to 2.4.2, 2.5 to 2.6.3, 2.8, and 2.9.1; from 2.10 on use
+`build_bizhawk_core.sh`. A state of these cores holds addresses, so it is good
+only in the process that made it: `save()` and `load()` work, state files don't.
+Whether a movie stayed in step shows only in its ending, so look at it.
+
 ## A session
 
 ```
@@ -43,6 +56,17 @@ batch.py ROMDIR --out OUT                                   # all of it for a fo
 `changes`, `settle`, `bp`, `calls`, `cover`, `dump`, `search`). `movie.py`
 reads and writes Gens `.gmv` and BizHawk `.bk2`; `search.py` searches over
 input.
+
+## Grading (`grade.py`)
+
+`grade.py tests.json` runs the disassembler on a fixed set of games and prints
+one row a game: how many code labels of a published disassembly of the same ROM
+the listing finds, how many of its data labels the listing shows as code, the
+round trip, and whether the core gives the same work RAM as BizHawk did while
+it played the same movie. It exits with 1 when a number is worse than the
+stored baseline. Run it after every change of a tool. The set is yours: ROMs,
+movies and other people's sources are not part of this repository; the form of
+`tests.json` is at the top of `grade.py`.
 
 ## Unattended play (`lab.py explore`)
 
@@ -119,6 +143,14 @@ turns those words into those landing places gives the table (`jtbl_`). For
 `jsr (an)` the trace knows the routine: a long with its address, read by an
 instruction within 64 bytes before the jump, is an entry of a table of routine
 addresses, and its neighbors that point at clean code are too (`ptbl_`).
+
+A row of longs in data where two neighbors hold addresses of known
+instructions is a table of routines as well (objects or scenes by number), even
+if nobody was seen to read it. What only such a row leads to is in the guess
+tier.
+
+`trap #n` with a word behind it: the table of routine addresses is read off the
+trap's handler and believed if the traps that ran lead by it to code that ran.
 
 Names: `Reset`, `VBlank`, `HBlank`, `ExtInt` for the entry points, `Vec_...`
 for the other vectors (`Vec_Unused` for the one handler most games give to
