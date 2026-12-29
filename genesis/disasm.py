@@ -980,10 +980,14 @@ def test():
         ("jt", "dc.w A-jt"), (None, "dc.w B-jt"),
         ("A", "tst.w   ($FFFF8000).w"), (None, "beq.s   G"), ("load", "movea.l pt(pc,d0.w),a1"), ("call", "jsr     (a1)"),
         (None, "move.b  #1,($A130F1).l"), (None, "move.w  #$8F02,($C00004).l"), (None, "move.l  #$00FF0010,d1"),
+        ("trap", "trap    #1"), (None, "dc.w 0"),
         ("stay", "bra.s   stay"),
-        ("B", "bsr.s   C"), (None, "rts"), ("C", "rts"), ("G", "rts"),
+        ("B", "trap    #1"), (None, "dc.w 4"), (None, "bsr.s   C"), (None, "rts"), ("C", "rts"), ("G", "rts"),
         ("pt", "dc.l D"), (None, "dc.l E"), ("D", "rts"), ("E", "nop"), (None, "rts"),
-        ("F", "moveq   #1,d0"), (None, "rts"), ("VB", "rte"), ("Err", "bra.s   Err")]
+        ("F", "moveq   #1,d0"), (None, "rts"), ("VB", "rte"), ("Err", "bra.s   Err"),
+        ("TH", "movea.l tt(pc,d0.w),a1"), (None, "jsr     (a1)"), (None, "rte"),
+        ("tt", "dc.l D"), (None, "dc.l X"), ("X", "moveq   #2,d0"), (None, "rts"),
+        ("rt", "dc.l G"), (None, "dc.l C"), (None, "dc.l Y"), ("Y", "moveq   #3,d0"), (None, "rts")]
     for final in (False, True):
         out, pc = bytearray(), 0x200
         for label, text in src:
@@ -999,7 +1003,7 @@ def test():
     head = bytearray(0x200)
     head[0:4] = (0xFFFFFE00).to_bytes(4, "big")
     for i in range(1, 64):
-        head[i * 4:i * 4 + 4] = sym["VB" if i == 30 else "Reset" if i == 1 else "Err"].to_bytes(4, "big")
+        head[i * 4:i * 4 + 4] = sym["VB" if i == 30 else "TH" if i == 33 else "Reset" if i == 1 else "Err"].to_bytes(4, "big")
     head[0x100:0x110] = b"SEGA GENESIS    "
     head[0x110:0x200] = b" " * 0xF0
     head[0x150:0x15C] = b"ROB SELFTEST"
@@ -1007,9 +1011,10 @@ def test():
     head[0x1B0:0x1BC] = b"RA\xf8\x20" + (0x200001).to_bytes(4, "big") + (0x203FFF).to_bytes(4, "big")
     head[0x1F0:0x1F3] = b"JUE"
     rom = bytes(head) + bytes(out) + bytes(range(64))
-    ran = ["Reset", sym["Reset"] + 2, "jump", "A", sym["A"] + 4, "load", "call", "D"]
+    ran = ["Reset", sym["Reset"] + 2, "jump", "A", sym["A"] + 4, "load", "call", "D", "trap", "TH"]
     trace = {"code": sorted(sym.get(a, a) for a in ran), "data": [[sym["jt"], sym["jt"] + 1, sym["Reset"] + 2],
-                                                                   [sym["pt"], sym["pt"] + 3, sym["load"]]],
+                                                                   [sym["pt"], sym["pt"] + 3, sym["load"]],
+                                                                   [sym["trap"] + 2, sym["trap"] + 3, sym["TH"]]],
              "edges": [[sym["jump"], sym["A"]], [sym["call"], sym["D"]]]}
     lst = Listing(rom, trace, {})
     j = lst.to_json()
@@ -1020,10 +1025,12 @@ def test():
             bad.append(what)
 
     for label, tier in (("Reset", RAN), ("A", RAN), ("D", RAN), ("G", REACH), ("stay", REACH), ("B", FLOW), ("C", FLOW),
-                        ("E", FLOW), ("VB", FLOW), ("F", GUESS)):
+                        ("E", FLOW), ("VB", FLOW), ("F", GUESS), ("X", FLOW), ("Y", GUESS)):
         want("%s should be in tier %d, is in %s" % (label, tier, lst.tier.get(sym[label])), lst.tier.get(sym[label]) == tier)
     want("table of offsets", lst.tables.get(sym["jt"], ("",))[0] == "offsets" and lst.tables[sym["jt"]][1] == 2)
     want("table of longs", lst.tables.get(sym["pt"], ("",))[0] == "longs" and lst.tables[sym["pt"]][1] == 2)
+    want("table behind trap #1", lst.trap_tables.get(1) == sym["tt"])
+    want("row of routines without a reader", lst.tables.get(sym["rt"], ("",))[0] == "longs" and lst.tables[sym["rt"]][1] == 3)
     names = lst.names
     want("names of the entry points", names.get(sym["Reset"]) == "Reset" and names.get(sym["VB"]) == "VBlank" and
          names.get(sym["Err"]) == "Vec_Unused")

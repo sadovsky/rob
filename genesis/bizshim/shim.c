@@ -76,17 +76,23 @@ static void polled(void) { lagged = 0; }
 
 static int find_segment(struct dl_phdr_info *info, size_t size, void *me)
 {
-    int i;
+    int i, found = 0;
     (void)size;
     for (i = 0; i < info->dlpi_phnum; i++) {
         const ElfW(Phdr) *p = &info->dlpi_phdr[i];
         char *lo = (char *)info->dlpi_addr + p->p_vaddr;
         if (p->p_type == PT_LOAD && (p->p_flags & PF_W) && (char *)me >= lo && (char *)me < lo + p->p_memsz) {
             seg = lo; seg_len = p->p_memsz;
-            return 1;
+            found = 1;
         }
     }
-    return 0;
+    /* the linker's own tables at the front are read-only once the library is loaded */
+    for (i = 0; found && i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
+        char *end = (char *)info->dlpi_addr + p->p_vaddr + p->p_memsz;
+        if (p->p_type == PT_GNU_RELRO && end > seg && end < seg + seg_len) { seg_len -= end - seg; seg = end; }
+    }
+    return found;
 }
 
 /* the pads are known only after the game is "loaded": start at the first call that needs the core */
