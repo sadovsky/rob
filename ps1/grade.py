@@ -37,6 +37,7 @@ def main():
     a = ap.parse_args()
     g = disc.Disc(a.cue); t = json.load(gzip.open(a.trace)) if a.trace else None
     todo = a.files.split(",") if a.files else [n for l, s, n in g.files() if os.path.isdir(os.path.join(a.sources, n))]
+    if not todo: sys.exit("no folder in %s has the name of a program file of this disc: nothing to grade" % a.sources)
     T = [0] * 7; size = {n: (l, s) for l, s, n in g.files()}
     print("%-24s %8s %6s %14s %8s %8s %8s %s" % ("file", "base", "ran", "routines found", "as code", "as data", "D as code", "round trip"))
     for n in todo:
@@ -54,7 +55,7 @@ def main():
             for x in sorted(wrong): print("   data as code D_%08X %s" % (x, disasm.MARK[m.code[m.idx(x)]]))
     print("all: %d of %d routines begin where the reference says (%.2f %%), %d more are code without a name, %d are shown as data; "
           "%d of %d data names are shown as code; %d files failed" % (T[0], T[1], 100 * T[0] / max(1, T[1]), T[2], T[3], T[4], T[5], T[6]))
-    if a.floor is not None: sys.exit(bool(100 * T[0] < a.floor * T[1] or T[4] or T[6]))
+    if a.floor is not None: sys.exit(bool(not T[1] or 100 * T[0] < a.floor * T[1] or T[4] or T[6]))
 
 
 if __name__ == "__main__": main()

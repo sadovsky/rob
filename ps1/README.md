@@ -43,7 +43,7 @@ psx.py GAME.cue play MOVIE.bk2 --trace game.json.gz       # what ran, by file of
 disasm.py GAME.cue                                       # which files hold code
 disasm.py GAME.cue FILE --trace game.json.gz --out FILE.txt
 roundtrip.py GAME.cue FILE.txt                           # the file, rebuilt from the listing alone
-grade.py GAME.cue SOURCES --no-trace --floor 97          # against a decompilation of the same disc
+grade.py GAME.cue rood-reverse/src --no-trace --floor 97          # against a decompilation of the same disc
 ```
 
 A listing covers one program file: the boot program or an overlay. The tracer
