@@ -56,7 +56,9 @@ Graded on the US version of Vagrant Story (SLUS_010.40) against
 the game: all 1,173 routines whose names carry an address are shown as code, 1,154 of
 them as the beginning of a routine (the rest are second entries and hand-written
 assembly); none of the 579 data names is shown as code; every program file is rebuilt
-byte for byte.
+byte for byte. With the trace of a whole playthrough
+([movie 6315M](https://tasvideos.org/6315M) by Darko, 295,111 frames, which reaches the
+staff credits here) 1,157 are shown as beginnings and the other numbers stay the same.
 
 From Python: `Core(cue)` with `step`, `pack`, `save`, `load`, `ram`, `regs`,
 `png`; `Movie(path).play(core)`; `Trace(core)`. The comment at the top of
