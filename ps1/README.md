@@ -23,6 +23,17 @@ its front end: settings, disc sectors, controllers, states.
 Movies made in another BizHawk version need that version's core:
 `build_core.sh VERSION`, and `NYMASHOCK_CORE` names the library to use.
 
+## Licenses
+
+Mednafen is under the GNU General Public License, version 2 or (at your option)
+any later version; none of its source files is in this repository, only
+`build_core.sh` downloads them. `nymashock-hook.patch` quotes and changes
+Mednafen source and falls under the same license, and so do `shim.cpp`, which
+includes Mednafen's headers and is linked with it, and `trace.c` as far as it is
+used together with the core. The Python files are rob's own, under rob's
+license (MIT). A library built this way contains Mednafen: it may only be passed
+on under the GPL, with its source.
+
 ## Use
 
 ```
