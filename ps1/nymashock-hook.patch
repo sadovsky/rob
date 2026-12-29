@@ -1,0 +1,116 @@
+diff --git a/src/psx/cdc.cpp b/src/psx/cdc.cpp
+index c409eec..8447189 100644
+--- a/src/psx/cdc.cpp
++++ b/src/psx/cdc.cpp
+@@ -74,6 +74,10 @@
+ 
+ using namespace CDUtility;
+ 
++// Where on the disc the data in SB and DMABuffer came from (sector, offset in the raw 2352 bytes).
++extern "C" { int32 rob_cd_lba, rob_cd_offs; }
++static int32 rob_sb_lba, rob_sb_end, rob_cd_end;
++
+ namespace MDFN_IEN_PSX
+ {
+ 
+@@ -1050,6 +1054,8 @@ void PS_CDC::HandlePlayRead(void)
+ 
+      memcpy(SB, buf + 12 + offs, size);
+      SB_In = size;
++     rob_sb_lba = CurSector;
++     rob_sb_end = 12 + offs + size;
+      SetAIP(CDCIRQ_DATA_READY, MakeStatus());
+     }
+    }
+@@ -1426,6 +1432,8 @@ void PS_CDC::Write(const pscpu_timestamp_t timestamp, uint32 A, uint8 V)
+ 		  else
+ 		  {
+ 	   	   DMABuffer.Write(SB, SB_In);
++		   rob_cd_lba = rob_sb_lba;
++		   rob_cd_end = rob_sb_end;
+ 		   SB_In = 0;
+ 		  }
+ 	  	 }
+@@ -1587,6 +1595,8 @@ uint32 PS_CDC::DMARead(void)
+ {
+  uint32 data = 0;
+ 
++ rob_cd_offs = rob_cd_end - (int32)DMABuffer.CanRead();
++
+  for(int i = 0; i < 4; i++)
+  {
+   if(DMABuffer.CanRead())
+@@ -2032,7 +2042,11 @@ int32 PS_CDC::Command_Reset(const int arg_count, const uint8 *args)
+    SectorsRead = 0;
+ 
+    SeekTarget = 0;
+-   PSRCounter = std::max<int32>(PSX_GetRandU32(0, 3250000), CalcSeekTime(CurSector, SeekTarget, DriveStatus != DS_STOPPED, DriveStatus == DS_PAUSED));
++   {
++    // Both draw from the random numbers; clang, which BizHawk builds with, does it in this order, gcc in the other.
++    const int32 rob_spin = PSX_GetRandU32(0, 3250000);
++    PSRCounter = std::max<int32>(rob_spin, CalcSeekTime(CurSector, SeekTarget, DriveStatus != DS_STOPPED, DriveStatus == DS_PAUSED));
++   }
+    PreSeekHack(SeekTarget);
+    SeekFinished = false;
+    DriveStatus = HoldLogicalPos ? DS_SEEKING_LOGICAL : DS_SEEKING;
+diff --git a/src/psx/cpu.cpp b/src/psx/cpu.cpp
+index b818c2b..e07a475 100644
+--- a/src/psx/cpu.cpp
++++ b/src/psx/cpu.cpp
+@@ -40,6 +40,8 @@
+ 
+ 
+ 
++extern "C" { void (*rob_exec_hook)(const uint32* gpr, uint32 pc, uint32 instr, unsigned bdbt, int32 timestamp); }
++
+ namespace MDFN_IEN_PSX
+ {
+ 
+@@ -675,6 +677,13 @@ pscpu_timestamp_t PS_CPU::RunReal(pscpu_timestamp_t timestamp_in)
+ 
+    opf |= IPCache;
+ 
++   if(DebugMode && rob_exec_hook)
++   {
++    // An interrupt taken here is not an execution of the instruction.
++    if(!(opf & 0x80) || opf == (0x80 | 0x40 | 0x12))
++     rob_exec_hook(GPR, PC, instr, BDBT, timestamp);
++   }
++
+    if(ReadAbsorb[ReadAbsorbWhich])
+     ReadAbsorb[ReadAbsorbWhich]--;
+    else
+@@ -2439,7 +2448,7 @@ pscpu_timestamp_t PS_CPU::RunReal(pscpu_timestamp_t timestamp_in)
+ 
+ pscpu_timestamp_t PS_CPU::Run(pscpu_timestamp_t timestamp_in, bool BIOSPrintMode, bool ILHMode)
+ {
+- if(CPUHook || ADDBT)
++ if(CPUHook || ADDBT || rob_exec_hook)
+   return(RunReal<true, true, false>(timestamp_in));
+  else
+  {
+diff --git a/src/psx/dma.cpp b/src/psx/dma.cpp
+index 9d0e0dd..9e9e59f 100644
+--- a/src/psx/dma.cpp
++++ b/src/psx/dma.cpp
+@@ -55,6 +55,8 @@ enum
+ //
+ // GPU next event, std::max<128, wait_time>, or something similar, for handling FIFO.
+ 
++extern "C" { void (*rob_dma_hook)(unsigned ch, uint32 addr, uint32 value, int32 cd_lba, int32 cd_offs); extern int32 rob_cd_lba, rob_cd_offs; }
++
+ namespace MDFN_IEN_PSX
+ {
+ 
+@@ -437,7 +439,11 @@ static INLINE void RunChannelI(const unsigned ch, const uint32 CRModeCache, int3
+    ChRW(ch, CRModeCache, &vtmp, &voffs);
+ 
+    if(!(CRModeCache & 0x1))
++   {
+     MainRAM.WriteU32((DMACH[ch].CurAddr + (voffs << 2)) & 0x1FFFFC, vtmp);
++    if(MDFN_UNLIKELY(rob_dma_hook))
++     rob_dma_hook(ch, (DMACH[ch].CurAddr + (voffs << 2)) & 0x1FFFFC, vtmp, rob_cd_lba, rob_cd_offs);
++   }
+   }
+ 
+   if(CRModeCache & 0x2)
