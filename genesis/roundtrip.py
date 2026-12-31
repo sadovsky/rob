@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import disasm  # noqa: E402
 import m68k  # noqa: E402
+import z80list  # noqa: E402
 
 
 def resolver(j):
@@ -25,6 +26,19 @@ def resolver(j):
     for k, n in j["names"].items():
         sym.setdefault(n, int(k, 16))
     return sym.get
+
+
+def z80_resolver(j):
+    """{ROM address of a program: (where it ends, its Z80 address, its names)} for z80_row."""
+    return [(g["rom"], g["rom"] + g["size"], g["z80"], {n: int(a, 16) for a, n in g["names"].items()}.get) for g in j.get("z80", ())]
+
+
+def z80_row(kind, text, addr, programs):
+    """The bytes of a row of a Z80 program: assembled at the address the Z80 has it at."""
+    for lo, hi, at, names in programs:
+        if lo <= addr < hi:
+            return z80list.row_bytes("d" if kind == "zd" else "c", text, addr - lo + at, names)
+    raise ValueError("a Z80 row outside every Z80 program")
 
 
 def row_bytes(kind, text, addr, resolve):
@@ -65,7 +79,7 @@ def row_bytes(kind, text, addr, resolve):
 
 def build(j):
     """(bytes, problems): the ROM a listing describes."""
-    resolve = resolver(j)
+    resolve, programs = resolver(j), z80_resolver(j)
     out, problems, pos = bytearray(), [], 0
     for off, size, kind, text, _ in j["items"]:
         if off != pos:
@@ -73,7 +87,7 @@ def build(j):
             out += b"\0" * (off - pos) if off > pos else b""
             del out[off:]
         try:
-            got = row_bytes(kind, text, off, resolve)
+            got = z80_row(kind, text, off, programs) if kind[0] == "z" else row_bytes(kind, text, off, resolve)
         except (ValueError, KeyError, IndexError, TypeError) as e:
             problems.append("%06X: %r: %s" % (off, text[:60], e))
             got = b"\0" * size

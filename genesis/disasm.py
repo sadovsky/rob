@@ -1073,6 +1073,7 @@ def render(listing_json, lo=0, hi=None, rom=None):
     if i and i < len(items) and items[i][0] > lo:
         i -= 1
     out = []
+    programs = listing_json.get("z80", ())
     if lo == 0 and hi is None:
         c = listing_json["_meta"].get("code_bytes")
         out += ["; second column: blank = seen running, + = reached from code that ran, . = reached from a vector or a table,",
@@ -1090,10 +1091,18 @@ def render(listing_json, lo=0, hi=None, rom=None):
             out.extend(pre.get(key, []))
             if key in names:
                 out.append("%s:" % names[key])
+        if kind[0] == "z":
+            g = next(g for g in programs if g["rom"] <= a < g["rom"] + g["size"])
+            if a == g["rom"]:
+                out += ["", "; ---- Z80 %s, %d bytes; the Z80 has it at %04X ----" % (g["name"], g["size"], g["z80"])]
+            zkey = "%04X" % (a - g["rom"] + g["z80"])
+            out += g["pre"].get(zkey, [])
+            if zkey in g["names"]:
+                out.append("%s:%s" % (g["names"][zkey], "" if g["z80"] == g["rom"] else "    ; Z80 " + zkey))
         raw = ""
-        if rom is not None and kind[0] == "c":
+        if rom is not None and kind[0] in "cz":
             raw = rom[a:a + min(size, 10)].hex()
-        tier = kind[1] if len(kind) > 1 else " "
+        tier = kind[1] if len(kind) > 1 and kind != "zd" else " "
         line = "%06X %s %-20s %s" % (a, tier, raw, text) if rom is not None else "%06X %s %s" % (a, tier, text)
         if comment:
             line = "%-64s ; %s" % (line, comment)
@@ -1239,6 +1248,7 @@ def main():
     ap.add_argument("rom", nargs="?")
     ap.add_argument("--trace")
     ap.add_argument("--labels")
+    ap.add_argument("--z80", help="what the Z80 ran (lab.py --z80): its programs join the listing where they lie in the ROM")
     ap.add_argument("--json")
     ap.add_argument("--text")
     ap.add_argument("--part-mb", type=float, default=0, help="cut the text into files of about this many million bytes "
@@ -1261,6 +1271,10 @@ def main():
     c = m["code_bytes"]
     print("code bytes: ran %d, reached %d, flow %d, guess %d of %d; %d tables, %d routines, %d names" % (
         c["ran"], c["reached"], c["flow"], c["guess"], len(rom), m["jump_tables"], m["routines"], len(j["names"])))
+    if a.z80:
+        import z80list
+        import z80trace
+        print("\n".join(z80list.join(j, z80trace.load(a.z80), rom, labels.get("z80", []))))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(j, f, separators=(",", ":"))

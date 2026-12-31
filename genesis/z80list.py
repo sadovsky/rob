@@ -30,6 +30,7 @@ their image whatever its number. An entry may carry "data": "b", "w" or
 "text", "code": true, and "pre": [lines above].
 """
 import argparse
+import bisect
 import json
 import os
 import re
@@ -285,7 +286,6 @@ class Program:
         """[address, size, kind, text, comment] for the whole image; kind c + tier, or d."""
         out, a = [], 0
         marks = sorted(set(self.names) | set(self.labels) | set(self.tables))
-        import bisect
         while a < self.size:
             if a in self.ins:
                 i = self.ins[a]
@@ -429,6 +429,72 @@ def check(j):
     if pos != len(mem):
         bad.append("the listing ends at %04X, the image at %04X" % (pos, len(mem)))
     return len(j["items"]), bad
+
+
+def join(j, trace, rom, labels=(), least=64):
+    """Put the Z80 programs that lie unpacked in the ROM into the 68000 listing `j` (disasm.py), row by row, and
+    mark the ROM the Z80 reads as data. Rows of kind "z" + mark are Z80 code, "zd" its data; their names are in
+    j["z80"], [{"rom", "z80", "size", "name", "names"}], because the Z80 has addresses of its own.
+    68000 code is never replaced. Returns what was done, as lines."""
+    items, said = j["items"], []
+    j["z80"] = []
+
+    def cut(at):
+        """Make a row begin at `at`; False inside code."""
+        i = bisect.bisect_right([it[0] for it in items], at) - 1
+        a, size, kind, text, comment = items[i]
+        if a == at or at >= a + size:
+            return True
+        if kind[0] != "d":
+            return False
+        dump = [[p, min(16, e - p), "d", "dc.b    " + ",".join("$%02X" % b for b in rom[p:min(p + 16, e)]), ""]
+                for s, e in ((a, at), (at, a + size)) for p in range(s, e, 16)]
+        dump[0][4] = comment
+        items[i:i + 1] = dump
+        return True
+
+    for n, g in enumerate(trace["images"]):
+        p = Program(bytes.fromhex(g["mem"]), g, labels, None)
+        name = p.about.get("name", "") or "program %d" % n
+        for z, at, size in g["rom"]:
+            if size < least:
+                continue
+            end = at + size
+            if any(it[2][0] != "d" for it in items if it[0] < end and it[0] + it[1] > at) or not (cut(at) and cut(end)):
+                said.append("Z80 %s at %06X: not joined, 68000 code or another program lies there" % (name, at))
+                continue
+            new = []
+            for a, length, kind, text, comment in p.items():
+                if a < z or a + length > z + size:
+                    if a + length <= z or a >= z + size:
+                        continue
+                    lo, hi = max(a, z), min(a + length, z + size)
+                    new.append([at + lo - z, hi - lo, "zd", "db   " + ",".join("$%02X" % b for b in rom[at + lo - z:at + hi - z]), ""])
+                    continue
+                here = at + a - z
+                if rom[here:here + length] != p.mem[a:a + length]:         # a variable: the ROM has its first value
+                    for k in range(0, length, 16):
+                        row = rom[here + k:here + min(k + 16, length)]
+                        new.append([here + k, len(row), "zd", "db   " + ",".join("$%02X" % b for b in row), comment if not k else ""])
+                    continue
+                new.append([here, length, "z" + kind[1] if kind[0] == "c" else "zd", text, comment])
+            starts = [it[0] for it in items]
+            items[bisect.bisect_left(starts, at):bisect.bisect_left(starts, end)] = new
+            names = {"%04X" % a: s for a, s in sorted(p.names.items())}
+            j["z80"].append({"rom": at, "z80": z, "size": size, "name": name, "names": names,
+                             "pre": {"%04X" % a: p.above(a) for a in p.names if p.above(a)}})
+            said.append("Z80 %s: %d bytes at %06X" % (name, size, at))
+    reads = []
+    for lo, hi, image, reader in sorted(trace["rom"]):
+        if reads and lo - reads[-1][1] <= 16 and reads[-1][2] == image:
+            reads[-1][1] = max(hi, reads[-1][1])
+        else:
+            reads.append([lo, hi, image])
+    for lo, hi, image in reads:
+        if lo < len(rom) and cut(lo):
+            j["pre"].setdefault("%06X" % lo, []).append("; the Z80 reads this as data, %06X-%06X (program %d)" % (lo, hi, image))
+    said.append("%d stretches of ROM read by the Z80, %d bytes" % (len(reads), sum(b - a + 1 for a, b, _ in reads)))
+    return said
 
 
 def listing(image):
