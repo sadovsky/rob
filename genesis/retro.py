@@ -59,6 +59,10 @@ VARS = {b"genesis_plus_gx_region_detect": b"auto", b"genesis_plus_gx_addr_error"
 # for the cores of build_bizhawk_core.sh: BizHawk's default sound chip. The game's waits on the chip are part
 # of the CPU timing, and left unset the libretro front end leaves the chip in a mode of its own.
 VARS_BIZHAWK = {b"genesis_plus_gx_ym2612": b"mame (ym2612)"}
+# Without these settings the core puts out nothing but zeros, and that is how these tools run. Core(variables=LOUD)
+# gives real samples to the caller's callback, for comparing; nothing here ever plays them.
+LOUD = {b"genesis_plus_gx_%s_channel_%d_volume" % (k, i): b"100" for k, n in ((b"md", 6), (b"psg", 4)) for i in range(n)}
+LOUD.update({b"genesis_plus_gx_fm_preamp": b"100", b"genesis_plus_gx_psg_preamp": b"150", b"genesis_plus_gx_audio_filter": b"disabled"})
 T_EXEC, T_READ, T_WRITE = 1, 2, 4
 CODE, DATA, TARGET, ZREAD, ZEXEC = 1, 2, 4, 8, 16
 Z_EXEC, Z_READ, Z_WRITE, Z_INT, Z_CHANGED = 1, 2, 4, 8, 16         # flags of Z80 RAM, see z80_images()

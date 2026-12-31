@@ -62,9 +62,9 @@ def stub(cfg, calls, at):
 class Player:
     """The game booted once; play() starts from there each time."""
 
-    def __init__(self, rom, cfg, region=None, core=None):
+    def __init__(self, rom, cfg, region=None, core=None, variables=None):
         self.cfg = cfg
-        self.md = Core(rom, trace=True, z80=True, region=region, core=core)
+        self.md = Core(rom, trace=True, z80=True, region=region, core=core, variables=variables)
         self.md.run(0, cfg.get("boot", 300))
         self.state = self.md.save()
 
