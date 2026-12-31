@@ -14,7 +14,12 @@ execution tracing.
     md.watch(0xFFC100, 0xFFC101, "w")    # log writes to a RAM word
     md.run(0, 60)
     for e in md.events(): print(e)       # frame, pc, type, addr, width, value
-    md.cdl()                             # per ROM byte: 1 code, 2 data, 4 indirect target
+    md.cdl()                             # per ROM byte: 1 code, 2 data, 4 indirect target,
+                                         #   8 read by the Z80, 16 run by the Z80 (z80=True)
+
+    md = Core("game.md", trace=True, z80=True)      # and what the Z80 runs, reads and writes
+    md.z80_images()                      # one entry per program that ran in Z80 RAM
+    md.chip_log("song.chip")             # every write to the YM2612 and the PSG from here on (chiplog.py)
 
 Pad values are bit sets: U=01 D=02 L=04 R=08 B=10 C=20 A=40 S(tart)=80, then
 X=100 Y=200 Z=400 M(ode)=800. `pad("A>")` builds one from letters (^ v < > or
@@ -55,7 +60,8 @@ VARS = {b"genesis_plus_gx_region_detect": b"auto", b"genesis_plus_gx_addr_error"
 # of the CPU timing, and left unset the libretro front end leaves the chip in a mode of its own.
 VARS_BIZHAWK = {b"genesis_plus_gx_ym2612": b"mame (ym2612)"}
 T_EXEC, T_READ, T_WRITE = 1, 2, 4
-CODE, DATA, TARGET = 1, 2, 4
+CODE, DATA, TARGET, ZREAD, ZEXEC = 1, 2, 4, 8, 16
+Z_EXEC, Z_READ, Z_WRITE, Z_INT, Z_CHANGED = 1, 2, 4, 8, 16         # flags of Z80 RAM, see z80_images()
 
 
 def pad(buttons):
@@ -114,8 +120,9 @@ def _tracer():
 
 class Core:
     def __init__(self, rom_path, trace=False, video=False, core=None, variables=None, event_cap=1 << 20, pad6=False,
-                 region=None):
-        """region: None (from the header), "ntsc-u", "ntsc-j" or "pal" (the console the game is put in)."""
+                 region=None, z80=False):
+        """z80: trace the Z80 as well (needs a hooked core with the Z80 hooks).
+        region: None (from the header), "ntsc-u", "ntsc-j" or "pal" (the console the game is put in)."""
         path = core or os.path.join(CORE_DIR, HOOKED if trace else PLAIN)
         if not os.path.exists(path):
             raise RuntimeError("no core at %s; run genesis/build_core.sh" % path)
@@ -220,6 +227,7 @@ class Core:
         # byte at bus address a is ram[a ^ 1]
         self.ram = (C.c_uint8 * 0x10000).from_address(lib.retro_get_memory_data(2))
         self.tracing = bool(trace)
+        self.z80 = bool(trace and z80)
         if trace:
             # the tracer keeps its state in globals: a private copy per Core, like the core itself
             tmine = os.path.join(self._tmp, "trace.so")
@@ -247,6 +255,19 @@ class Core:
             tr.rob_trace_edges.restype = C.c_uint32
             lib.set_cpu_hook.argtypes = [C.c_void_p]
             lib.set_cpu_hook(C.cast(tr.rob_hook, C.c_void_p))
+            if z80:
+                if not hasattr(lib, "rob_set_z80_hooks"):
+                    raise RuntimeError("this hooked core has no Z80 hooks (%s): run genesis/build_core.sh again" % path)
+                tr.rob_z80_init.argtypes = [C.c_void_p, C.c_void_p]
+                tr.rob_z80_init(lib.rob_ptr(5), lib.rob_ptr(8))
+                tr.rob_z80_image.restype = C.c_void_p
+                tr.rob_z80_edges.argtypes = [C.POINTER(C.POINTER(C.c_uint32))]
+                tr.rob_z80_edges.restype = C.c_uint32
+                tr.rob_z80_readers.restype = C.c_void_p
+                tr.rob_z80_work.restype = C.c_void_p
+                lib.rob_set_z80_hooks.argtypes = [C.c_void_p] * 3
+                lib.rob_set_z80_hooks(*(C.cast(f, C.c_void_p) for f in (
+                    tr.rob_z80_exec_hook, tr.rob_z80_mem_hook, tr.rob_z80_int_hook)))
 
     # ---- running -------------------------------------------------------
     def run(self, pad_value=0, frames=1, pad2=0):
@@ -282,6 +303,8 @@ class Core:
         if not self.lib.retro_unserialize(state[0], self.state_size):
             raise RuntimeError("the core could not load a state")
         self.frame = state[1]
+        if self.z80:
+            self.tr.rob_z80_check()
 
     def save_file(self, path):
         buf, frame = self.save()
@@ -374,6 +397,13 @@ class Core:
         self.lib.rob_m68k_regs(buf)
         return tuple(buf)
 
+    def set_reg(self, name, value):
+        """Set a register of the 68000 between frames: "d0"-"d7", "a0"-"a7", "pc", "sr"."""
+        i = {"pc": 16, "sr": 17}.get(name)
+        if i is None:
+            i = int(name[1]) + (8 if name[0] == "a" else 0)
+        self.lib.rob_m68k_set_reg(C.c_int(i), C.c_uint32(value & 0xFFFFFFFF))
+
     def area(self, name, size):
         """A core memory area: vram (64K), cram, vsram, vdpreg, zram (8K)."""
         which = {"ram": 0, "vram": 1, "cram": 2, "vsram": 3, "vdpreg": 4, "zram": 5, "sram": 6}[name]
@@ -430,6 +460,64 @@ class Core:
         if not raw[0]:
             return None
         return {"count": raw[0], "lo": raw[1], "hi": raw[2], "pcs": sorted(raw[4:4 + raw[3]])}
+
+    def z80_images(self):
+        """One dict per program that ran in Z80 RAM, in the order they came: "flags" (8192 bytes: 1 an
+        instruction started here, 2 read, 4 written by the Z80, 8 interrupt entry, 16 other code ran here
+        later), "mem" (8192 bytes: the RAM when it first ran), "rd" / "wr" (the first Z80 instruction that
+        read / wrote each byte), "count" (executions per address), "edges" [(from, to)] of jumps through a
+        register or the stack, "side_r" / "side_w" {address: [68000 instructions]}, and numbers."""
+        lost = C.c_int()
+        n = self.tr.rob_z80_images(C.byref(lost))
+        self.z80_lost = lost.value
+        p = C.POINTER(C.c_uint32)()
+        m = self.tr.rob_z80_edges(C.byref(p))
+        edges = [(p[3 * i], p[3 * i + 1], p[3 * i + 2]) for i in range(m)]
+        out = []
+        for i in range(n):
+            def part(k, size):
+                return C.string_at(self.tr.rob_z80_image(i, k), size)
+
+            def side(k):
+                raw = struct.unpack("<%dI" % (0x2000 * 8), part(k, 0x2000 * 32))
+                return {a: [v for v in raw[a * 8:a * 8 + 8] if v] for a in range(0x2000) if raw[a * 8]}
+            num = struct.unpack("<6I", part(5, 24))
+            out.append({"flags": part(0, 0x2000), "mem": part(1, 0x2000), "rd": struct.unpack("<8192H", part(2, 0x4000)),
+                        "wr": struct.unpack("<8192H", part(3, 0x4000)), "count": struct.unpack("<8192I", part(4, 0x8000)),
+                        "edges": sorted((a, b) for k, a, b in edges if k == i), "side_r": side(6), "side_w": side(7),
+                        "instructions": num[0], "changed": num[1], "ints": num[2], "loads": num[3],
+                        "first_frame": num[4], "io": num[5]})
+        return out
+
+    def z80_rom_readers(self):
+        """For each ROM byte the Z80 read: image << 16 | the Z80 instruction that read it first."""
+        raw = C.string_at(self.tr.rob_z80_readers(), len(self.rom) * 4)
+        return struct.unpack("<%dI" % len(self.rom), raw)
+
+    def z80_work(self):
+        """Per byte of the 68000's RAM: 1 read, 2 written by the Z80."""
+        return C.string_at(self.tr.rob_z80_work(), 0x10000)
+
+    def chip_log(self, path, dac=True, mailbox=None):
+        """Write every write to the YM2612 and the PSG into this file from now on; None ends it.
+        Records of 16 bytes: clock (u64, master clocks from here), pc (u32), port (0-3 YM2612, 4 PSG,
+        5 YM2612 reset, 6 the 68000 wrote to the Z80 address `mailbox`), value, who (0 68000, 1 Z80), Z80 image. dac=False leaves
+        the samples out that the Z80 streams. chiplog.py reads it."""
+        if not hasattr(self.lib, "rob_set_chip_hooks"):
+            raise RuntimeError("this hooked core has no chip hooks: run genesis/build_core.sh again")
+        self.lib.rob_set_chip_hooks.argtypes = [C.c_void_p, C.c_void_p]
+        self.tr.rob_chip_open.argtypes = [C.c_char_p]
+        self.tr.rob_chip_options(int(dac), -1 if mailbox is None else mailbox)
+        if not self.tr.rob_chip_open(path.encode() if path else None) and path:
+            raise RuntimeError("cannot write %s" % path)
+        self.lib.rob_set_chip_hooks(*((C.cast(f, C.c_void_p) for f in (self.tr.rob_chip_hook, self.tr.rob_chip_frame))
+                                      if path else (None, None)))
+
+    def chip_clock(self):
+        """(writes logged, master clocks passed) since chip_log(); flushes the file."""
+        c = C.c_uint64()
+        n = self.tr.rob_chip_written(C.byref(c))
+        return n, c.value
 
     def edges(self):
         """(from, to) of every indirect jmp/jsr seen."""

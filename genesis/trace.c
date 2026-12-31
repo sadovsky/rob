@@ -15,14 +15,25 @@
  *   events[]  reads, writes and executions inside the watched ranges, with
  *             the PC and, for executions, D0-D7/A0-A7
  *
+ * With a core that has the Z80 hooks (rob_set_z80_hooks) also
+ *
+ *   images[]  one entry per program that ran in Z80 RAM: what ran, was read and
+ *             written there, by whom, the bytes of the program, and which
+ *             instructions of the 68000 touch the same RAM (the mailboxes)
+ *   cdl[]     ZREAD and ZEXEC for ROM bytes the Z80 took through its window
+ *   zread[]   for each of those the Z80 instruction and the image that read it first
+ *   chip log  every write to the YM2612 and the PSG with its time in master
+ *             clocks since the log was opened, 16 bytes each, into a file
+ *
  * retro.py compiles this file on first use (cc -O2 -shared -fPIC).
  */
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { T_EXEC = 1, T_READ = 2, T_WRITE = 4 };
-enum { CODE = 1, DATA = 2, TARGET = 4 };
+enum { CODE = 1, DATA = 2, TARGET = 4, ZREAD = 8, ZEXEC = 16 };
 
 typedef struct {
     uint32_t frame, pc, addr, value;
@@ -86,6 +97,9 @@ static void check_watch(int type, int width, uint32_t addr, uint32_t value)
         }
 }
 
+static void z80_side(int write, int width, uint32_t addr);
+static void chip_mail(uint32_t addr, uint32_t value);
+
 void rob_hook(int type, int width, unsigned int addr, unsigned int value)
 {
     addr &= 0xffffff;
@@ -118,6 +132,7 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
                 if (!(cdl[addr + i] & DATA)) { cdl[addr + i] |= DATA; reader[addr + i] = pc; ndata++; }
                 else if (reader[addr + i] != pc && !reader2[addr + i]) reader2[addr + i] = pc;
         }
+        if (addr >= 0xa00000 && addr < 0xa04000) z80_side(0, width, addr);
         if (nwatch) check_watch(T_READ, width, addr, value);
     } else if (type == T_WRITE) {
         if (addr >= 0xa00000 && addr < 0xa02000) {
@@ -128,6 +143,7 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
             for (i = 0; i < z80w.npc && z80w.pc[i] != pc; i++) ;
             if (i == z80w.npc && z80w.npc < 32) z80w.pc[z80w.npc++] = pc;
         }
+        if (addr >= 0xa00000 && addr < 0xa04000) { z80_side(1, width, addr); if (width == 1) chip_mail(addr, value); }
         if (nwatch) check_watch(T_WRITE, width, addr, value);
     }
 }
@@ -181,3 +197,252 @@ uint32_t rob_trace_events(Event **out, uint32_t *lost)
     return nevents;
 }
 void rob_trace_clear_events(void) { nevents = 0; dropped = 0; }
+
+/* ---- the Z80 ------------------------------------------------------------ */
+
+enum { ZR = 0x2000, WHO = 8, MAXIMG = 64, MAXZEDGE = 8192 };
+enum { ZF_EXEC = 1, ZF_READ = 2, ZF_WRITE = 4, ZF_INT = 8, ZF_CHANGED = 16 };
+
+typedef struct { uint32_t r[ZR][WHO], w[ZR][WHO]; } Side;      /* instructions of the 68000 that touch Z80 RAM */
+
+typedef struct {
+    uint8_t flags[ZR];
+    uint8_t mem[ZR];            /* the RAM when the program first ran; each byte as it was when first run or read */
+    uint16_t rd[ZR], wr[ZR];    /* the first Z80 instruction that read / wrote the byte */
+    uint32_t count[ZR];
+    uint32_t nexec, changed, ints, loads;
+    uint32_t first_frame, io;   /* io: 1 YM2612, 2 PSG, 4 bank register, 8 68000 RAM read, 16 68000 RAM written */
+    Side side;
+} Image;
+
+static const uint8_t *zram;
+static const uint32_t *zbank;
+static Image *images[MAXIMG];
+static int nimages, cur = -1, images_lost;
+static Side *pend;
+static uint32_t zdirty, zpc, zprev, zint_from;
+static int zprev_kind;                  /* 1 jump through a register, 2 return */
+static uint32_t *zread;
+static uint32_t zedges[MAXZEDGE][3];
+static uint32_t nzedges;
+static uint8_t *zwork;                  /* 64 KB of 68000 RAM: 1 read, 2 written by the Z80 */
+
+static void note(uint32_t *who, uint32_t v)
+{
+    int i;
+    for (i = 0; i < WHO; i++) {
+        if (who[i] == v) return;
+        if (!who[i]) { who[i] = v; return; }
+    }
+}
+
+static void z80_side(int write, int width, uint32_t addr)
+{
+    int i;
+    if (!zram) return;
+    for (i = 0; i < width; i++)
+        note(write ? pend->w[(addr + i) & 0x1fff] : pend->r[(addr + i) & 0x1fff], pc);
+    if (write) zdirty += width;
+}
+
+/* After the 68000 wrote a stretch of Z80 RAM: is this a program seen before, or a new one? The bytes
+ * that ran decide; variables and song data may differ. */
+static void pick_image(void)
+{
+    int i, k, best = -1;
+    uint32_t bestdiff = ~0u;
+    for (i = 0; i < nimages; i++) {
+        Image *g = images[i];
+        uint32_t n = 0, diff = 0;
+        if (g->nexec >= 16) {
+            for (k = 0; k < ZR; k++)
+                if ((g->flags[k] & (ZF_EXEC | ZF_CHANGED)) == ZF_EXEC) { n++; diff += g->mem[k] != zram[k]; }
+        } else
+            for (k = 0; k < ZR; k++)
+                if (g->mem[k]) { n++; diff += g->mem[k] != zram[k]; }
+        if (diff * 50 <= n && diff < bestdiff) { best = i; bestdiff = diff; }
+    }
+    if (best < 0) {
+        if (nimages == MAXIMG) { images_lost++; return; }
+        best = nimages++;
+        images[best] = calloc(1, sizeof(Image));
+        memcpy(images[best]->mem, zram, ZR);
+        images[best]->first_frame = frame;
+    }
+    cur = best;
+    images[cur]->loads++;
+}
+
+static void merge_pending(void)
+{
+    int k, i;
+    Side *s;
+    if (cur < 0) return;
+    s = &images[cur]->side;
+    for (k = 0; k < ZR; k++) {
+        for (i = 0; i < WHO && pend->r[k][i]; i++) note(s->r[k], pend->r[k][i]);
+        for (i = 0; i < WHO && pend->w[k][i]; i++) note(s->w[k], pend->w[k][i]);
+    }
+    memset(pend, 0, sizeof *pend);
+}
+
+static void zedge(uint32_t from, uint32_t to)
+{
+    uint32_t i;
+    for (i = 0; i < nzedges; i++)
+        if (zedges[i][0] == (uint32_t)cur && zedges[i][1] == from && zedges[i][2] == to) return;
+    if (nzedges == MAXZEDGE) return;
+    zedges[nzedges][0] = cur; zedges[nzedges][1] = from; zedges[nzedges][2] = to;
+    nzedges++;
+}
+
+void rob_z80_exec_hook(unsigned int a)
+{
+    Image *g;
+    uint32_t k, op;
+    zpc = a;
+    if (a >= 0x8000) {                                          /* runs straight from the ROM */
+        uint32_t r = (*zbank | (a & 0x7fff)) & 0xffffff;
+        if (r < romsize) cdl[r] |= ZEXEC;
+        zprev_kind = 0;
+        return;
+    }
+    if (zdirty >= 32 || cur < 0) {
+        merge_pending();
+        pick_image();
+        merge_pending();
+        zdirty = 0;
+        zprev_kind = 0;
+    }
+    if (cur < 0) return;
+    g = images[cur];
+    a &= 0x1fff;
+    if (!(g->flags[a] & ZF_EXEC)) {
+        g->flags[a] |= ZF_EXEC;
+        g->nexec++;
+        for (k = 0; k < 4; k++)
+            if (!(g->flags[(a + k) & 0x1fff] & ZF_EXEC) || !k) g->mem[(a + k) & 0x1fff] = zram[(a + k) & 0x1fff];
+    } else if (g->mem[a] != zram[a] && !(g->flags[a] & ZF_CHANGED)) {
+        g->flags[a] |= ZF_CHANGED;                              /* other code now runs at this address */
+        g->changed++;
+    }
+    g->count[a]++;
+    if (zprev_kind == 1) zedge(zprev, a);
+    else if (zprev_kind == 2) {
+        /* a return that does not come back behind a call or to the interrupted place is a jump through the stack */
+        uint32_t c3 = zram[(a - 3) & 0x1fff], c1 = zram[(a - 1) & 0x1fff];
+        int call = c3 == 0xcd || (c3 & 0xc7) == 0xc4 || (c1 & 0xc7) == 0xc7;
+        if (!call && a != zint_from && a != ((zint_from + 1) & 0x1fff)) zedge(zprev, a);
+    }
+    op = zram[a];
+    zprev = a;
+    zprev_kind = 0;
+    if (op == 0xe9) zprev_kind = 1;
+    else if ((op == 0xdd || op == 0xfd) && zram[(a + 1) & 0x1fff] == 0xe9) zprev_kind = 1;
+    else if (op == 0xc9 || (op == 0xed && (zram[(a + 1) & 0x1fff] & 0xc7) == 0x45)) zprev_kind = 2;
+}
+
+void rob_z80_mem_hook(int type, unsigned int a, unsigned int v)
+{
+    Image *g = cur < 0 ? 0 : images[cur];
+    (void)v;
+    if (a < 0x4000) {
+        if (!g) return;
+        a &= 0x1fff;
+        if (type == 2) {
+            if (!(g->flags[a] & (ZF_READ | ZF_WRITE | ZF_EXEC))) g->mem[a] = zram[a];
+            if (!(g->flags[a] & ZF_READ)) { g->flags[a] |= ZF_READ; g->rd[a] = zpc; }
+        } else if (!(g->flags[a] & ZF_WRITE)) { g->flags[a] |= ZF_WRITE; g->wr[a] = zpc; }
+    } else if (a >= 0x8000) {
+        uint32_t r = (*zbank | (a & 0x7fff)) & 0xffffff;
+        if (type == 2 && r < romsize) {
+            if (!(cdl[r] & ZREAD)) { cdl[r] |= ZREAD; zread[r] = (uint32_t)(cur < 0 ? 0 : cur) << 16 | (zpc & 0xffff); }
+        } else if (r >= 0xe00000) {
+            zwork[r & 0xffff] |= type == 2 ? 1 : 2;
+            if (g) g->io |= type == 2 ? 8 : 16;
+        }
+    } else if (g)
+        g->io |= a < 0x6000 ? 1 : a < 0x6100 ? 4 : (a & 0xff00) == 0x7f00 ? 2 : 0;
+}
+
+void rob_z80_int_hook(unsigned int vector, unsigned int from)
+{
+    if (cur >= 0) {
+        images[cur]->ints++;
+        images[cur]->flags[vector & 0x1fff] |= ZF_INT;
+    }
+    zint_from = from & 0x1fff;
+    zprev_kind = 0;
+}
+
+void rob_z80_init(const uint8_t *z80_ram, const uint32_t *bank)
+{
+    zram = z80_ram; zbank = bank;
+    pend = calloc(1, sizeof *pend);
+    zread = calloc(romsize + 4, sizeof *zread);
+    zwork = calloc(0x10000, 1);
+}
+int rob_z80_images(int *lost) { merge_pending(); *lost = images_lost; return nimages; }
+/* part 0 flags, 1 mem, 2 rd, 3 wr, 4 count, 5 numbers (nexec changed ints loads first_frame io), 6 side.r, 7 side.w */
+void *rob_z80_image(int i, int part)
+{
+    Image *g = images[i];
+    switch (part) {
+    case 0: return g->flags;
+    case 1: return g->mem;
+    case 2: return g->rd;
+    case 3: return g->wr;
+    case 4: return g->count;
+    case 5: return &g->nexec;
+    case 6: return g->side.r;
+    case 7: return g->side.w;
+    }
+    return 0;
+}
+uint32_t rob_z80_edges(uint32_t **out) { *out = (uint32_t *)zedges; return nzedges; }
+uint32_t *rob_z80_readers(void) { return zread; }
+uint8_t *rob_z80_work(void) { return zwork; }
+/* A state was loaded: the RAM may hold another program now. */
+void rob_z80_check(void) { zdirty = 1 << 20; zprev_kind = 0; }
+
+/* ---- the chip log ------------------------------------------------------- */
+
+typedef struct { uint64_t clock; uint32_t pc; uint8_t port, value, who, image; } ChipWrite;
+static FILE *chipfile;
+static uint64_t chip_last;
+static uint64_t chip_clock;             /* master clocks up to the start of this frame */
+static uint32_t chip_count;
+static int chip_dac = 1, chip_latch, chip_mailbox = -1;
+
+void rob_chip_hook(int who, int port, unsigned int cycles, unsigned int value)
+{
+    ChipWrite w;
+    if (!chipfile) return;
+    if (port == 0 || port == 2) chip_latch = value;
+    if (!chip_dac && who && ((port == 0 && value == 0x2a) || (port == 1 && chip_latch == 0x2a))) return;
+    w.clock = chip_last = chip_clock + cycles;
+    w.pc = who ? zpc : pc;
+    w.port = port; w.value = value; w.who = who; w.image = cur < 0 ? 255 : cur;
+    fwrite(&w, sizeof w, 1, chipfile);
+    chip_count++;
+}
+void rob_chip_frame(unsigned int cycles) { chip_clock += cycles; }
+/* The 68000 wrote a byte into Z80 RAM: the command mailbox goes into the log too, with the time of the write
+ * before it (the hook does not know the clock). */
+static void chip_mail(uint32_t addr, uint32_t value)
+{
+    ChipWrite w;
+    if (!chipfile || (int)(addr & 0x1fff) != chip_mailbox) return;
+    w.clock = chip_last; w.pc = pc; w.port = 6; w.value = value; w.who = 0; w.image = cur < 0 ? 255 : cur;
+    fwrite(&w, sizeof w, 1, chipfile);
+    chip_count++;
+}
+void rob_chip_options(int dac, int mailbox) { chip_dac = dac; chip_mailbox = mailbox; }
+int rob_chip_open(const char *path)
+{
+    if (chipfile) fclose(chipfile);
+    chipfile = path ? fopen(path, "wb") : 0;
+    chip_clock = chip_last = 0; chip_count = 0;
+    return chipfile != 0;
+}
+uint32_t rob_chip_written(uint64_t *clock) { *clock = chip_clock; if (chipfile) fflush(chipfile); return chip_count; }

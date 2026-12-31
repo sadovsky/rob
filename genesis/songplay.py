@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Make a game's own sound driver play a song or an effect, alone, and log the chips. Nothing is heard.
+
+    songplay.py game.md driver.json 0x101 --out song.chip [--frames 3600]
+
+The game starts as usual. Then a few instructions in work RAM take over from
+the game's main program, with interrupts off: they call the driver's start-up
+routine and its "play" routine, and from then on its frame routine once a frame
+(on line 192), as the game's own interrupt would. So the driver
+runs as it is in the cartridge, and nothing else disturbs it.
+
+driver.json says how the driver is called (68000 side):
+
+    {"boot": 300, "stub": "FFE000", "stack": "FFFE00",
+     "setup": ["04000C"], "play": "040008", "frame": ["040000", "040004"],
+     "song": 256, "mailbox": "1FFF"}
+
+"play" is called with the number in D0 and --d1 in D1. "boot": frames the game
+runs before the take-over. "song": what is added to a song number for songcheck.py. "mailbox": the Z80
+address that takes the number of a sample. "stub" / "stack": RAM the driver does not use.
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chiplog  # noqa: E402
+import m68k  # noqa: E402
+from retro import Core  # noqa: E402
+
+
+# The line on which the frame routines are called. The line counter passes it once a frame on both kinds of
+# console; the vertical blank bit would not do, it is always set while the game has the picture off.
+LINE_OF_CALL = 0xC0
+
+
+def stub(cfg, calls, at):
+    """The bytes of the small program: calls = [(routine, D0, D1)], then the frame routines for ever."""
+    out = bytearray()
+
+    def put(text):
+        out.extend(m68k.assemble(text, at + len(out), None))
+    put("move    #$2700,sr")
+    for routine, d0, d1 in calls:
+        put("move.l  #$%08X,d0" % d0)
+        put("move.l  #$%08X,d1" % d1)
+        put("jsr     ($%08X).l" % routine)
+        put("move    #$2700,sr")        # a start-up routine may switch the interrupts on
+    loop = at + len(out)
+    put("cmpi.b  #$%02X,($C00008).l" % LINE_OF_CALL)
+    put("bne.s   $%06X" % loop)
+    for r in cfg["frame"]:
+        put("jsr     ($%08X).l" % int(r, 16))
+    wait = at + len(out)
+    put("cmpi.b  #$%02X,($C00008).l" % LINE_OF_CALL)
+    put("beq.s   $%06X" % wait)
+    put("bra.s   $%06X" % loop)
+    return bytes(out)
+
+
+class Player:
+    """The game booted once; play() starts from there each time."""
+
+    def __init__(self, rom, cfg, region=None, core=None):
+        self.cfg = cfg
+        self.md = Core(rom, trace=True, z80=True, region=region, core=core)
+        self.md.run(0, cfg.get("boot", 300))
+        self.state = self.md.save()
+
+    def play(self, number, d1=0, frames=3600, log=None, before=(), until=None, setup=True, dac=True):
+        """Play `number`; `before` = [(number, d1)] started first. until(md) ends it early. Returns the frames run."""
+        md, cfg = self.md, self.cfg
+        md.load(self.state)
+        calls = [(int(r, 16), 0, 0) for r in cfg.get("setup", [])] if setup else []
+        calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
+        at = int(cfg["stub"], 16)
+        md.write(at, stub(cfg, calls, 0xFF0000 | at & 0xFFFF))
+        md.set_reg("a7", 0xFF0000 | int(cfg["stack"], 16) & 0xFFFF)
+        md.set_reg("sr", 0x2700)
+        md.set_reg("pc", 0xFF0000 | at & 0xFFFF)
+        if log:
+            md.chip_log(log, dac=dac, mailbox=int(cfg["mailbox"], 16) if "mailbox" in cfg else None)
+        n = 0
+        while n < frames:
+            md.run(0)
+            n += 1
+            if until and until(md):
+                break
+        if log:
+            md.chip_clock()
+            md.chip_log(None)
+        return n
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("rom")
+    ap.add_argument("driver")
+    ap.add_argument("number", type=lambda x: int(x, 0))
+    ap.add_argument("--d1", type=lambda x: int(x, 0), default=0)
+    ap.add_argument("--frames", type=int, default=3600)
+    ap.add_argument("--region")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    p = Player(a.rom, json.load(open(a.driver)), a.region)
+    p.play(a.number, a.d1, a.frames, a.out)
+    print("\n".join(chiplog.summary(chiplog.read(a.out))))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

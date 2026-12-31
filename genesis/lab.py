@@ -35,6 +35,9 @@ seeds add up. The pad is the 3-button one unless the header lists the
 the sound driver, is written next to the trace as NAME.z80.bin, with the
 place in the ROM it was copied from when it lies there unpacked.
 
+cover and explore with --z80 game.z80.json also trace the Z80: what it runs, reads
+and writes, per program (z80trace.py), for z80list.py.
+
 --listing game.json names addresses in the output. States are files written by
 --save (the core's own state plus a frame number).
 """
@@ -289,9 +292,17 @@ def cmd_calls(a):
         print("%-40s x%d" % (names.addr(s), n))
 
 
+def save_z80(a, md):
+    """--z80 FILE: add what the Z80 did to that file."""
+    if a.z80:
+        import z80trace
+        t = z80trace.save(a.z80, md)
+        print("\n".join(z80trace.describe(t)))
+
+
 def cmd_cover(a):
     import disasm
-    md = Core(a.rom, trace=True)
+    md = Core(a.rom, trace=True, z80=bool(a.z80))
     booting = not a.start
     if a.start:
         md.load_file(a.start)
@@ -306,6 +317,7 @@ def cmd_cover(a):
     out = disasm.save_trace(a.trace, md.cdl(), md.readers(), md.edges())
     print("frame %d; trace now has %d instructions, %d data runs, %d indirect edges" % (
         md.frame, len(out["code"]), len(out["data"]), len(out["edges"])))
+    save_z80(a, md)
     if a.save:
         md.save_file(a.save)
 
@@ -401,7 +413,7 @@ def cmd_explore(a):
     rng = random.Random(a.seed)
     rom = open(a.rom, "rb").read()
     pad6 = header_pad6(rom) if not a.pad else a.pad == 6
-    md = Core(a.rom, trace=True, pad6=pad6)
+    md = Core(a.rom, trace=True, pad6=pad6, z80=bool(a.z80))
     if a.start:
         md.load_file(a.start)
     if len(a.args) > 1:
@@ -471,6 +483,7 @@ def cmd_explore(a):
             f.write(image)
     if a.save:
         md.save_file(a.save)
+    save_z80(a, md)
     # the same cartridge in each kind of console: region checks and their messages
     per = 0 if a.no_regions else min(max(budget // 20, 600), 3000)
     for region in REGIONS if per else ():
@@ -537,6 +550,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=0, help="explore: stop after this much wall-clock time")
     ap.add_argument("--pad", type=int, choices=(3, 6), help="explore: 3- or 6-button pad (default: what the header lists)")
     ap.add_argument("--no-regions", action="store_true", help="explore: skip the starts in the three regions")
+    ap.add_argument("--z80", metavar="FILE", help="cover, explore: trace the Z80 as well and add it to this file (z80trace.py)")
     a = ap.parse_args()
     globals()["cmd_" + a.cmd](a)
 

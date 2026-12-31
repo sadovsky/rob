@@ -216,6 +216,68 @@ game, the header's fields, the code bytes per tier, tables, routines, the
 round trip, the Z80 program, and from the first exploration the number of
 frames after which 90 % and 99 % of its instructions had been found.
 
+## Sound
+
+Everything here is silent: writes to the sound chips are logged and compared,
+nothing is played.
+
+These tools need the hooked core built with the current `gpgx-hook.patch`. The
+patch goes onto a clean checkout only, so give `build_core.sh` a new source
+folder if yours has an older version of it; `Core(z80=True)` says so when the
+core is too old. The cores of `build_old_bizhawk_core.sh` and
+`build_bizhawk_core.sh` have no Z80 hooks.
+
+```
+lab.py game.md cover movie:run.bk2 --trace game.trace.json --z80 game.z80.json    # what the Z80 ran, read and wrote
+z80list.py game.z80.json --image 1 --labels game.labels.json --main game.json --text game.z80.txt
+chiplog.py record game.md --script "movie:run.bk2" --out run.chip    # every write to the YM2612 and the PSG, with its time
+chiplog.py vgm run.chip run.vgm
+songplay.py game.md driver.json 0x101 --out song.chip       # have the game's own driver play a number
+songs.py game.md list                                       # the songs, read from the ROM
+songcheck.py game.md driver.json                            # does our model write what the game writes?
+```
+
+**The Z80 while it runs (`z80trace.py`, `Core(z80=True)`).** Per program the
+game loads: executed, read and written addresses of the Z80's RAM, the ROM
+addresses it reads through the bank window, who first read or wrote a byte,
+and which 68000 instructions touch it. A new program counts as one when the
+68000 has written 32 bytes or more and the code that ran is different.
+
+**Its listing (`z80list.py`).** The marks of the 68000 listing, names and
+comments from the labels file (`"z80"`), mailboxes with the routines on both
+sides, and its own round trip (`--check`). An image that lies unpacked in the
+ROM is listed with its ROM address.
+
+**The chip log (`chiplog.py`).** 16 bytes a write: master clock, 68000 or Z80
+address, port, value, who. The [VGM 1.50](https://www.smspower.org/uploads/Music/vgmspec150.txt)
+export has the format's 44,100 steps a second, so it is coarser than the log.
+A write the 68000 makes while the Z80 has its bus is not in the log: it does
+not reach the chip either.
+
+**Playing a number (`songplay.py`).** A few instructions in work RAM take over
+from the game, call its set-up and play routines, then its frame routine once
+a frame. The addresses come from a small JSON file; `songplay.py -h` has the
+form.
+
+**Songs (`songs.py`, `mucom.py`, `songcheck.py`).** A driver family is a
+module with the song format and a model of the sequencer. So far there is one,
+`mucom.py`, for the driver that calls itself "Mucom-MD". `songs.py` writes
+scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
+writes beside the game's, frame by frame, and `--break` changes single notes,
+lengths and volumes to see that the check notices. In Streets of Rage 2, 28 of
+28 songs (to 10 seconds after the last channel's loop) and 55 of 55 effects,
+each played alone, have the same writes in the same order. Of the changes, the
+unnoticed ones were volumes replaced before a note, and pitches of noise. Not
+covered: an effect over a song, the second effect channel, fades, pause.
+
+`mucom.py` was written from the driver's own code in the game. The driver's name
+and much of its command set point to
+[MUCOM88](https://github.com/onitama/mucom88), Yuzo Koshiro's music tool for
+the PC-8801; its published source has a non-commercial license, and nothing
+was taken from it.
+
+Decoded songs, logs and samples are the game's: keep them out of public places.
+
 ## Tested on
 
 Ten games, 600,000 frames of `explore` each (seed 1, about 11 minutes a game

@@ -1,8 +1,8 @@
 diff --git a/core/debug/cpuhook.c b/core/debug/cpuhook.c
-index 1e58835..5fdbe9f 100644
+index 1e58835..5e5953c 100644
 --- a/core/debug/cpuhook.c
 +++ b/core/debug/cpuhook.c
-@@ -50,4 +50,35 @@ void set_cpu_hook(void(*hook)(hook_type_t type, int width, unsigned int address,
+@@ -50,4 +50,57 @@ void set_cpu_hook(void(*hook)(hook_type_t type, int width, unsigned int address,
  	cpu_hook = hook;
  }
  
@@ -21,6 +21,27 @@ index 1e58835..5fdbe9f 100644
 +void rob_m68k_set_reg(int i, unsigned int v)
 +{
 +  if (i < 16) m68k.dar[i] = v;
++  else if (i == 16) m68k_set_reg(M68K_REG_PC, v);
++  else if (i == 17) m68k_set_reg(M68K_REG_SR, v);
++}
++
++void (*rob_z80_exec)(unsigned int pc) = 0;
++void (*rob_z80_mem)(int type, unsigned int addr, unsigned int value) = 0;
++void (*rob_z80_int)(unsigned int vector, unsigned int from) = 0;
++void (*rob_chip)(int who, int port, unsigned int cycles, unsigned int value) = 0;
++void (*rob_frame_end)(unsigned int cycles) = 0;
++
++void rob_set_z80_hooks(void *exec, void *mem, void *irq)
++{
++  rob_z80_exec = exec;
++  rob_z80_mem = mem;
++  rob_z80_int = irq;
++}
++
++void rob_set_chip_hooks(void *chip, void *frame_end)
++{
++  rob_chip = chip;
++  rob_frame_end = frame_end;
 +}
 +
 +void *rob_ptr(int which)
@@ -35,25 +56,82 @@ index 1e58835..5fdbe9f 100644
 +    case 5: return zram;
 +    case 6: return sram.sram;
 +    case 7: return cart.rom;
++    case 8: return &zbank;
 +  }
 +  return 0;
 +}
 +
 +#endif /* HOOK_CPU */
-\ No newline at end of file
 diff --git a/core/debug/cpuhook.h b/core/debug/cpuhook.h
-index 1fea3ec..a890266 100644
+index 1fea3ec..63a1ae1 100644
 --- a/core/debug/cpuhook.h
 +++ b/core/debug/cpuhook.h
-@@ -80,7 +80,7 @@ typedef enum {
+@@ -80,7 +80,22 @@ typedef enum {
  
  /* CPU hook is called on read, write, and execute.
   */
 -void (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int value);
 +extern void (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int value);
++
++/* rob: the Z80 and the sound chips, for an outside tracer. Null until one is attached;
++ * they only report, nothing is changed or timed here.
++ *   rob_z80_exec(pc)                an instruction starts
++ *   rob_z80_mem(type, addr, value)  2 read, 4 write, by Z80 address
++ *   rob_z80_int(vector, from)       an interrupt is taken; from = the interrupted address
++ *   rob_chip(who, port, cycles, value)  who 0 68000, 1 Z80; port 0-3 YM2612, 4 PSG, 5 reset of the YM2612
++ *   rob_frame_end(cycles)           the frame is over, its length in master clocks
++ */
++extern void (*rob_z80_exec)(unsigned int pc);
++extern void (*rob_z80_mem)(int type, unsigned int addr, unsigned int value);
++extern void (*rob_z80_int)(unsigned int vector, unsigned int from);
++extern void (*rob_chip)(int who, int port, unsigned int cycles, unsigned int value);
++extern void (*rob_frame_end)(unsigned int cycles);
++#define ROB_CHIP(who, port, cycles, value) do { if (rob_chip) rob_chip(who, port, cycles, value); } while (0)
  
  /* Use set_cpu_hook() to assign a callback that can process the data provided
   * by cpu_hook().
+@@ -88,4 +103,4 @@ void (*cpu_hook)(hook_type_t type, int width, unsigned int address, unsigned int
+ void set_cpu_hook(void(*hook)(hook_type_t type, int width, unsigned int address, unsigned int value));
+ 
+ 
+-#endif /* _CPUHOOK_H_ */
+\ No newline at end of file
++#endif /* _CPUHOOK_H_ */
+\ No newline at end of file
+diff --git a/core/genesis.c b/core/genesis.c
+index 01a2ad2..f3e9f42 100644
+--- a/core/genesis.c
++++ b/core/genesis.c
+@@ -520,6 +520,9 @@ void gen_zreset_w(unsigned int data, unsigned int cycles)
+ 
+       /* reset Z80 & YM2612 */
+       z80_reset();
++#ifdef HOOK_CPU
++      ROB_CHIP(0, 5, cycles, 0);
++#endif
+       fm_reset(cycles);
+     }
+ 
+@@ -534,6 +537,9 @@ void gen_zreset_w(unsigned int data, unsigned int cycles)
+ 
+       /* reset Z80 & YM2612 */
+       z80_reset();
++#ifdef HOOK_CPU
++      ROB_CHIP(0, 5, cycles, 0);
++#endif
+       fm_reset(cycles);
+     }
+ 
+@@ -560,6 +566,9 @@ void gen_zreset_w(unsigned int data, unsigned int cycles)
+     }
+ 
+     /* stop YM2612 */
++#ifdef HOOK_CPU
++    ROB_CHIP(0, 5, cycles, 0);
++#endif
+     fm_reset(cycles);
+ 
+     /* update Z80 bus status */
 diff --git a/core/m68k/m68kcpu.h b/core/m68k/m68kcpu.h
 index 3bf06e8..5591961 100644
 --- a/core/m68k/m68kcpu.h
@@ -78,6 +156,153 @@ index 3bf06e8..5591961 100644
  
  
  /* ======================================================================== */
+diff --git a/core/mem68k.c b/core/mem68k.c
+index b27a7eb..103cd87 100644
+--- a/core/mem68k.c
++++ b/core/mem68k.c
+@@ -182,6 +182,9 @@ void z80_write_byte(unsigned int address, unsigned int data)
+   {
+     case 2: /* YM2612 */
+     {
++#ifdef HOOK_CPU
++      ROB_CHIP(0, address & 3, m68k.cycles, data);
++#endif
+       fm_write(m68k.cycles, address & 3, data);
+       return;
+     }
+@@ -1476,6 +1479,9 @@ void vdp_write_byte(unsigned int address, unsigned int data)
+     {
+       if (address & 1)
+       {
++#ifdef HOOK_CPU
++        ROB_CHIP(0, 4, m68k.cycles, data);
++#endif
+         psg_write(m68k.cycles, data);
+         return;
+       }
+@@ -1522,6 +1528,9 @@ void vdp_write_word(unsigned int address, unsigned int data)
+     case 0x10:  /* PSG */
+     case 0x14:
+     {
++#ifdef HOOK_CPU
++      ROB_CHIP(0, 4, m68k.cycles, data & 0xFF);
++#endif
+       psg_write(m68k.cycles, data & 0xFF);
+       return;
+     }
+diff --git a/core/membnk.c b/core/membnk.c
+index d008357..0149642 100644
+--- a/core/membnk.c
++++ b/core/membnk.c
+@@ -297,6 +297,9 @@ void zbank_write_vdp(unsigned int address, unsigned int data)
+     {
+       if (address & 1)
+       {
++#ifdef HOOK_CPU
++        ROB_CHIP(1, 4, Z80.cycles, data);
++#endif
+         psg_write(Z80.cycles, data);
+         return;
+       }
+diff --git a/core/memz80.c b/core/memz80.c
+index d27cc8c..d596c13 100644
+--- a/core/memz80.c
++++ b/core/memz80.c
+@@ -170,6 +170,9 @@ void z80_memory_w(unsigned int address, unsigned char data)
+ 
+     case 2: /* $4000-$5FFF: YM2612 */
+     {
++#ifdef HOOK_CPU
++      ROB_CHIP(1, address & 3, Z80.cycles, data);
++#endif
+       fm_write(Z80.cycles, address & 3, data);
+       return;
+     }
+diff --git a/core/system.c b/core/system.c
+index a0034af..43b6e23 100644
+--- a/core/system.c
++++ b/core/system.c
+@@ -689,6 +689,9 @@ void system_frame_gen(int do_skip)
+   }
+ 
+   /* adjust timings for next frame */
++#ifdef HOOK_CPU
++  if (rob_frame_end) rob_frame_end(mcycles_vdp);
++#endif
+   input_end_frame(mcycles_vdp);
+   m68k.refresh_cycles -= mcycles_vdp;
+   m68k.cycles -= mcycles_vdp;
+@@ -1019,6 +1022,9 @@ void system_frame_scd(int do_skip)
+   
+   /* adjust timings for next frame */
+   scd_end_frame(scd.cycles);
++#ifdef HOOK_CPU
++  if (rob_frame_end) rob_frame_end(mcycles_vdp);
++#endif
+   input_end_frame(mcycles_vdp);
+   m68k.refresh_cycles -= mcycles_vdp;
+   m68k.cycles -= mcycles_vdp;
+@@ -1430,6 +1436,9 @@ void system_frame_sms(int do_skip)
+   }
+ 
+   /* adjust timings for next frame */
++#ifdef HOOK_CPU
++  if (rob_frame_end) rob_frame_end(mcycles_vdp);
++#endif
+   input_end_frame(mcycles_vdp);
+   Z80.cycles -= mcycles_vdp;
+ }
+diff --git a/core/z80/z80.c b/core/z80/z80.c
+index 74d5053..9f9d158 100644
+--- a/core/z80/z80.c
++++ b/core/z80/z80.c
+@@ -627,12 +627,24 @@ INLINE void BURNODD(int cycles, int opcodes, int cyclesum)
+ /***************************************************************
+  * Read a byte from given memory location
+  ***************************************************************/
++#ifdef HOOK_CPU
++/* rob: data reads and writes reported to an outside tracer */
++#include "cpuhook.h"
++INLINE UINT8 rob_rm(UINT32 a) { UINT8 v = z80_readmem(a); if (rob_z80_mem) rob_z80_mem(2, a, v); return v; }
++INLINE void rob_wm(UINT32 a, UINT8 v) { if (rob_z80_mem) rob_z80_mem(4, a, v); z80_writemem(a, v); }
++#define RM(addr) rob_rm(addr)
++#else
+ #define RM(addr) z80_readmem(addr)
++#endif
+ 
+ /***************************************************************
+  * Write a byte to given memory location
+  ***************************************************************/
++#ifdef HOOK_CPU
++#define WM(addr,value) rob_wm(addr,value)
++#else
+ #define WM(addr,value) z80_writemem(addr,value)
++#endif
+ 
+ /***************************************************************
+  * Read a word from given memory location
+@@ -3424,12 +3436,21 @@ void z80_run(unsigned int cycles)
+     /* check for IRQs before each instruction */
+     if (Z80.irq_state && IFF1 && !Z80.after_ei)
+     {
++#ifdef HOOK_CPU
++      unsigned int from = PCD;
+       take_interrupt();
++      if (rob_z80_int) rob_z80_int(PCD, from);
++#else
++      take_interrupt();
++#endif
+       if (Z80.cycles >= cycles) return;
+     }
+ 
+     Z80.after_ei = FALSE;
+     R++;
++#ifdef HOOK_CPU
++    if (rob_z80_exec) rob_z80_exec(PCD);
++#endif
+     EXEC_INLINE(op,ROP());
+   }
+ } 
 diff --git a/libretro/link.T b/libretro/link.T
 index b0c262d..8bedfee 100644
 --- a/libretro/link.T
