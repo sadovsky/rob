@@ -39,11 +39,12 @@ def plain(value):
 
 class Operand:
     """kind: dn an ind postinc predec disp index absw absl pcdisp pcindex imm
-    reglist ccr sr usp; addr is the bus address for abs and pc forms."""
-    __slots__ = ("kind", "reg", "value", "addr", "xreg", "size")
+    reglist ccr sr usp; addr is the bus address for abs and pc forms. number: this long immediate is no address."""
+    __slots__ = ("kind", "reg", "value", "addr", "xreg", "size", "number")
 
     def __init__(self, kind, reg=None, value=None, addr=None, xreg=None, size=None):
         self.kind, self.reg, self.value, self.addr, self.xreg, self.size = kind, reg, value, addr, xreg, size
+        self.number = False
 
     def text(self, sym=None):
         k = self.kind
@@ -74,7 +75,7 @@ class Operand:
             name = sym(self.addr) if sym else None
             return "%s(pc,%s)" % (name or "$%06X" % self.addr, self.xreg)
         if k == "imm":
-            if self.size == "l" and sym and self.value >= 0x200 and plain(self.value):
+            if self.size == "l" and sym and not self.number and self.value >= 0x200 and plain(self.value):
                 name = sym(self.value & 0xFFFFFF)
                 if name:
                     return "#" + name

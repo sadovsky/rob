@@ -51,6 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import m68k  # noqa: E402
 
 RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
+SMALL = 0x10000         # a long below this in a data register may as well be a number
 TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 VECTORS = ["InitialSP", "Reset", "BusError", "AddressError", "IllegalInstruction", "ZeroDivide", "CHK", "TRAPV",
            "PrivilegeViolation", "Trace", "LineA", "LineF"] + ["Reserved%02X" % i for i in range(12, 24)] + \
@@ -193,6 +194,7 @@ class Listing:
         self._tabled, self._sought, self._tried = set(), set(), set()
         self._intable = bytearray(self.size)
         self._byreader = None
+        self._numbered = set()
         self._runs = sorted(list(r) for r in self.trace["data"])
         self.header = header(rom)
         self.fields = {lo: (how, what) for lo, n, how, what in HEADER} if self.header else {}
@@ -697,9 +699,66 @@ class Listing:
             return
         self._descend([a], GUESS, strict=True)
 
+    def _numbers(self):
+        """Small long immediates that go into a data register (a sound number, a count) are numbers, unless the
+        code then uses the register as an address. They get no name and point nowhere."""
+        for a, ins in self.ins.items():
+            if len(ins.ops) != 2 or ins.ops[0].kind != "imm" or ins.ops[1].kind != "dn" or a in self._numbered:
+                continue
+            self._numbered.add(a)
+            op = ins.ops[0]
+            if op.size != "l" or not 0x200 <= op.value < SMALL:
+                continue
+            fate = None                             # masks and compared values are never addresses
+            if ins.mnem.startswith(("move", "addi", "add.", "subi", "sub.")):
+                fate = self._becomes_address(a + ins.size, ins.ops[1].reg)
+            if not fate and not (fate is None and ins.mnem.startswith("move")):
+                op.number = True
+                ins.refs = [r for r in ins.refs if r[1] != "i"]
+
+    def _becomes_address(self, a, reg, depth=0):
+        """Does the code from `a` on move data register `reg` into an address register, before it changes it?
+        Follows jumps, and looks into called routines, two deep. A byte or a word of it used is a number's
+        use, and so is a long that is compared or added to memory. None: the routine ends, or the trail does,
+        with the value still in the register."""
+        for _ in range(40):
+            ins = self.ins.get(a)
+            if ins is None:
+                return None
+            src, dst = (ins.ops + [None, None])[:2]
+            if src is not None and src.kind == "dn" and src.reg == reg and dst is not None and dst.kind == "an" and \
+                    ins.mnem in ("movea.l", "adda.l"):
+                return True
+            if any(op.kind in ("index", "pcindex") and op.xreg == "d%d.l" % reg for op in ins.ops):
+                return True
+            if any(op.kind == "dn" and op.reg == reg for op in ins.ops) and ins.mnem.endswith((".w", ".b")) or \
+                    any(op.kind in ("index", "pcindex") and op.xreg == "d%d.w" % reg for op in ins.ops):
+                return False
+            if src is not None and src.kind == "dn" and src.reg == reg and dst is not None and \
+                    dst.kind not in ("dn", "an") and ins.mnem in ("add.l", "sub.l") or \
+                    dst is not None and dst.kind == "dn" and dst.reg == reg and ins.mnem in ("cmpi.l", "cmp.l", "andi.l"):
+                return False
+            if ins.flow in ("jsr", "bsr"):
+                if depth < 2 and ins.target is not None and self._becomes_address(ins.target, reg, depth + 1):
+                    return True
+                if reg < 2:                         # work registers: what comes back is something else
+                    return False
+            elif ins.flow in ("jmp", "bra"):
+                if ins.target is None:
+                    return None
+                a = ins.target
+                continue
+            elif ins.flow in ("ret", "stop"):
+                return None
+            if dst is not None and dst.kind == "dn" and dst.reg == reg and ins.mnem.startswith(("move.l", "moveq")):
+                return False
+            a += ins.size
+        return None
+
     def _guess_pointers(self):
         """A long immediate or a pushed address that points at bytes that read as a routine: a routine
         kept in a variable, or a return address."""
+        self._numbers()
         for a in sorted(self.ins):
             ins = self.ins[a]
             for addr, kind in ins.refs:
@@ -707,6 +766,7 @@ class Listing:
                     self._try(addr)
 
     def _xref(self):
+        self._numbers()
         for a, ins in self.ins.items():
             for addr, kind in ins.refs:
                 self.xrefs.setdefault(addr, []).append((a, kind))
@@ -1111,6 +1171,31 @@ def render(listing_json, lo=0, hi=None, rom=None):
     return out
 
 
+def _test_numbers():
+    """What the listing makes of a small long in a data register: (code, is it a number?) for each case."""
+    bad = []
+    for number, code in ((True, ["move.l  #$428,d0", "jsr     ($000400).l", "rts"]), (True, ["andi.l  #$FFFF,d3", "rts"]),
+                         (True, ["addi.l  #$4000,d1", "move.l  d1,$2A(a2)", "rts"]),
+                         (True, ["move.l  #$2000,d4", "add.l   d4,$8(a0)", "rts"]),
+                         (True, ["move.l  #$2000,d4", "move.w  d4,d2", "movea.l d4,a1", "rts"]),
+                         (False, ["move.l  #$2000,d4", "add.l   d2,d4", "movea.l d4,a1", "rts"]),
+                         (False, ["addi.l  #$2000,d0", "movea.l d0,a0", "rts"]), (False, ["move.l  #$2000,d4", "rts"]),
+                         (False, ["move.l  #$2000,d0", "adda.l  d0,a3", "rts"]), (False, ["move.l  #$12000,d0", "jsr     ($000400).l", "rts"])):
+        lst, pc, rom = object.__new__(Listing), 0x200, bytes(0x200)
+        for text in code:
+            rom += m68k.assemble(text, pc, lambda n: None)
+            pc = len(rom)
+        lst.ins, lst._numbered, pc = {}, set(), 0x200
+        while pc < len(rom):
+            lst.ins[pc] = m68k.decode(rom + bytes(8), pc)
+            pc += lst.ins[pc].size
+        lst._numbers()
+        first = lst.ins[0x200]
+        if first.ops[0].number != number or any(k == "i" for a, k in first.refs) == number:
+            bad.append("%s should be %s" % (" / ".join(code), "a number" if number else "an address"))
+    return bad
+
+
 def test():
     """A made-up cartridge: is each kind of code found in its tier, are the tables found, do the names of the
     entry points come out, and does the listing build the same bytes again?"""
@@ -1167,7 +1252,7 @@ def test():
              "edges": [[sym["jump"], sym["A"]], [sym["call"], sym["D"]]]}
     lst = Listing(rom, trace, {})
     j = lst.to_json()
-    bad = []
+    bad = _test_numbers()
 
     def want(what, ok):
         if not ok:
