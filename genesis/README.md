@@ -42,6 +42,7 @@ Whether a movie stayed in step shows only in its ending, so look at it.
 ```
 lab.py game.md explore 600000 --trace game.trace.json       # unattended play, no script needed
 disasm.py game.md --trace game.trace.json --labels game.labels.json --json game.json --text game.txt
+                                                               # --part-mb 45: long text in game.txt, game.2.txt, ...
 roundtrip.py game.md game.json                              # every row assembled and compared
 roundtrip.py --build out.md game.json                       # the ROM from the listing alone
 disasm.py --listing game.json show 0010B4 -n 40
@@ -143,6 +144,10 @@ turns those words into those landing places gives the table (`jtbl_`). For
 `jsr (an)` the trace knows the routine: a long with its address, read by an
 instruction within 64 bytes before the jump, is an entry of a table of routine
 addresses, and its neighbors that point at clean code are too (`ptbl_`).
+Zeros between them are entries without a routine. An instruction that can read
+nothing but its table (`move.w T(pc,dn)`, `movea.l T(pc,dn)`) settles how long
+it is at least: up to the last entry the trace saw it read. A table is always
+shown whole, one entry to the row, whoever read the entries.
 
 A row of longs in data where two neighbors hold addresses of known
 instructions is a table of routines as well (objects or scenes by number), even
@@ -151,6 +156,8 @@ tier.
 
 `trap #n` with a word behind it: the table of routine addresses is read off the
 trap's handler and believed if the traps that ran lead by it to code that ran.
+That a word follows is known from the trace, or from a handler that moves its
+return address on by 2; the labels file can say it too (`trap_words`).
 
 Names: `Reset`, `VBlank`, `HBlank`, `ExtInt` for the entry points, `Vec_...`
 for the other vectors (`Vec_Unused` for the one handler most games give to

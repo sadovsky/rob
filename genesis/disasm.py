@@ -2,7 +2,7 @@
 """Annotated 68000 listing of a Genesis / Mega Drive ROM.
 
     disasm.py game.md [--trace game.trace.json] [--labels game.labels.json]
-              --json game.json [--text game.txt]
+              --json game.json [--text game.txt [--part-mb 45]]
     disasm.py --listing game.json show 00A2F4 [-n 60]     # print part of a listing
     disasm.py --listing game.json refs FFC100             # who names this address
     disasm.py --listing game.json find "jsr     (a0)"     # search instruction text
@@ -30,8 +30,10 @@ Every byte of the ROM is in the listing; roundtrip.py builds the ROM from it.
 Labels file (hand edited, or by lab.py):
 
     {"_meta": {"title": "...", "notes": ["..."],
-             "trap_tables": {"1": "00161C"}},     (trap #1 + word = call through a table of longs;
+             "trap_tables": {"1": "00161C"},      (trap #1 + word = call through a table of longs;
                                                    only needed where disasm.py does not find it itself)
+             "trap_words": [0, 1]},               (these traps are followed by a word of data; found by itself
+                                                   where the trace or the handler shows it)
      "rom": {"00A2F4": {"name": "Battle_RollDamage", "comment": "...", "pre": ["lines above"]}},
      "ram": {"FFC100": {"name": "Gold", "size": 4, "comment": "..."}}}
 
@@ -190,6 +192,7 @@ class Listing:
         self.undecoded = 0              # traced addresses that are no 68000 instruction
         self._tabled, self._sought, self._tried = set(), set(), set()
         self._intable = bytearray(self.size)
+        self._byreader = None
         self._runs = sorted(list(r) for r in self.trace["data"])
         self.header = header(rom)
         self.fields = {lo: (how, what) for lo, n, how, what in HEADER} if self.header else {}
@@ -209,7 +212,10 @@ class Listing:
         for a in ran:
             if rom[a] == 0x4E and rom[a + 1] & 0xF0 == 0x40 and a + 3 < self.size and self.isdata[a + 2]:
                 self.trap_inline.add(rom[a + 1] & 15)
-        self.trap_tables = {int(n): int(t, 16) for n, t in self.labels.get("_meta", {}).get("trap_tables", {}).items()}
+        meta = self.labels.get("_meta", {})
+        self.trap_inline.update(n for n in range(16) if self._trap_takes_word(n))
+        self.trap_inline.update(int(n) for n in meta.get("trap_words", []))
+        self.trap_tables = {int(n): int(t, 16) for n, t in meta.get("trap_tables", {}).items()}
         for n in sorted(self.trap_inline - set(self.trap_tables)):
             table = self._trap_table(n)
             if table is not None:
@@ -293,6 +299,51 @@ class Listing:
         at = table + int.from_bytes(self.rom[arg_addr:arg_addr + 2], "big")
         tgt = int.from_bytes(self.rom[at:at + 4], "big")
         return tgt if 0x200 <= tgt < self.size and not tgt & 1 else None
+
+    def _trap_takes_word(self, n):
+        """True if the handler of `trap #n` takes one word behind the trap and steps over it: the return
+        address in the exception frame goes up by exactly 2. Followed in a straight line, with the
+        depth of the stack; a handler that cannot be followed so says nothing."""
+        a = int.from_bytes(self.rom[0x80 + n * 4:0x84 + n * 4], "big")
+        depth, holds, grown = 0, {}, 0      # holds: address register -> how far it is past the return address
+        for _ in range(48):
+            ins = m68k.decode(self.rom, a) if 0x200 <= a < self.size and not a & 1 else None
+            if ins is None or ins.flow in ("jmp", "bra", "ret", "stop"):
+                break
+            size = {"b": 1, "w": 2, "l": 4}.get(ins.mnem.rpartition(".")[2], 0)
+            src, dst = (ins.ops + [None, None])[:2]
+
+            def slot(op):               # does the operand name the return address on the stack?
+                return op is not None and op.reg == 7 and (
+                    op.kind == "disp" and op.value == depth + 2)
+
+            if ins.mnem in ("addq.l", "addi.l") and slot(dst):
+                grown += src.value
+            elif ins.mnem == "movea.l" and slot(src):
+                holds[dst.reg] = grown
+            elif ins.mnem == "move.l" and slot(dst) and src.kind == "an" and src.reg in holds:
+                grown = holds[src.reg]
+            else:
+                for op in ins.ops:      # a word read through a copy of the return address
+                    if op.kind == "postinc" and op.reg in holds:
+                        holds[op.reg] += size
+                if ins.mnem in ("addq.l", "addq.w", "adda.l", "adda.w") and dst.kind == "an" and dst.reg in holds and \
+                        src.kind == "imm":
+                    holds[dst.reg] += src.value
+                elif dst is not None and dst.kind == "an" and ins.mnem.startswith(("movea", "lea")):
+                    holds.pop(dst.reg, None)
+                if ins.mnem.startswith("movem"):
+                    count = sum(bin(op.value).count("1") * size for op in ins.ops if op.kind == "reglist")
+                    if dst.kind == "predec" and dst.reg == 7:
+                        depth += count
+                    elif src.kind == "postinc" and src.reg == 7:
+                        depth -= count
+                elif dst is not None and dst.kind == "predec" and dst.reg == 7:
+                    depth += max(size, 2)
+                elif src is not None and src.kind == "postinc" and src.reg == 7:
+                    depth -= max(size, 2)
+            a += ins.size
+        return grown == 2
 
     def _trap_table(self, n):
         """The table of longs behind `trap #n` + word, read off its handler: the first long the handler
@@ -396,7 +447,7 @@ class Listing:
             # a table of word offsets read by the instruction just before
             prev = self._prev(a)
             if prev and prev.mnem == "move.w" and prev.ops[0].kind == "pcindex":
-                if self._offsets(prev.ops[0].addr, base, self.tier[a]):
+                if self._offsets(prev.ops[0].addr, base, prev.addr):
                     continue
             # a row of branches: decode forward while they are bra.w / jmp abs
             at, count = base, 0
@@ -414,22 +465,37 @@ class Listing:
             if count:
                 self.tables[base] = ("branches", count, base)
 
-    def _offsets(self, t, base, tier=FLOW):
-        """A table of word offsets at t, each added to base: its entries are code. True if there is one."""
+    def _read_by(self, reader):
+        """[(first, last)...]: the bytes the trace saw this instruction read."""
+        if self._byreader is None:
+            self._byreader = {}
+            for lo, hi, rd in self._runs:
+                self._byreader.setdefault(rd, []).append((lo, hi))
+        return self._byreader.get(reader, []) if reader else []
+
+    def _reads(self, reader, t):
+        """The end of what the instruction `reader` read from t on, in the trace; t if nothing."""
+        return max([hi + 1 for lo, hi in self._read_by(reader) if t <= lo and hi < t + 4096], default=t)
+
+    def _offsets(self, t, base, reader=None):
+        """A table of word offsets at t, each added to base: its entries are code. True if there is one.
+        reader is the instruction that loads the offset, if it can read nothing but this table: then every
+        word up to the last one the trace saw it read is an entry, even one whose code does not follow cleanly."""
         if t in self.tables:
             return True
+        known = self._reads(reader, t) if reader is not None else t
         targets = []
         low = self.size
         at = t
         while at + 1 < min(low, self.size) and len(targets) <= 512:
-            if self.owner[at] or self.owner[at + 1] or self._intable[at & ~3]:
+            if self.owner[at] or self.owner[at + 1] or self._intable[at]:
                 break
             off = int.from_bytes(self.rom[at:at + 2], "big")
             off -= 0x10000 if off & 0x8000 else 0
             tgt = base + off
             if tgt & 1 or not 0x200 <= tgt < self.size or self._inside(tgt) or t <= tgt < at + 2:
                 break
-            if tgt not in self.ins and not self._descend([tgt], FLOW, strict=True):
+            if tgt not in self.ins and not self._descend([tgt], FLOW, strict=True) and at >= known:
                 break
             targets.append(tgt)
             if tgt > t:
@@ -498,7 +564,7 @@ class Listing:
                     i = bisect.bisect_right(runs, [at, self.size, 0]) - 1
                     rd = runs[i][2] if i >= 0 and runs[i][1] >= at else None
                     if rd is not None and any(f - 64 <= rd <= f for f in by[t]):
-                        self._long_table(at)
+                        self._long_table(at, rd)
                 at = self.rom.find(needle, at + 1)
 
     def _long_runs(self):
@@ -542,30 +608,67 @@ class Listing:
             return True
         return not self.isdata[v] and self.rom[v:v + 2] not in (b"\0\0", b"\xff\xff") and self._descend([v], GUESS, strict=True)
 
-    def _long_table(self, seed):
+    def _long_table(self, seed, reader=None):
+        """The table of routine addresses around the long at `seed`. A 0 is an entry without a routine, if
+        a good entry follows within four. If the reader is a `movea.l T(pc,dn)`, which can read nothing but
+        its table, all the longs it read belong to one table."""
+        def free(at):
+            return at >= 0x200 and at + 4 <= self.size and not any(self.owner[at:at + 4]) and not self._intable[at]
+
         def good(at):
-            if at < 0x200 or at + 4 > self.size or any(self.owner[at:at + 4]) or self._intable[at]:
+            if not free(at):
                 return False
             v = int.from_bytes(self.rom[at:at + 4], "big")
             if v & 1 or not 0x200 <= v < self.size or self._inside(v) or at - 2 < v < at + 4:
                 return False
             return v in self.ins or self._descend([v], FLOW, strict=True)
 
+        def step(at, way):
+            """The next good entry from `at` on, zeros skipped, or None."""
+            for k in range(1, 6):
+                to = at + 4 * k * way
+                if good(to):
+                    return to
+                if not free(to) or any(self.rom[to:to + 4]):
+                    return None
+            return None
+
+        def plausible(at):
+            v = int.from_bytes(self.rom[at:at + 4], "big")
+            return free(at) and (v == 0 or not v & 1 and 0x200 <= v < self.size and not self._inside(v))
+
         lo = hi = seed
-        self._intable[seed] = 1
-        while hi - lo < 4096 and good(hi + 4):
-            hi += 4
-            self._intable[hi] = 1
-        while hi - lo < 4096 and good(lo - 4):
-            lo -= 4
-            self._intable[lo] = 1
+        ins = self.ins.get(reader)
+        if ins is not None and ins.mnem == "movea.l" and ins.ops[0].kind == "pcindex":
+            read = [a for a, b in self._read_by(reader) if abs(a - seed) < 4096] + \
+                   [b - 3 for a, b in self._read_by(reader) if abs(b - seed) < 4096]
+            first, last = min(read, default=seed), max(read, default=seed)
+            if not (seed - first) & 3 and not (last - seed) & 3 and all(plausible(a) for a in range(first, last + 1, 4)):
+                lo, hi = first, last
+                for a in range(lo, hi + 1, 4):
+                    v = int.from_bytes(self.rom[a:a + 4], "big")
+                    if v and v not in self.ins:
+                        self._descend([v], FLOW, strict=True)
+        while hi - lo < 4096:
+            to = step(hi, 1)
+            if to is None:
+                break
+            hi = to
+        while hi - lo < 4096:
+            to = step(lo, -1)
+            if to is None:
+                break
+            lo = to
+        for a in range(lo, hi + 1, 4):
+            self._intable[a] = 1
         n = (hi - lo) // 4 + 1
         self.tables[lo] = ("longs", n, 0)
         self.breaks.update((lo, hi + 4))
         for i in range(n):
             v = int.from_bytes(self.rom[lo + i * 4:lo + i * 4 + 4], "big")
-            self.xrefs.setdefault(v, []).append((lo + i * 4, "t"))
-            self.entries.add(v)
+            if v:
+                self.xrefs.setdefault(v, []).append((lo + i * 4, "t"))
+                self.entries.add(v)
             for k in range(4):
                 self.isdata[lo + i * 4 + k] = 1
 
@@ -721,6 +824,13 @@ class Listing:
                 out.append([a, 4, "d", "dc.l    %s" % self._long(int.from_bytes(self.rom[a:a + 4], "big")), VECTORS[a >> 2]])
                 a += 4
                 continue
+            if self.tables.get(a, ("branches",))[0] != "branches" and self.labels.get("rom", {}).get(
+                    "%06X" % a, {}).get("data") != "text":
+                rows = self._table_rows(a)
+                if rows:
+                    out.extend(rows)
+                    a = rows[-1][0] + rows[-1][1]
+                    continue
             # data up to the next instruction or label
             k = bisect.bisect_right(starts, a)
             end = starts[k] if k < len(starts) else self.size
@@ -731,28 +841,45 @@ class Listing:
             a = end
         return out
 
+    def _table_rows(self, t):
+        """One row for each entry of the table at t. The trace may have seen several instructions read it:
+        the note says so where the reader changes, and the table stays one block."""
+        kind, count, base = self.tables[t]
+        width, out, last = 4 if kind == "longs" else 2, [], None
+        for i in range(count):
+            a = t + i * width
+            if any(self.owner[a:a + width]) or a + width > self.size:
+                break
+            rd = self.reader.get(a, last)
+            note = ["%d" % i] if width == 2 else []
+            if rd and rd != last:
+                note.append("read by %06X" % rd)
+                last = rd
+            v = int.from_bytes(self.rom[a:a + width], "big")
+            if any(a + k in self.names for k in range(1, width)):       # a name inside the entry: bytes, so it is shown
+                cuts = [0] + [k for k in range(1, width) if a + k in self.names] + [width]
+                for lo, hi in zip(cuts, cuts[1:]):
+                    out.append([a + lo, hi - lo, "d", "dc.b    " + ",".join("$%02X" % b for b in self.rom[a + lo:a + hi]),
+                                ", ".join(note) if not lo else ""])
+                continue
+            if width == 4:
+                text = "dc.l    %s" % self._long(v)
+            else:
+                tgt = base + _s16(self.rom, a)
+                text = "dc.w    %s-%s" % (self.sym(tgt) or "$%06X" % tgt, self.sym(base) or "$%06X" % base)
+            out.append([a, width, "d", text, ", ".join(note)])
+        return out
+
     def _data(self, a, end):
         rom = self.rom
         how = self.labels.get("rom", {}).get("%06X" % a, {}).get("data")
+        if how not in ("b", "w", "l", "text"):
+            how = None
         rd = self.reader.get(a)
         note = "read by %06X" % rd if rd is not None else ""
         if a in self.fields:
             how, note = how or self.fields[a][0], self.fields[a][1]
         out = []
-        if a in self.tables and self.tables[a][0] == "offsets":
-            kind, count, base = self.tables[a]
-            for i in range(count):
-                if a + i * 2 + 2 > end:
-                    break
-                off = int.from_bytes(rom[a + i * 2:a + i * 2 + 2], "big")
-                off -= 0x10000 if off & 0x8000 else 0
-                tgt = base + off
-                out.append([a + i * 2, 2, "d", "dc.w    %s-%s" % (self.sym(tgt) or "$%06X" % tgt,
-                                                                  self.sym(base) or "$%06X" % base), "%d" % i])
-            a += len(out) * 2
-            if a >= end:
-                return out
-            return out + self._data(a, end)
         # all zero / all FF runs
         run = rom[a:end]
         if len(run) >= 32 and len(set(run)) == 1:
@@ -766,7 +893,7 @@ class Listing:
                 at += n
             return out
         if a % 2 == 0 and (end - a) % 4 == 0 and (how == "l" or how is None and (
-                self.tables.get(a, ("",))[0] == "longs" or self._pointers(a, end))):
+self._pointers(a, end))):
             for at in range(a, end - 3, 4):
                 out.append([at, 4, "d", "dc.l    %s" % self._long(int.from_bytes(rom[at:at + 4], "big")), note if at == a else ""])
             return out
@@ -982,15 +1109,21 @@ def test():
     sym = {}
     src = [     # (label or None, text); labels are resolved in a second pass
         ("Reset", "moveq   #0,d0"), (None, "move.w  jt(pc,d0.w),d0"), ("jump", "jmp     jt(pc,d0.w)"),
-        ("jt", "dc.w A-jt"), (None, "dc.w B-jt"),
+        ("jt", "dc.w A-jt"), (None, "dc.w bad-jt"), (None, "dc.w B-jt"),
         ("A", "tst.w   ($FFFF8000).w"), (None, "beq.s   G"), ("load", "movea.l pt(pc,d0.w),a1"), ("call", "jsr     (a1)"),
         (None, "move.b  #1,($A130F1).l"), (None, "move.w  #$8F02,($C00004).l"), (None, "move.l  #$00FF0010,d1"),
         ("trap", "trap    #1"), (None, "dc.w 0"),
         ("stay", "bra.s   stay"),
         ("B", "trap    #1"), (None, "dc.w 4"), (None, "bsr.s   C"), (None, "rts"), ("C", "rts"), ("G", "rts"),
-        ("pt", "dc.l D"), (None, "dc.l E"), ("D", "rts"), ("E", "nop"), (None, "rts"),
+        ("pt", "dc.l D"), (None, "dc.l 0"), (None, "dc.l E"), ("bad", "dc.w -1"), ("D", "rts"), ("E", "nop"), (None, "rts"),
         ("F", "moveq   #1,d0"), (None, "rts"), ("VB", "rte"), ("Err", "bra.s   Err"),
         ("TH", "movea.l tt(pc,d0.w),a1"), (None, "jsr     (a1)"), (None, "rte"),
+        ("T2", "movem.l d0/a0,-(sp)"), (None, "movea.l $A(sp),a0"), (None, "move.w  (a0),d0"), (None, "addq.l  #2,$A(sp)"),
+        (None, "movem.l (sp)+,d0/a0"), (None, "rte"),
+        ("T3", "move.l  a5,-(sp)"), (None, "movea.l $6(sp),a5"), (None, "move.w  (a5)+,d1"), (None, "move.l  a5,$6(sp)"),
+        (None, "movea.l (sp)+,a5"), (None, "rte"),
+        ("T4", "move.l  a5,-(sp)"), (None, "movea.l $6(sp),a5"), (None, "move.w  (a5),d1"), (None, "movea.l (sp)+,a5"),
+        (None, "rte"),
         ("tt", "dc.l D"), (None, "dc.l X"), ("X", "moveq   #2,d0"), (None, "rts"),
         ("rt", "dc.l G"), (None, "dc.l C"), (None, "dc.l Y"), ("Y", "moveq   #3,d0"), (None, "rts")]
     for final in (False, True):
@@ -1008,7 +1141,7 @@ def test():
     head = bytearray(0x200)
     head[0:4] = (0xFFFFFE00).to_bytes(4, "big")
     for i in range(1, 64):
-        head[i * 4:i * 4 + 4] = sym["VB" if i == 30 else "TH" if i == 33 else "Reset" if i == 1 else "Err"].to_bytes(4, "big")
+        head[i * 4:i * 4 + 4] = sym["VB" if i == 30 else "TH" if i == 33 else "T%d" % (i - 32) if i in (34, 35, 36) else "Reset" if i == 1 else "Err"].to_bytes(4, "big")
     head[0x100:0x110] = b"SEGA GENESIS    "
     head[0x110:0x200] = b" " * 0xF0
     head[0x150:0x15C] = b"ROB SELFTEST"
@@ -1018,6 +1151,8 @@ def test():
     rom = bytes(head) + bytes(out) + bytes(range(64))
     ran = ["Reset", sym["Reset"] + 2, "jump", "A", sym["A"] + 4, "load", "call", "D", "trap", "TH"]
     trace = {"code": sorted(sym.get(a, a) for a in ran), "data": [[sym["jt"], sym["jt"] + 1, sym["Reset"] + 2],
+                                                                   [sym["jt"] + 4, sym["jt"] + 5, sym["Reset"] + 2],
+                                                                   [sym["pt"] + 8, sym["pt"] + 9, sym["A"]],
                                                                    [sym["pt"], sym["pt"] + 3, sym["load"]],
                                                                    [sym["trap"] + 2, sym["trap"] + 3, sym["TH"]]],
              "edges": [[sym["jump"], sym["A"]], [sym["call"], sym["D"]]]}
@@ -1032,16 +1167,18 @@ def test():
     for label, tier in (("Reset", RAN), ("A", RAN), ("D", RAN), ("G", REACH), ("stay", REACH), ("B", FLOW), ("C", FLOW),
                         ("E", FLOW), ("VB", FLOW), ("F", GUESS), ("X", FLOW), ("Y", GUESS)):
         want("%s should be in tier %d, is in %s" % (label, tier, lst.tier.get(sym[label])), lst.tier.get(sym[label]) == tier)
-    want("table of offsets", lst.tables.get(sym["jt"], ("",))[0] == "offsets" and lst.tables[sym["jt"]][1] == 2)
-    want("table of longs", lst.tables.get(sym["pt"], ("",))[0] == "longs" and lst.tables[sym["pt"]][1] == 2)
+    want("table of offsets", lst.tables.get(sym["jt"], ("",))[0] == "offsets" and lst.tables[sym["jt"]][1] == 3)
+    want("table of longs", lst.tables.get(sym["pt"], ("",))[0] == "longs" and lst.tables[sym["pt"]][1] == 3)
     want("table behind trap #1", lst.trap_tables.get(1) == sym["tt"])
+    want("traps that take a word, from the handlers", [n for n in range(16) if lst._trap_takes_word(n)] == [2, 3])
     want("row of routines without a reader", lst.tables.get(sym["rt"], ("",))[0] == "longs" and lst.tables[sym["rt"]][1] == 3)
     names = lst.names
     want("names of the entry points", names.get(sym["Reset"]) == "Reset" and names.get(sym["VB"]) == "VBlank" and
          names.get(sym["Err"]) == "Vec_Unused")
     text = "\n".join(render(j, rom=rom))
     for piece in ("(SRAM_Ctrl).l", "(VDP_Ctrl).l", "#$FF0010", "dc.l    Reset", '"SEGA GENESIS    "', "; checksum",
-                  "dc.w    loc_%06X-jtbl_%06X" % (sym["B"], sym["jt"]), "hex     000102"):
+                  "dc.w    loc_%06X-jtbl_%06X" % (sym["B"], sym["jt"]), "hex     000102", "dc.w    dat_%06X-jtbl_%06X" % (sym["bad"], sym["jt"]),
+                  "dc.l    $00000000", "dc.l    sub_%06X" % sym["E"]):
         want("the listing should have %r" % piece, piece in text)
     want("header", j["_meta"]["header"]["title"] == "ROB SELFTEST" and j["_meta"]["header"]["sram"]["start"] == "200001")
     built, problems = roundtrip.build(j)
@@ -1058,6 +1195,45 @@ def test():
     return len(bad)
 
 
+def write_text(path, lines, part_mb=0):
+    """The listing as text. With part_mb, a file that would be longer is cut in front of a named place:
+    game.txt keeps the beginning, game.2.txt and so on go on, and each says where the next one starts."""
+    limit = part_mb * 1000000
+    parts, part, size, cut, row = [], [], 0, 0, False
+    for ln in lines:
+        if limit and size > limit:
+            parts.append(part[:cut] if cut else part)
+            part = part[cut:] if cut else []
+            size, cut = sum(len(x) + 1 for x in part), 0
+        head = not ln or ln[0] == ";" or ln.endswith(":") and " " not in ln
+        if head and row:                # the empty line, the notes or the name in front of a named place
+            cut = len(part)
+        row = not head
+        part.append(ln)
+        size += len(ln.encode()) + 1
+    parts.append(part)
+    base, ext = os.path.splitext(path)
+    files = [path] + ["%s.%d%s" % (base, i, ext) for i in range(2, len(parts) + 1)]
+
+    def first(part):
+        return next((x[:6] for x in part if len(x) > 7 and x[6] == " " and all(c in "0123456789ABCDEF" for c in x[:6])), "")
+
+    for i, (name, part) in enumerate(zip(files, parts)):
+        if i:
+            part = ["; part %d of %d, before it: %s" % (i + 1, len(parts), os.path.basename(files[i - 1]))] + part
+        elif len(parts) > 1:
+            part = ["; part 1 of %d" % len(parts)] + part
+        if i + 1 < len(parts):
+            part = part + ["", "; goes on at %s in %s" % (first(parts[i + 1]), os.path.basename(files[i + 1]))]
+        with open(name, "w") as f:
+            f.write("\n".join(part) + "\n")
+    n = len(files) + 1                  # parts left over from an earlier, longer listing
+    while limit and os.path.exists("%s.%d%s" % (base, n, ext)):
+        print("not written this time, please delete: %s.%d%s" % (base, n, ext))
+        n += 1
+    return files
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("rom", nargs="?")
@@ -1065,6 +1241,8 @@ def main():
     ap.add_argument("--labels")
     ap.add_argument("--json")
     ap.add_argument("--text")
+    ap.add_argument("--part-mb", type=float, default=0, help="cut the text into files of about this many million bytes "
+                    "(45 keeps them under the size GitHub warns at)")
     ap.add_argument("--listing")
     ap.add_argument("-n", type=int, default=40, help="instructions to show")
     ap.add_argument("cmd", nargs="*")
@@ -1087,8 +1265,9 @@ def main():
         with open(a.json, "w") as f:
             json.dump(j, f, separators=(",", ":"))
     if a.text:
-        with open(a.text, "w") as f:
-            f.write("\n".join(render(j, rom=rom)) + "\n")
+        files = write_text(a.text, render(j, rom=rom), a.part_mb)
+        if len(files) > 1:
+            print("text in %d parts: %s" % (len(files), ", ".join(os.path.basename(x) for x in files)))
 
 
 def load_listing(path):
