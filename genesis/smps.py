@@ -121,6 +121,32 @@ class Driver:
         return out
 
 
+def driver_file(rom):
+    """How to start a sound, for songplay.py and soundmap.py, read from the code of any version of the driver we know
+    of (Golden Axe II, Shinobi III, Phantasy Star IV). Driver above is stricter: it stands for one proven format."""
+    step = rom.find(STEP)
+    take = rom.find(TAKE[:9])
+    if step < 6 or take < 0 or rom[step - 6:step - 4] != b"\x4d\xf9":
+        return None
+    work = int.from_bytes(rom[step - 4:step], "big")
+    # the kinds: cmpi.b #n,d7 in order, songs up to the first after $80, then "from" and "to" of each other kind
+    a = rom.index(b"\x0c\x07\x00\x80", take)
+    end = rom.index(b"\x4e\x75", a)
+    b = [rom[x + 3] for x in range(a, end, 2) if rom[x:x + 3] == b"\x0c\x07\x00"]
+    if len(b) == 7:                         # Phantasy Star IV has no numbers for samples
+        b.insert(5, b[5])
+    if len(b) != 8:
+        return None
+    _, last_song, first_effect, last_effect, first_special, first_sample, first_order, last_order = b[:8]
+    used = range(work & 0xFFFF, (work & 0xFFFF) + 0x3A0)
+    stub = next(x for x in (0xE000, 0xD000, 0xC000) if x not in used and x + 0x200 not in used)
+    ranges = [("song", 0x81, last_song), ("effect", first_effect, last_effect), ("special", first_special, first_sample - 1),
+              ("sample", first_sample, first_order - 1), ("command", first_order, last_order)]
+    return {"family": "SMPS 68000", "boot": 300, "stub": "FF%04X" % stub, "stack": "FFFE00", "frame": ["%06X" % (step - 6)],
+            "request": "%06X" % (work + 10 & 0xFFFFFF), "request_bytes": rom[take + 9] + 1, "stop": last_order, "mailbox": "1FFF",
+            "calls": [], "ranges": [[k, "%X" % lo, "%X" % hi] for k, lo, hi in ranges if hi >= lo]}
+
+
 class Song:
     """A song or an effect: where its channels and its voices are."""
 

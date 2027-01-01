@@ -146,7 +146,7 @@ class Core:
         self._keep = []
         self._dir = C.c_char_p(self._tmp.encode())
         vars_ = dict(VARS)
-        if os.path.basename(os.path.dirname(os.path.abspath(path))) == "genesis-bizhawk":
+        if os.path.basename(os.path.dirname(os.path.abspath(path))) in ("genesis-bizhawk", "genesis-bizhawk-sound"):
             vars_.update(VARS_BIZHAWK)
         if region:
             vars_[b"genesis_plus_gx_region_detect"] = region.encode()

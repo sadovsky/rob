@@ -302,6 +302,14 @@ and much of its command set point to
 the PC-8801; its published source has a non-commercial license, and nothing
 was taken from it.
 
+**The sounds of a game (`soundmap.py`).** For the chapter on sound: `driver`
+reads from SMPS's 68000 code how to start a number and which numbers there are
+(Golden Axe II, Shinobi III, Phantasy Star IV), `try` plays each number alone,
+`callers` finds constant numbers in the listing, `played` says which ones a
+movie started, and `section` puts it all into a table. For other drivers
+driver.json is written by hand. A number without a caller is not proven unused:
+the places that take the number from a table are printed too.
+
 Decoded songs, logs and samples are the game's: keep them out of public places.
 
 ## Tested on
