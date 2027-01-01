@@ -277,7 +277,8 @@ class Track:
         self.octave = 4
         self.env_on, self.env, self.env_level, self.stage = False, (0,) * 6, 0xFF, 0
         self.noise, self.noise_kind = 0, 0
-        self.fading, self.fade, self.fade_wait = False, 0, 0
+        self.fading, self.fade, self.fade_wait, self.fade_by = False, 0, 0, 0
+        self.under, self.slot, self.forget = None, 0, False     # an effect: the channel of the song it silences
 
     # ---- shared parts --------------------------------------------------
     def byte(self):
@@ -371,17 +372,30 @@ class Track:
             raise ValueError("%06X: command FF %02X" % (self.at - 2, k + 0xF0))
 
     def fade_step(self):
-        """One frame of the fade-out (command 1). True when the volume has to be written again."""
+        """One frame of a fade (commands 1, 3 and 4). True when the volume has to be written again."""
         s = self.seq
-        if self.effect is not None or not s.fade_on:
+        if self.effect is not None:
+            return False
+        if s.fade_back:
+            self.fade_wait = self.fade_wait - 1 & 0xFF
+            if self.fade_wait:
+                return False
+            self.fade = self.fade - self.fade_by & 0xFF
+            if self.fade == s.fade_end:     # a flaw: the first channel to arrive ends it for all, one step too early
+                s.fade_back = s.fade_part = False
+            self.fade_wait = s.fade_every
+            return True
+        if not s.fade_on:
             return False
         if not self.fading:
-            self.fading, self.fade, self.fade_wait = True, 0, s.fade_every
-        self.fade_wait -= 1
+            self.fading, self.fade, self.fade_wait, self.fade_by = True, 0, s.fade_every, s.fade_step
+        self.fade_wait = self.fade_wait - 1 & 0xFF
         if self.fade_wait:
             return False
-        self.fade += s.fade_step
-        if self.fade >= s.fade_end:
+        self.fade = self.fade + self.fade_by & 0xFF
+        if self.fade >= s.fade_end and s.fade_part:
+            self.fade = s.fade_end
+        elif self.fade >= s.fade_end:
             self.fade = s.fade_end
             self.loop = 0
             self.stopped = True
@@ -395,6 +409,8 @@ class Track:
         self.raw(reg + (self.ch & 3), value)
 
     def raw(self, reg, value):
+        if self.muted:                      # an effect plays on this channel: the music goes on without writing
+            return
         self.seq.put("fm", (0x100 if self.ch & 4 else 0) | reg & 0xFF, value & 0xFF)
 
     def frame(self):
@@ -404,6 +420,8 @@ class Track:
 
     # ---- FM ----------------------------------------------------------------
     def key(self, on):
+        if self.muted:
+            return
         self.seq.put("fm", 0x28, (0xF0 if on else 0) | self.ch)
 
     def key_off_hard(self):
@@ -475,6 +493,8 @@ class Track:
         self.vibrato_step()
         if self.fade_step():
             self.set_volume = True
+        if self.load_voice and self.muted:      # forgotten here; the end of the effect asks for it again
+            self.load_voice = self.forget = False
         if self.load_voice:
             self.load_voice = False
             if self.reverb and not self.reverb2:
@@ -488,15 +508,18 @@ class Track:
             self.fbalg = v[24]
             self.fm_reg(0xB0, v[24])
             self.set_volume = self.set_pan = True
+            if self.forget:
+                self.forget, self.last = False, 0xFFFF
         if self.set_pan:
             self.set_pan = False
             self.fm_reg(0xB4, (self.pan >> 2 | self.pan << 6) & 0xFF | self.lfo)
         if self.set_volume:
             self.set_volume = False
             self.write_volume(self.att)
-        for reg, value in self.regs:
-            self.raw(reg, value)
-        self.regs = []
+        if not self.muted:
+            for reg, value in self.regs:
+                self.raw(reg, value)
+            self.regs = []
         f = (self.base + self.detune + self.vib) & 0xFFFF
         if f != self.last:
             self.last = f
@@ -525,6 +548,9 @@ class Track:
             self.key_off_hard()
             if self.ch & 3 == 2:
                 self.seq.put("fm", 0x27, 0x0F)
+            self.seq.priority[self.slot] = 0
+            if self.under:                      # the song gets its channel back and loads its voice again
+                self.under.muted, self.under.load_voice, self.under.forget = False, True, True
 
     def command_fm(self, b):
         if b == 0xF0:
@@ -551,7 +577,8 @@ class Track:
             self.volume_fm(0 if v & 0x80 else min(v, 0x13))
         elif b == 0xFC:
             speed, a, c = self.byte(), self.byte(), self.byte()
-            self.seq.put("fm", 0x22, speed | 8)
+            if not self.muted:
+                self.seq.put("fm", 0x22, speed | 8)
             self.lfo = (c << 4 | a) & 0xFF
             self.fm_reg(0xB4, (self.pan >> 2 | self.pan << 6) & 0xC0 | self.lfo)
         else:
@@ -582,6 +609,8 @@ class Track:
 
     # ---- PSG -----------------------------------------------------------------
     def psg(self, v):
+        if self.muted:
+            return
         self.seq.put("psg", None, v & 0xFF)
 
     def tone(self):
@@ -651,8 +680,7 @@ class Track:
                         self.at = self.loop
                         self.seq.event(self, "loop")
                         continue
-                    self.stopped = True
-                    self.seq.event(self, "end")
+                    self.end_psg()
                     return
                 break
             self.start_of_note = self.at - 1
@@ -698,6 +726,24 @@ class Track:
                 self.psg(f & 15 | self.ch)
                 self.psg(f >> 4 & 0x3F)
 
+    def end_psg(self):
+        self.stopped = True
+        self.seq.event(self, "end")
+        if self.effect is None:
+            return
+        if self.noise:
+            # a flaw: when the song has no noise channel, the priority of this effect is never given back
+            self.noise, owner = 0, self.seq.noise_track()
+            if owner:
+                owner.muted = False
+                if owner.noise:
+                    self.psg(owner.noise | owner.noise_kind | 4)
+                self.seq.priority[3] = 0
+        else:
+            self.seq.priority[self.slot] = 0
+            if self.under:
+                self.under.muted, self.under.last = False, 0
+
     def command_psg(self, b):
         if b == 0xF0:
             n = self.byte()
@@ -718,8 +764,14 @@ class Track:
             if k == 8:
                 self.noise = 0
                 self.psg(self.ch)
+                if self.effect is None:
+                    self.seq.noise_owner = 0
             else:
                 self.psg(self.tone())
+                if self.effect is None:
+                    self.seq.noise_owner = (self.tone() >> 5) - 3
+                elif self.seq.noise_track():
+                    self.seq.noise_track().muted = True
                 self.noise = 0xE0
                 self.psg(0xE4)
         elif b == 0xF8:
@@ -771,7 +823,7 @@ class Track:
             self.fm_reg(0xB4, (self.pan >> 2 | self.pan << 6) & 0xFF)
         if self.new_note:
             self.new_note = False
-            if not self.tie and not (self.fading and self.fade >= 0x20):
+            if not self.tie and not self.seq.sample_busy and not (self.fading and self.fade >= 0x20):
                 self.seq.put("sample", 0, self.voice_no)
 
     def command_sample(self, b):
@@ -803,7 +855,9 @@ class Sequencer:
         self.tracks, self.effects = [], []
         self.out, self.events = [], []
         self.t = -1
-        self.no_loop = self.paused = self.fade_on = False
+        self.no_loop = self.paused = self.fade_on = self.fade_back = self.fade_part = self.sample_busy = False
+        self.priority, self.noise_owner = [0, 0, 0, 0], 0       # of effects on FM 2, FM 3, PSG 2 and the noise
+        self.stale = {}
         self.fade_every, self.fade_step, self.fade_end = 3, 2, 0x7E
 
     def put(self, chip, reg, value):
@@ -823,7 +877,9 @@ class Sequencer:
         song = self.drv.song(n)
         self.song = song
         self.tracks = [Track(self, song, letter, kind, ch, *song.tracks[letter]) for letter, kind, ch in CHANNELS]
-        self.effects, self.paused, self.fade_on = [], False, False
+        self.effects, self.paused, self.fade_on, self.fade_back, self.fade_part = [], False, False, False, False
+        self.no_loop = self.sample_busy = False
+        self.priority, self.noise_owner = [0, 0, 0, 0], 0
         return self.all_off() + [("fm", 0x22, 0)]
 
     def start_effect(self, n, slot=0, volume=0):
@@ -836,8 +892,65 @@ class Sequencer:
             self.effects = [Track(self, song, "D", PSG, 0xC0, *song.tracks["D"], effect=volume)]
         return []
 
+    def noise_track(self):
+        """The channel of the song that plays noise, if one does."""
+        order = [t for t in self.tracks if t.kind == PSG] + [t for t in self.tracks if t.kind == FM][3:]
+        return order[self.noise_owner - 1] if self.noise_owner and order else None
+
+    def call(self, number, d1=0):
+        """What the game's own calls do while a song plays: the writes of the call. `number` as the game gives it
+        in D0 (upper word: volume for an effect), `d1` = which FM channel an effect takes."""
+        kind, n, volume = number >> 8 & 0xFF, number & 0xFF, number >> 16 & 0xFF
+        if kind == 0 and n == 0:
+            self.paused = True
+            return self.all_off()
+        if kind == 0 and n in (1, 3):
+            self.fade_step, self.fade_end = 2, 0x7E if n == 1 else 0xA
+            self.fade_on, self.fade_back, self.fade_part = True, False, n == 3
+        elif kind == 0 and n == 2:
+            for t in self.tracks:
+                if t.kind != SMP:
+                    t.fading = False
+                if t.kind == FM:
+                    t.load_voice = t.set_volume = True
+                elif t.kind == SMP:
+                    t.set_pan = True
+            self.paused = False
+        elif kind == 0 and n == 4:
+            self.fade_end, self.fade_on, self.fade_back, self.fade_part = 0, False, True, False
+        elif kind == 0 and n == 5:
+            self.no_loop = True
+        elif kind == 1:
+            return self.start(n)
+        elif kind == 2:                     # a voice or a hit: the drums of the song keep quiet until it is over
+            i = n + 9
+            smp = self.drv.samples()
+            self.sample_busy = len(smp.decode(i)) / smp.rate(i) * 59.9227 + .9     # looked at a tenth of a frame after the call
+            return [("sample", 0, i + 1)]
+        elif kind == 4 or kind == 7:
+            song = self.drv.song(n)
+            slot = 3 if kind == 7 else d1 & 0xFF ^ 1
+            level = song.priority
+            if level < self.priority[slot]:
+                return []
+            self.priority[slot] = level
+            self.stale.update((t.slot, t.base) for t in self.effects)
+            self.effects = [t for t in self.effects if t.slot != slot]
+            if kind == 7:
+                t = Track(self, song, "D", PSG, 0xC0, *song.tracks["D"], effect=volume)
+            else:
+                t = Track(self, song, "C", FM, slot + 1, *song.tracks["C"], effect=volume)
+                if self.tracks:
+                    t.under = self.tracks[slot + 1]
+                    t.under.muted = True
+            t.slot, t.base = slot, self.stale.get(slot, 0)     # a start leaves the old frequency where it was
+            self.effects = sorted(self.effects + [t], key=lambda t: t.slot)
+        else:
+            raise ValueError("call %X" % number)
+        return []
+
     def fade_out(self):
-        self.fade_on = True
+        self.call(1)
 
     def frame(self):
         self.t += 1
@@ -845,6 +958,8 @@ class Sequencer:
         if not self.paused:
             for t in self.tracks:
                 t.frame()
+            if self.sample_busy:            # the driver looks at the end of every frame whether the Z80 is done
+                self.sample_busy = max(self.sample_busy - 1, 0)
         for t in self.effects:
             t.frame()
         return self.out

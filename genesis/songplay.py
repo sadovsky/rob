@@ -48,8 +48,17 @@ def stub(cfg, calls, at):
         put("jsr     ($%08X).l" % routine)
         put("move    #$2700,sr")        # a start-up routine may switch the interrupts on
     loop = at + len(out)
+    call = at - 12                      # a word that is not 0, then D0 and D1: a call from outside, just before the frame
     put("cmpi.b  #$%02X,($C00008).l" % LINE_OF_CALL)
     put("bne.s   $%06X" % loop)
+    put("tst.w   ($%08X).l" % call)
+    put("beq.s   $%06X" % (at + len(out) + 2 + 28))
+    put("clr.w   ($%08X).l" % call)
+    put("move.l  ($%08X).l,d0" % (call + 2))
+    put("move.l  ($%08X).l,d1" % (call + 6))
+    put("jsr     ($%08X).l" % int(cfg["play"], 16))
+    put("nop")
+    put("nop")
     for r in cfg["frame"]:
         put("jsr     ($%08X).l" % int(r, 16))
     wait = at + len(out)
@@ -68,14 +77,16 @@ class Player:
         self.md.run(0, cfg.get("boot", 300))
         self.state = self.md.save()
 
-    def play(self, number, d1=0, frames=3600, log=None, before=(), until=None, setup=True, dac=True):
-        """Play `number`; `before` = [(number, d1)] started first. until(md) ends it early. Returns the frames run."""
+    def play(self, number, d1=0, frames=3600, log=None, before=(), until=None, setup=True, dac=True, later=()):
+        """Play `number`; `before` = [(number, d1)] started first. until(md) ends it early. Returns the frames run.
+        later = [(frame, number, d1)]: calls made while it plays."""
         md, cfg = self.md, self.cfg
         md.load(self.state)
         calls = [(int(r, 16), 0, 0) for r in cfg.get("setup", [])] if setup else []
         calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
         at = int(cfg["stub"], 16)
-        md.write(at, stub(cfg, calls, 0xFF0000 | at & 0xFFFF))
+        md.write(at - 12, bytes(12) + stub(cfg, calls, 0xFF0000 | at & 0xFFFF))
+        later = {f: (number, d) for f, number, d in later}
         md.set_reg("a7", 0xFF0000 | int(cfg["stack"], 16) & 0xFFFF)
         md.set_reg("sr", 0x2700)
         md.set_reg("pc", 0xFF0000 | at & 0xFFFF)
@@ -83,6 +94,9 @@ class Player:
             md.chip_log(log, dac=dac, mailbox=int(cfg["mailbox"], 16) if "mailbox" in cfg else None)
         n = 0
         while n < frames:
+            if n in later:
+                number, d = later[n]
+                md.write(at - 12, b"\0\1" + number.to_bytes(4, "big") + d.to_bytes(4, "big"))
             md.run(0)
             n += 1
             if until and until(md):

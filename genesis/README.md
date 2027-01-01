@@ -173,6 +173,11 @@ ROM and RAM addresses, the form of a stretch of data (`"data": "w"`, `"l"`,
 `"b"`, `"text"`), forced code (`"code": true`), and the table behind a
 `trap #n` with an inline argument. See the top of `disasm.py`.
 
+A long below $10000 that goes into a data register (`move.l #$428,d0`) may be an address or just a number: a song,
+points, a mask, a speed. It is listed as a number when the code then uses it as one (a word or byte of it, a compare,
+a sum in memory, a call with it in d0 or d1), and always for masks and compares; it keeps an address's name when the
+register goes on into an address register, or when the trail ends with nothing decided.
+
 ## What the ROM is made of
 
 `_meta.split` in a listing and `split` in `results.json` divide the ROM's
@@ -224,8 +229,11 @@ nothing is played.
 These tools need the hooked core built with the current `gpgx-hook.patch`. The
 patch goes onto a clean checkout only, so give `build_core.sh` a new source
 folder if yours has an older version of it; `Core(z80=True)` says so when the
-core is too old. The cores of `build_old_bizhawk_core.sh` and
-`build_bizhawk_core.sh` have no Z80 hooks.
+core is too old. `build_bizhawk_core.sh` has the same hooks, and the same rule
+about the source folder; the cores of `build_old_bizhawk_core.sh` have none.
+
+The core puts out silence unless told otherwise. `Core(variables=retro.LOUD)`
+gives real samples to a callback of yours, to compare them as numbers.
 
 ```
 lab.py game.md cover movie:run.bk2 --trace game.trace.json --z80 game.z80.json    # what the Z80 ran, read and wrote
@@ -273,8 +281,12 @@ writes beside the game's, frame by frame, and `--break` changes single notes,
 lengths and volumes to see that the check notices. In Streets of Rage 2, 28 of
 28 songs (to 10 seconds after the last channel's loop) and 55 of 55 effects,
 each played alone, have the same writes in the same order. Of the changes, the
-unnoticed ones were volumes replaced before a note, and pitches of noise. Not
-covered: an effect over a song, the second effect channel, fades, pause.
+unnoticed ones were volumes replaced before a note, and pitches of noise.
+`--mix SEED` plays what a game would do over a song, at random moments: effects
+on both FM channels and on the noise, voices, pauses, fades. Two rounds over
+all songs, 4,347,980 writes in 201,600 frames: all the same but for 46 frames, in
+each of which a drum falls on the moment a voice ends. The driver asks the Z80
+then, and our model only knows the length of the sample.
 
 `mucom.py` was written from the driver's own code in the game. The driver's name
 and much of its command set point to

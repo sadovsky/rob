@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import re
 import sys
 import tempfile
@@ -208,13 +209,16 @@ def main():
     if "--test" in sys.argv:
         return test()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("scan", "group", "pair"))
+    ap.add_argument("what", choices=("scan", "one", "group", "pair"))
     ap.add_argument("files", nargs="+")
     ap.add_argument("--out", default="drivers.json")
     ap.add_argument("--frames", type=int, default=3600)
     ap.add_argument("--least", type=float, default=0.5)
     ap.add_argument("--text")
     a = ap.parse_args()
+    if a.what == "one":                                 # scan's own helper
+        json.dump(scan(a.files[0], a.frames), sys.stdout)
+        return 0
     if a.what == "scan":
         data = json.load(open(a.out)) if os.path.exists(a.out) else {}
         files = []
@@ -225,7 +229,12 @@ def main():
             if not f.lower().endswith(ROMS + (".zip",)) or name in data and "error" not in data[name]:
                 continue
             try:
-                data[name] = scan(f, a.frames)
+                # a process for each game: the core keeps its memory, and a crash stays its own
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), "one", f, "--frames", str(a.frames)],
+                                   capture_output=True, timeout=600)
+                if r.returncode:
+                    raise RuntimeError("code %d %s" % (r.returncode, r.stderr.decode(errors="replace").strip()[-120:]))
+                data[name] = json.loads(r.stdout)
                 d = data[name]
                 print("%-60s Z80 %5d bytes, 68000 %5d bytes, %s" % (name[:60], d["z80_bytes"], d["main_bytes"], d["writes"]), flush=True)
             except Exception as e:                      # one bad dump must not end the scan

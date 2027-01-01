@@ -12,10 +12,13 @@ for. The samples themselves are streamed by the Z80 on its own time.
 
 --break changes one note, one length and one volume in the ROM the model reads
 (never in the one the game runs) and reports whether the check notices.
+--mix SEED plays effects, pauses and fades over each song at random moments, as
+a game would, and compares the whole.
 """
 import argparse
 import json
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,10 +29,12 @@ import songs  # noqa: E402
 FRAME = chiplog.LINE * 262
 
 
-def frames_of(rows, first=None):
+def frames_of(rows, calls=()):
     """The writes of the 68000 in the log, per call of the frame routine: [[(chip, register, value)]].
-    A call starts on the line songplay.py waits for, and its writes follow at once."""
-    out = {}
+    A call starts on the line songplay.py waits for, and its writes follow at once. A command to the Z80 has the
+    time of the write before it (trace.c); one from an address in `calls`, which is where the "play" call gives
+    them, belongs to the writes that follow."""
+    out, early = {}, []
     for clock, chip, reg, value, who, pc in chiplog.registers(rows):
         f = (clock - (songplay.LINE_OF_CALL - 1) * chiplog.LINE) // FRAME
         if who:
@@ -38,14 +43,51 @@ def frames_of(rows, first=None):
             reg = None
         elif chip == "mail":
             chip, value = "sample", value & 0x7F
+            if pc in calls:
+                early.append((chip, reg, value))
+                continue
+        if early:
+            out.setdefault(f, []).extend(early)
+            early = []
         out.setdefault(f, []).append((chip, reg, value))
     return out
 
 
-def compare(model, rows, frames):
+def mixed(drv, effects, frames, seed, samples=0, voices=40):
+    """A made-up game around a song: effects in both FM channels and on the noise at odd moments, now and then
+    a pause and a part fade, at the end the fade-out. [(frame, number, D1)], frames counted from the boot."""
+    r = random.Random(seed)
+    fm = [n for n in drv.numbers() if drv.song(n).is_effect() and drv.song(n).effect_kind() == "fm"]
+    psg = [n for n in drv.numbers() if drv.song(n).is_effect() and drv.song(n).effect_kind() == "psg"]
+    out, f, paused, down = [], 60, False, False
+    while f < frames - 500:
+        k = r.random()
+        if paused:
+            out.append((f, 2, 0))
+            paused = False
+        elif k < .04:
+            out.append((f, 0, 0))
+            paused = True
+        elif k < .08:
+            out.append((f, 4 if down else 3, 0))
+            down = not down
+        elif k < .2 and samples:
+            out.append((f, samples + r.randrange(voices), 0))
+        elif k < .35:
+            out.append((f, effects["psg"] + r.choice(psg), 0))
+        else:
+            out.append((f, effects["fm"] + r.choice(fm) | r.choice((0, 0, 1, 4)) << 16, r.randrange(2)))
+        f += r.choice((1, 2, 7, 13, 30, 55))
+    if paused:
+        out.append((f, 2, 0))
+    return out + [(frames - 400, 1, 0)]
+
+
+def compare(model, rows, frames, later=(), calls=()):
     """(frames compared, writes compared, [differences]). The model has been started; `rows` is the log."""
+    later = {f: (number, d1) for f, number, d1 in later}
     start, seq = model
-    log = frames_of(rows)
+    log = frames_of(rows, calls)
     # the last writes of the start, wherever they lie; the frame routine's follow, in this frame or the next
     tail = start[-20:]
     flat = [(f, w) for f in sorted(log) for w in log[f]]
@@ -57,7 +99,8 @@ def compare(model, rows, frames):
     offset = first + (0 if log[first] else 1)
     bad, n, k = [], 0, 0
     for k in range(frames):
-        want = seq.frame()
+        want = seq.call(*later[offset + k]) if offset + k in later else []
+        want = want + seq.frame()
         got = log.get(offset + k, [])
         n += len(want)
         if want != got:
@@ -87,6 +130,7 @@ def main():
     ap.add_argument("--logs")
     ap.add_argument("--break", dest="spoil", action="store_true")
     ap.add_argument("--effects", action="store_true")
+    ap.add_argument("--mix", type=int, metavar="SEED", help="effects, pauses and fades over each song, at random moments")
     a = ap.parse_args()
     cfg = json.load(open(a.driver))
     rom = open(a.rom, "rb").read()
@@ -97,6 +141,7 @@ def main():
     failed = 0
     for n in numbers:
         frames = a.frames or songs.play(drv, n)["frames"] + 600
+        later = mixed(drv, cfg["effects"], frames, a.mix + n, cfg.get("samples", 0)) if a.mix is not None else []
         path = os.path.join(a.logs or ".", "%s%02X.chip" % ("fx" if a.effects else "song", n))
         if not (a.logs and os.path.exists(path)):
             player = player or songplay.Player(a.rom, cfg)
@@ -104,14 +149,14 @@ def main():
             if a.effects:
                 player.play(effect + n, 0, frames + 4, path, dac=False)
             else:
-                player.play(cfg.get("song", 0) + n, 0, frames + 4, path, dac=False)
+                player.play(cfg.get("song", 0) + n, 0, frames + 4, path, dac=False, later=later)
         rows = chiplog.read(path)
         for what, data in songs.spoiled(drv, n) if a.spoil else [("", rom)]:
             seq = songs.find(data).sequencer()
             start = seq.start_effect(n) if a.effects else seq.start(n)
             if a.effects:
                 start = player_silence(drv)
-            k, w, bad = compare((start, seq), rows, frames)
+            k, w, bad = compare((start, seq), rows, frames, later, [int(cfg.get("sample_call", "0"), 16)])
             failed += bool(bad)
             print("%02X %-30s %5d frames %6d writes: %s" % (n, what, k, w, "all the same" if not bad else
                                                              "%d frames differ; %s" % (len(bad), bad[0])), flush=True)
