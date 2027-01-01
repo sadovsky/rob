@@ -264,6 +264,8 @@ class Core:
                     raise RuntimeError("this hooked core has no Z80 hooks (%s): run genesis/build_core.sh again" % path)
                 tr.rob_z80_init.argtypes = [C.c_void_p, C.c_void_p]
                 tr.rob_z80_init(lib.rob_ptr(5), lib.rob_ptr(8))
+                tr.rob_chip_cycles.argtypes = [C.c_void_p]
+                tr.rob_chip_cycles(lib.rob_ptr(9))
                 tr.rob_z80_image.restype = C.c_void_p
                 tr.rob_z80_edges.argtypes = [C.POINTER(C.POINTER(C.c_uint32))]
                 tr.rob_z80_edges.restype = C.c_uint32

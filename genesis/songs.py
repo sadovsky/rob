@@ -23,8 +23,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mucom  # noqa: E402
+import smps  # noqa: E402
 
-FAMILIES = [mucom]
+FAMILIES = [mucom, smps]
 SEMI = ("C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-")
 
 
@@ -39,6 +40,8 @@ def find(rom):
 
 def spoiled(drv, n):
     """[(what, ROM)]: the ROM with one byte of song n changed, for testing the checker."""
+    if hasattr(drv, "spoiled"):
+        return drv.spoiled(n)
     song, out = drv.song(n), []
     for kind, field, by in (("note", 1, 1), ("note", 0, 1), ("volume", 0, 1)):
         for letter in ("A", "B", "C", "D", "H"):
@@ -175,7 +178,7 @@ def score(drv, n):
                 line = ""
             line = line + " " + word if line else "  " + word
         out.append(line)
-    if not song.is_effect() or drv.rom[song.tracks["C"][0]]:
+    if any(c["kind"] == "fm" and c["notes"] for c in p["channels"].values()):
         used = sorted({x[3] for c in p["channels"].values() if c["kind"] == "fm" for x in c["notes"]})
         out += ["", "Voices (25 bytes: detune/multiple, level, attack, decay, sustain rate, sustain/release, SSG-EG; feedback/algorithm)"]
         out += ["  %2d  %s" % (v, song.voice(v).hex(" ")) for v in used]

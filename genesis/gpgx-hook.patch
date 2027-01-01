@@ -2,7 +2,7 @@ diff --git a/core/debug/cpuhook.c b/core/debug/cpuhook.c
 index 1e58835..5e5953c 100644
 --- a/core/debug/cpuhook.c
 +++ b/core/debug/cpuhook.c
-@@ -50,4 +50,57 @@ void set_cpu_hook(void(*hook)(hook_type_t type, int width, unsigned int address,
+@@ -50,4 +50,58 @@ void set_cpu_hook(void(*hook)(hook_type_t type, int width, unsigned int address,
  	cpu_hook = hook;
  }
  
@@ -57,6 +57,7 @@ index 1e58835..5e5953c 100644
 +    case 6: return sram.sram;
 +    case 7: return cart.rom;
 +    case 8: return &zbank;
++    case 9: return &m68k.cycles;
 +  }
 +  return 0;
 +}

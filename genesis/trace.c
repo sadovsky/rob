@@ -412,6 +412,7 @@ static FILE *chipfile;
 static uint64_t chip_last;
 static uint64_t chip_clock;             /* master clocks up to the start of this frame */
 static uint32_t chip_count;
+static const int *chip_cycles;          /* the 68000's clock in this frame, if the core gives it */
 static int chip_dac = 1, chip_latch, chip_mailbox = -1;
 
 void rob_chip_hook(int who, int port, unsigned int cycles, unsigned int value)
@@ -427,16 +428,17 @@ void rob_chip_hook(int who, int port, unsigned int cycles, unsigned int value)
     chip_count++;
 }
 void rob_chip_frame(unsigned int cycles) { chip_clock += cycles; }
-/* The 68000 wrote a byte into Z80 RAM: the command mailbox goes into the log too, with the time of the write
- * before it (the hook does not know the clock). */
+/* The 68000 wrote a byte into Z80 RAM: the command mailbox goes into the log too, with its time. A core
+ * without the clock (built before rob_ptr 9): the time of the write before it. */
 static void chip_mail(uint32_t addr, uint32_t value)
 {
     ChipWrite w;
     if (!chipfile || (int)(addr & 0x1fff) != chip_mailbox) return;
-    w.clock = chip_last; w.pc = pc; w.port = 6; w.value = value; w.who = 0; w.image = cur < 0 ? 255 : cur;
+    w.clock = chip_cycles ? chip_clock + *chip_cycles : chip_last; w.pc = pc; w.port = 6; w.value = value; w.who = 0; w.image = cur < 0 ? 255 : cur;
     fwrite(&w, sizeof w, 1, chipfile);
     chip_count++;
 }
+void rob_chip_cycles(const int *at) { chip_cycles = at; }
 void rob_chip_options(int dac, int mailbox) { chip_dac = dac; chip_mailbox = mailbox; }
 int rob_chip_open(const char *path)
 {

@@ -15,6 +15,9 @@ driver.json says how the driver is called (68000 side):
      "setup": ["04000C"], "play": "040008", "frame": ["040000", "040004"],
      "song": 256, "mailbox": "1FFF"}
 
+A driver that has no such routine but a byte in work RAM for the next number has
+"request": "FF000A" and "stop": 227 (the number that silences all) in place of "play".
+
 "play" is called with the number in D0 and --d1 in D1. "boot": frames the game
 runs before the take-over. "song": what is added to a song number for songcheck.py. "mailbox": the Z80
 address that takes the number of a sample. "stub" / "stack": RAM the driver does not use.
@@ -33,6 +36,7 @@ from retro import Core  # noqa: E402
 # The line on which the frame routines are called. The line counter passes it once a frame on both kinds of
 # console; the vertical blank bit would not do, it is always set while the game has the picture off.
 LINE_OF_CALL = 0xC0
+FIRST = 6                                   # a driver with a "request" byte gets its number in this frame
 
 
 def stub(cfg, calls, at):
@@ -56,7 +60,7 @@ def stub(cfg, calls, at):
     put("clr.w   ($%08X).l" % call)
     put("move.l  ($%08X).l,d0" % (call + 2))
     put("move.l  ($%08X).l,d1" % (call + 6))
-    put("jsr     ($%08X).l" % int(cfg["play"], 16))
+    put("jsr     ($%08X).l" % int(cfg.get("play", "0"), 16))
     put("nop")
     put("nop")
     for r in cfg["frame"]:
@@ -83,7 +87,11 @@ class Player:
         md, cfg = self.md, self.cfg
         md.load(self.state)
         calls = [(int(r, 16), 0, 0) for r in cfg.get("setup", [])] if setup else []
-        calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
+        request = int(cfg["request"], 16) if "request" in cfg else None
+        if request is None:
+            calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
+        else:                               # silence first, then the number, each through the byte the game uses
+            later = [(0, cfg["stop"], 0), (FIRST, number, d1)] + list(later)
         at = int(cfg["stub"], 16)
         md.write(at - 12, bytes(12) + stub(cfg, calls, 0xFF0000 | at & 0xFFFF))
         later = {f: (number, d) for f, number, d in later}
@@ -96,7 +104,10 @@ class Player:
         while n < frames:
             if n in later:
                 number, d = later[n]
-                md.write(at - 12, b"\0\1" + number.to_bytes(4, "big") + d.to_bytes(4, "big"))
+                if request is not None:
+                    md.write(request, number & 0xFF)
+                else:
+                    md.write(at - 12, b"\0\1" + number.to_bytes(4, "big") + d.to_bytes(4, "big"))
             md.run(0)
             n += 1
             if until and until(md):

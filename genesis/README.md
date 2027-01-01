@@ -273,8 +273,8 @@ from the game, call its set-up and play routines, then its frame routine once
 a frame. The addresses come from a small JSON file; `songplay.py -h` has the
 form.
 
-**Songs (`songs.py`, `mucom.py`, `songcheck.py`).** A driver family is a
-module with the song format and a model of the sequencer. So far there is one,
+**Songs (`songs.py`, `mucom.py`, `smps.py`, `songcheck.py`).** A driver family is a
+module with the song format and a model of the sequencer. So far there are two. The first is
 `mucom.py`, for the driver that calls itself "Mucom-MD". `songs.py` writes
 scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
 writes beside the game's, frame by frame, and `--break` changes single notes,
@@ -287,6 +287,13 @@ on both FM channels and on the noise, voices, pauses, fades. Two rounds over
 all songs, 4,347,980 writes in 201,600 frames: all the same but for 46 frames, in
 each of which a drum falls on the moment a voice ends. The driver asks the Z80
 then, and our model only knows the length of the sample.
+
+`smps.py` is the second family: SMPS, Sega of Japan's driver, in the form that runs
+on the 68000, written from the driver's code in Golden Axe II (16 songs and 30
+effects, every write the same). Games of this family differ in details, so run
+`songcheck.py` before you trust a score from another one. This driver has no
+routine that takes a number; the game puts it into a byte of work RAM, which
+driver.json names as `"request"`.
 
 `mucom.py` was written from the driver's own code in the game. The driver's name
 and much of its command set point to

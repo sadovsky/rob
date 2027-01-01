@@ -29,12 +29,10 @@ import songs  # noqa: E402
 FRAME = chiplog.LINE * 262
 
 
-def frames_of(rows, calls=()):
+def frames_of(rows):
     """The writes of the 68000 in the log, per call of the frame routine: [[(chip, register, value)]].
-    A call starts on the line songplay.py waits for, and its writes follow at once. A command to the Z80 has the
-    time of the write before it (trace.c); one from an address in `calls`, which is where the "play" call gives
-    them, belongs to the writes that follow."""
-    out, early = {}, []
+    A call starts on the line songplay.py waits for, and its writes follow at once. """
+    out = {}
     for clock, chip, reg, value, who, pc in chiplog.registers(rows):
         f = (clock - (songplay.LINE_OF_CALL - 1) * chiplog.LINE) // FRAME
         if who:
@@ -43,12 +41,6 @@ def frames_of(rows, calls=()):
             reg = None
         elif chip == "mail":
             chip, value = "sample", value & 0x7F
-            if pc in calls:
-                early.append((chip, reg, value))
-                continue
-        if early:
-            out.setdefault(f, []).extend(early)
-            early = []
         out.setdefault(f, []).append((chip, reg, value))
     return out
 
@@ -83,11 +75,13 @@ def mixed(drv, effects, frames, seed, samples=0, voices=40):
     return out + [(frames - 400, 1, 0)]
 
 
-def compare(model, rows, frames, later=(), calls=()):
+def compare(model, rows, frames, later=()):
     """(frames compared, writes compared, [differences]). The model has been started; `rows` is the log."""
     later = {f: (number, d1) for f, number, d1 in later}
     start, seq = model
-    log = frames_of(rows, calls)
+    log = frames_of(rows)
+    if not start:                           # the number waits in a byte: the model's first frame has the start in it
+        return against(seq, log, songplay.FIRST, frames, later)
     # the last writes of the start, wherever they lie; the frame routine's follow, in this frame or the next
     tail = start[-20:]
     flat = [(f, w) for f in sorted(log) for w in log[f]]
@@ -96,7 +90,10 @@ def compare(model, rows, frames, later=(), calls=()):
         return 0, 0, ["the start of the song was not found in the log"]
     first = flat[at + len(tail) - 1][0]
     log[first] = [w for f, w in flat[at + len(tail):] if f == first]
-    offset = first + (0 if log[first] else 1)
+    return against(seq, log, first + (0 if log[first] else 1), frames, later)
+
+
+def against(seq, log, offset, frames, later):
     bad, n, k = [], 0, 0
     for k in range(frames):
         want = seq.call(*later[offset + k]) if offset + k in later else []
@@ -145,18 +142,18 @@ def main():
         path = os.path.join(a.logs or ".", "%s%02X.chip" % ("fx" if a.effects else "song", n))
         if not (a.logs and os.path.exists(path)):
             player = player or songplay.Player(a.rom, cfg)
-            effect = a.effects and cfg["effects"][drv.song(n).effect_kind()]
+            effect = a.effects and cfg.get("effects", {}).get(drv.song(n).effect_kind(), 0)
             if a.effects:
-                player.play(effect + n, 0, frames + 4, path, dac=False)
+                player.play(effect + n, 0, frames + 4 + songplay.FIRST, path, dac=False)
             else:
-                player.play(cfg.get("song", 0) + n, 0, frames + 4, path, dac=False, later=later)
+                player.play(cfg.get("song", 0) + n, 0, frames + 4 + songplay.FIRST, path, dac=False, later=later)
         rows = chiplog.read(path)
         for what, data in songs.spoiled(drv, n) if a.spoil else [("", rom)]:
             seq = songs.find(data).sequencer()
             start = seq.start_effect(n) if a.effects else seq.start(n)
-            if a.effects:
+            if a.effects and "request" not in cfg:
                 start = player_silence(drv)
-            k, w, bad = compare((start, seq), rows, frames, later, [int(cfg.get("sample_call", "0"), 16)])
+            k, w, bad = compare((start, seq), rows, frames, later)
             failed += bool(bad)
             print("%02X %-30s %5d frames %6d writes: %s" % (n, what, k, w, "all the same" if not bad else
                                                              "%d frames differ; %s" % (len(bad), bad[0])), flush=True)
