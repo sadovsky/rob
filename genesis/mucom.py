@@ -857,7 +857,7 @@ class Sequencer:
         self.t = -1
         self.no_loop = self.paused = self.fade_on = self.fade_back = self.fade_part = self.sample_busy = False
         self.priority, self.noise_owner = [0, 0, 0, 0], 0       # of effects on FM 2, FM 3, PSG 2 and the noise
-        self.stale = {}
+        self.stale, self.sample_left = {}, 0
         self.fade_every, self.fade_step, self.fade_end = 3, 2, 0x7E
 
     def put(self, chip, reg, value):
@@ -879,6 +879,7 @@ class Sequencer:
         self.tracks = [Track(self, song, letter, kind, ch, *song.tracks[letter]) for letter, kind, ch in CHANNELS]
         self.effects, self.paused, self.fade_on, self.fade_back, self.fade_part = [], False, False, False, False
         self.no_loop = self.sample_busy = False
+        self.sample_left = 0
         self.priority, self.noise_owner = [0, 0, 0, 0], 0
         return self.all_off() + [("fm", 0x22, 0)]
 
@@ -925,7 +926,8 @@ class Sequencer:
         elif kind == 2:                     # a voice or a hit: the drums of the song keep quiet until it is over
             i = n + 9
             smp = self.drv.samples()
-            self.sample_busy = len(smp.decode(i)) / smp.rate(i) * 59.9227 + .9     # looked at a tenth of a frame after the call
+            self.sample_left = len(smp.decode(i)) / smp.rate(i) * 59.9227 + .9     # looked at a tenth of a frame after the call
+            self.sample_busy = True
             return [("sample", 0, i + 1)]
         elif kind == 4 or kind == 7:
             song = self.drv.song(n)
@@ -955,11 +957,12 @@ class Sequencer:
     def frame(self):
         self.t += 1
         self.out = []
+        self.sample_left = max(self.sample_left - 1, 0)     # the Z80 plays on through a pause
         if not self.paused:
             for t in self.tracks:
                 t.frame()
-            if self.sample_busy:            # the driver looks at the end of every frame whether the Z80 is done
-                self.sample_busy = max(self.sample_busy - 1, 0)
+            if not self.sample_left:        # the driver looks at the end of every frame whether the Z80 is done
+                self.sample_busy = False
         for t in self.effects:
             t.frame()
         return self.out

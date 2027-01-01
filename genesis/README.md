@@ -284,9 +284,10 @@ each played alone, have the same writes in the same order. Of the changes, the
 unnoticed ones were volumes replaced before a note, and pitches of noise.
 `--mix SEED` plays what a game would do over a song, at random moments: effects
 on both FM channels and on the noise, voices, pauses, fades. Two rounds over
-all songs, 4,347,980 writes in 201,600 frames: all the same but for 46 frames, in
-each of which a drum falls on the moment a voice ends. The driver asks the Z80
-then, and our model only knows the length of the sample.
+all songs, 4,348,003 writes in 201,600 frames: all the same but for 19 frames, in
+each of which our model plays a drum and the game does not. In 18 of them a
+voice had ended one frame before by our count, while the Z80 was still at it: the
+driver asks the Z80, and our model only knows the length of the sample.
 
 `smps.py` is the second family: SMPS, Sega of Japan's driver, in the form that runs
 on the 68000, written from the driver's code in Golden Axe II (16 songs and 30
