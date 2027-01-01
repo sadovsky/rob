@@ -31,6 +31,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chiplog  # noqa: E402
 import lab  # noqa: E402
+import gems  # noqa: E402
 import smps  # noqa: E402
 import songplay  # noqa: E402
 import z80trace  # noqa: E402
@@ -65,8 +66,34 @@ def entries(cfg):
         if isinstance(c, str):
             out[int(c, 16)] = None
         else:
-            out[int(c["at"], 16)] = (int(c["table"], 16), c.get("step", 1))
+            out[int(c["at"], 16)] = (int(c["table"], 16), c.get("step", 1)) if "table" in c else None
     return out
+
+
+def stacked(cfg):
+    """The routines of a C program: their number is the last long put on the stack."""
+    return {int(c["at"], 16) for c in cfg.get("calls", []) if not isinstance(c, str) and c.get("stack")}
+
+
+def pushed(rows, i, size):
+    """The constant a call in row i gets on the stack, or None."""
+    wanted = None                               # the register whose value is looked for
+    for b in range(i - 1, max(-1, i - 1 - BACK), -1):
+        o, _, r = rows[b][3].partition(" ")
+        o, r = o.split(".")[0], r.strip()
+        if rows[b][2][0] != "c" or o in ("rts", "jmp", "bra", "rte", "jsr", "bsr"):
+            return None
+        if wanted is None and o == "pea":
+            m = re.match(r"\(?\$([0-9A-Fa-f]+)\)?(\.[wl])?$", r)
+            return int(m[1], 16) & size if m else None
+        if wanted is None and o == "move" and r.endswith(("-(sp)", "-(a7)", ",(sp)", ",(a7)")):
+            r = r.rpartition(",")[0]
+            if not re.match(r"d\d$", r):
+                return constant(r, size)
+            wanted = r
+        elif wanted and r.endswith("," + wanted) or wanted and r == wanted:
+            return constant(r.rpartition(",")[0], size) if o in ("move", "moveq") else None
+    return None
 
 
 def through(rom, entry, value):
@@ -102,8 +129,10 @@ def callers(listing, cfg, rom=b""):
         op, _, rest = text.partition(" ")
         rest = rest.strip()
         if op.split(".")[0] in ("jsr", "bsr", "jmp", "bra") and calls and address(rest, by_name) in calls:
-            value = None
-            for b in range(i - 1, max(-1, i - 1 - BACK), -1):
+            value, stack = None, address(rest, by_name) in stacked(cfg)
+            if stack:
+                value = pushed(rows, i, size)
+            for b in range(i - 1, max(-1, i - 1 - BACK), -1) if not stack else ():
                 o, _, r = rows[b][3].partition(" ")
                 r = r.strip()
                 if rows[b][2][0] != "c" or o.split(".")[0] in ("rts", "jmp", "bra", "rte"):
@@ -131,16 +160,29 @@ def callers(listing, cfg, rom=b""):
 def played(rom, cfg, script, old=None):
     md = Core(rom, trace=True)
     calls, data = entries(cfg), open(rom, "rb").read()
-    for a in () if "request" in cfg else calls:         # the byte sees every start once, a routine may pass it on to another
+    ring = [int(x, 16) for x in cfg["ring"]] if "ring" in cfg else None      # of commands in the Z80's memory, and its index
+    for a in () if "request" in cfg or ring else calls:         # the byte sees every start once, a routine may pass it on to another
         md.watch(a, None, "x")
     if "request" in cfg:
         r = int(cfg["request"], 16)
         md.watch(r, r + cfg.get("request_bytes", 1) - 1, "w")
     out, wide = dict(old or {}), any(int(hi, 16) > 0xFF for _, _, hi in cfg["ranges"])
-    frame = [0]
+    frame, place = [0], [None]
 
     def each(md):
         frame[0] += 1
+        if ring:                                # GEMS: FF, 10, number
+            z = md.area("zram", 0x2000)
+            new = z[ring[1]] & 63
+            got = bytes(z[ring[0] + (place[0] + i) % 64] for i in range((new - place[0]) % 64)) if place[0] is not None else b""
+            at = got.find(b"\xff\x10")
+            while 0 <= at < len(got) - 2:
+                row = out.setdefault("%X" % got[at + 2], {"times": 0, "first": frame[0], "from": []})
+                row["times"] += 1
+                at = got.find(b"\xff\x10", at + 3)
+            # a command cut off by the end of the frame is read again with the next
+            cut = got.rfind(b"\xff", -2) if len(got) > 1 else 0 if got == b"\xff" else -1
+            place[0] = (new - (len(got) - cut if cut >= 0 else 0)) % 64
         for e in md.events():
             if e.type == "x":
                 v = [through(data, calls[e.pc], e.regs[0] & (0xFFFF if wide else 0xFF))]
@@ -169,7 +211,8 @@ def attempt(rom, cfg, frames, z80=None):
             out["%X" % n] = {
                 "keys": sum(1 for r in rows if r[1] == "fm" and r[2] == 0x28 and r[3] & 0xF0),
                 "psg": sum(1 for r in rows if r[1] == "psg" and r[3] & 0x90 == 0x90 and r[3] & 15 < 15),
-                "samples": sum(1 for r in rows if r[1] == "mail")}
+                # without a mailbox: how often the sample channel was switched on
+                "samples": sum(1 for r in rows if (r[1] == "mail" if "mailbox" in cfg else r[1] == "fm" and r[2] == 0x2B and r[3] & 0x80))}
     if z80:
         z80trace.save(z80, p.md)
     return out
@@ -236,9 +279,10 @@ def main():
     ap.add_argument("--frames", type=int, default=240)
     a = ap.parse_args()
     if a.what == "driver":
-        cfg = smps.driver_file(open(a.file, "rb").read())
+        data = open(a.file, "rb").read()
+        cfg = smps.driver_file(data) or gems.driver_file(data)
         if not cfg:
-            sys.exit("This is not SMPS on the 68000 as we know it. drivers.py may name the family.")
+            sys.exit("Neither SMPS on the 68000 nor GEMS as we know them. drivers.py may name the family.")
         print(json.dumps(cfg, indent=1))
         return save(a.out, cfg) if a.out else None
     if a.what == "section":

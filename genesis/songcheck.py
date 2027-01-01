@@ -134,6 +134,8 @@ def main():
     drv = songs.find(rom)
     numbers = [int(x, 0) for x in a.songs.split(",")] if a.songs else \
         [n for n in drv.numbers() if drv.song(n).is_effect() == a.effects]
+    if getattr(drv, "on_z80", False):
+        return check_z80(a, cfg, drv, rom, numbers)
     player = None
     failed = 0
     for n in numbers:
@@ -160,6 +162,109 @@ def main():
         if not a.logs:
             os.remove(path)
     print("%d of %d without a difference" % (len(numbers) - failed, len(numbers)) if not a.spoil else "%d changes noticed" % failed)
+    return 0 if a.spoil else bool(failed)
+
+
+PACE = 0x27                                 # written for every value of a sample: the timer, not the music
+EARLY, LATE = 0, 10                         # frames
+
+
+def compare_z80(model, rows, first, frames, silenced=None):
+    """A driver that runs on the Z80 by itself: every write in its order, and none EARLY or LATE frames off its place
+    in the model, which needs no time for anything. (writes, samples, [differences], [offsets in frames]).
+
+    Two things depend on how busy the Z80 is, and no model of frames can tell them: when a sample ends, and how many
+    vertical blanks pass during a tick. Both are taken from the game; model() gives a model that knows the clock.
+    A planted error shows that this does not cover up wrong notes (--break)."""
+    got, hits, ends, start = [], [], [], first
+    for clock, chip, reg, value, who, pc in chiplog.registers(rows):
+        t = clock / FRAME - start
+        if not who or chip not in ("fm", "psg") or t < 0 or t >= frames or chip == "fm" and reg == PACE:
+            continue
+        if chip == "fm" and reg == 0x2A:
+            if hits:
+                hits[-1].append(value)
+            continue
+        if chip == "fm" and reg == 0x2B:
+            if value:
+                hits.append([])
+            elif pc != silenced:
+                ends.append([len(got), t, .1])
+        got.append((t, chip, reg if chip == "fm" else None, value))
+    best, tries = None, 0
+    while True:
+        seq = model()
+        seq.sample_ends, seq.times = [tuple(e) for e in ends], [x[0] for x in got]
+        want = []
+        while seq.t < frames - 1:
+            writes = seq.frame()
+            want += [(seq.t,) + w for w in writes]
+        k = next((i for i, (x, y) in enumerate(zip(want, got)) if x[1:] != y[1:]), min(len(want), len(got)))
+        if best and k <= best[0]:
+            k, want, seq = best                         # the change did not help
+            break
+        best, tries = (k, want, seq), tries + 1
+        near = [e for e in ends if e[0] <= k]
+        if not near or k >= min(len(want), len(got)):
+            break
+        if near[-1][0] == k:                            # the tick it ended in began a frame or more before
+            near[-1][1:] = [want[k][0] + .5, 1]
+        else:                                           # before this tick's countdown, not after it, or the reverse
+            near[-1][2] = .1 if near[-1][2] == 1 else 1
+    offsets, bad = [y[0] - x[0] for x, y in zip(want[:k], got[:k])], []
+    # at the end of the log the last writes may fall on either side
+    if k < min(len(want), len(got)) or any(x[0] < frames - LATE for x in want[k:] + got[k:]):
+        bad.append("write %d: model %s, game %s" % ((k,) + tuple(
+            _word([x[k][1:]], 0) + " in frame %d" % x[k][0] if k < len(x) else "nothing" for x in (want, got))))
+    off = [want[i][0] for i, x in enumerate(offsets) if not -EARLY < x < LATE]
+    if off:
+        bad.append("%d writes out of time, the first in frame %d" % (len(off), off[0]))
+    if seq.odd:
+        bad.append("the clock moved by no known tempo in %d frames, the first %d" % (len(seq.odd), seq.odd[0]))
+    for i, (data, h) in enumerate(zip(hits, seq.played)):
+        j = next((j for j, x in enumerate(data) if x != h[j % len(h)]), None) if h else None
+        if j is not None:
+            bad.append("sample %d: value %d is %02X, in the ROM %02X" % (i, j, data[j], h[j % len(h)]))
+    return k, hits, bad, offsets, len(ends), tries - 1
+
+
+def check_z80(a, cfg, drv, rom, numbers):
+    player, failed, tried, observe = None, 0, 0, drv.sequencer().observe
+    for n in numbers:
+        frames = a.frames or min(songs.play(drv, n)["frames"] + 600, 60 * 60 * 10)
+        path = os.path.join(a.logs or ".", "%s%02X.chip" % ("fx" if a.effects else "song", n))
+        if not (a.logs and os.path.exists(path) and os.path.exists(path + ".z80")):
+            player = player or songplay.Player(a.rom, cfg)
+            seen = []
+
+            def watch(md):
+                seen.append(md.area("zram", 0x2000))
+                if len(seen) > songplay.FIRST:
+                    seen[-1] = bytes((observe(seen[-1]),))
+            player.play(n, 0, frames + 4 + songplay.FIRST, path, until=watch)
+            with open(path + ".z80", "wb") as f:        # the memory of the Z80 just before the call, then a byte a frame
+                f.write(seen[songplay.FIRST - 1] + b"".join(seen[songplay.FIRST:]))
+        rows, memory = chiplog.read(path), open(path + ".z80", "rb").read()
+        for what, data in songs.spoiled(drv, n) if a.spoil else [("", rom)]:
+            def model():
+                seq = songs.find(data).sequencer()
+                seq.adopt(memory[:0x2000])
+                seq.observed = memory[0x2000:]
+                seq.frame()         # a frame of the emulator begins with the vertical blank, the call comes at its end
+                seq.start(n)
+                return seq
+            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.silenced)
+            failed += bool(bad)
+            tried += 1
+            offsets.sort()
+            print("%02X %-32s %5d frames %6d writes %4d samples (%d ends, %d placed by trying): %s; %s" % (
+                n, what, frames, count, len(hits), ends, placed, "offsets %.2f to %.2f, middle %.2f" % (
+                    offsets[0], offsets[-1], offsets[len(offsets) // 2]) if offsets else "no offsets",
+                ("all the same" if count else "silent in both") if not bad else "%d differences; %s" % (len(bad), "; ".join(bad[:3]))), flush=True)
+        if not a.logs:
+            os.remove(path)
+            os.remove(path + ".z80")
+    print("%d of %d changes noticed" % (failed, tried) if a.spoil else "%d of %d without a difference" % (tried - failed, tried))
     return 0 if a.spoil else bool(failed)
 
 

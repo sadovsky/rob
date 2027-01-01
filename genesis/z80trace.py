@@ -159,7 +159,7 @@ def merge(old, new):
         h["changed"] = sorted(set(h["changed"]) | set(g["changed"]))
         h["edges"] = [list(e) for e in sorted(set(map(tuple, h["edges"])) | set(map(tuple, g["edges"])))]
         for key in ("read", "written"):
-            h[key] = runs(dict(spread(g[key]), **{a: v for a, v in spread(h[key]).items()}))
+            h[key] = runs({**spread(g[key]), **spread(h[key])})
         for key in ("side_r", "side_w"):
             got = spread(h[key])
             for a, who in spread(g[key]).items():

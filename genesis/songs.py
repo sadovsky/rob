@@ -22,10 +22,11 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gems  # noqa: E402
 import mucom  # noqa: E402
 import smps  # noqa: E402
 
-FAMILIES = [mucom, smps]
+FAMILIES = [mucom, smps, gems]
 SEMI = ("C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-")
 
 
@@ -164,9 +165,9 @@ def score(drv, n):
             elif what == "rest":
                 word = "r:%d" % v[0]
             elif what == "repeat":
-                word, depth = "[", depth + 1
+                word, depth = "[%d" % v[0] if v else "[", depth + 1     # some drivers store the count here, some at the end
             elif what == "end repeat":
-                word, depth = "]%d" % v[1], depth - 1
+                word, depth = "]%d" % v[1] if v else "]", depth - 1
             elif what == "break":
                 word = "/"
             elif what == "tie":
@@ -180,7 +181,8 @@ def score(drv, n):
         out.append(line)
     if any(c["kind"] == "fm" and c["notes"] for c in p["channels"].values()):
         used = sorted({x[3] for c in p["channels"].values() if c["kind"] == "fm" for x in c["notes"]})
-        out += ["", "Voices (25 bytes: detune/multiple, level, attack, decay, sustain rate, sustain/release, SSG-EG; feedback/algorithm)"]
+        out += ["", getattr(drv, "voice_layout", "Voices (25 bytes: detune/multiple, level, attack, decay, sustain rate, sustain/release, "
+                            "SSG-EG; feedback/algorithm)")]
         out += ["  %2d  %s" % (v, song.voice(v).hex(" ")) for v in used]
     return "\n".join(out) + "\n"
 

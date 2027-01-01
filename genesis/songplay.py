@@ -55,6 +55,7 @@ def stub(cfg, calls, at):
         put("jsr     ($%08X).l" % routine)
         put("addq.l  #4,sp" if cfg.get("stack_argument") else "nop")
     put("move    #$2700,sr")
+    put("move.w  #$8004,($C00004).l")        # a game may have frozen the line counter
     for routine, d0, d1 in calls:
         put("move.l  #$%08X,d0" % d0)
         put("move.l  #$%08X,d1" % d1)
@@ -96,7 +97,9 @@ class Player:
         md.load(self.state)
         calls = [(int(r, 16), 0, 0) for r in cfg.get("setup", [])] if setup else []
         request = int(cfg["request"], 16) if "request" in cfg else None
-        if request is None:
+        if not cfg["frame"]:                # all on the Z80: started while it runs, as the game does
+            later = [(FIRST, number, d1)] + list(later)
+        elif request is None:
             calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
         else:                               # silence first, then the number, each through the byte the game uses
             later = [(0, cfg["stop"], 0), (FIRST, number, d1)] + list(later)
