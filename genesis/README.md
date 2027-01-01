@@ -286,8 +286,8 @@ unnoticed ones were volumes replaced before a note, and pitches of noise.
 on both FM channels and on the noise, voices, pauses, fades. Two rounds over
 all songs, 4,348,003 writes in 201,600 frames: all the same but for 19 frames, in
 each of which our model plays a drum and the game does not. In 18 of them a
-voice had ended one frame before by our count, while the Z80 was still at it: the
-driver asks the Z80, and our model only knows the length of the sample.
+voice had ended one frame before by our count; probably the Z80 was still at it (the
+driver asks the Z80, our model only knows the length of the sample). Not proven.
 
 `smps.py` is the second family: SMPS, Sega of Japan's driver, in the form that runs
 on the 68000, written from the driver's code in Golden Axe II (16 songs and 30
