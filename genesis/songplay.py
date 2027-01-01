@@ -81,6 +81,11 @@ def stub(cfg, calls, at):
     return bytes(out)
 
 
+def first(cfg):
+    """The frame in which play() starts the number: at once, or later where the set-up has to take effect before."""
+    return FIRST if "request" in cfg or not cfg["frame"] else 0
+
+
 class Player:
     """The game booted once; play() starts from there each time."""
 

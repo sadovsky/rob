@@ -203,11 +203,12 @@ def played(rom, cfg, script, old=None):
 def attempt(rom, cfg, frames, z80=None):
     """{number: {"keys", "psg", "samples"}}: what the chips get when the number is played alone."""
     p, out = songplay.Player(rom, cfg), {}
+    start = max(songplay.first(cfg) - 1, 0) * chiplog.LINE * 262      # what came before is the game's own sound
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, "log.chip")
         for kind, n in numbers(cfg):
             p.play(n, 0, frames, log, dac=False)
-            rows = [r for r in chiplog.registers(chiplog.read(log)) if r[0] > (songplay.FIRST - 1) * chiplog.LINE * 262]
+            rows = [r for r in chiplog.registers(chiplog.read(log)) if r[0] >= start]
             out["%X" % n] = {
                 "keys": sum(1 for r in rows if r[1] == "fm" and r[2] == 0x28 and r[3] & 0xF0),
                 "psg": sum(1 for r in rows if r[1] == "psg" and r[3] & 0x90 == 0x90 and r[3] & 15 < 15),
