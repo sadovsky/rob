@@ -298,7 +298,7 @@ driver.json names as `"request"`.
 
 `gems.py` is the third: GEMS, the driver of many American games, written from
 the program the Z80 runs in Earthworm Jim. The same program, byte for byte, is in
-18 of the 36 GEMS games we have; `find` refuses the other versions. Here the Z80 does
+18 of the 36 GEMS games we have; an older one, in Kid Chameleon, is known too, and `find` refuses the others. Here the Z80 does
 everything, so `songcheck.py` compares every write in its order, and the time only
 to within ten frames. Two things are taken from the game's log, because they
 depend on how busy the Z80 is: when a sample ends, and how many frames pass during
@@ -312,11 +312,17 @@ noticed. The others are 334 lengths, mostly the wait at the end of a short sound
 20 pitches the chip never gets (noise, and voices with four pitches of their own)
 and 4 patches replaced or dropped before a note.
 Not covered: the commands sustain, mute, jump, store, if, and pause from inside a
-song, which none of these songs uses; the 68000's other commands (pause, fades, single notes), two things
+song, which none of these songs uses (Kid Chameleon's use mute); the 68000's other commands (pause, fades, single notes), two things
 playing at once, and games whose program differs. That this format's tables are
 called patches, envelopes, sequences and samples is known from
 [GEMS](https://github.com/realmonster/GEMS) by realmonster and
 [GEMSPlay](https://github.com/ValleyBell/GEMSPlay) by ValleyBell; no code was taken.
+
+For the older program the log also notes when the Z80 writes its clock
+(`chip_log(watch=...)`), so the order of its work is known and nothing is found by
+trying. Kid Chameleon's 104 numbers, 708,668 writes and 1,220 samples, are all the same
+(one number is silent in both). Of 245 planted changes 222 are noticed; the other 23
+are pitches of noise and samples, and notes of a channel that the song itself mutes.
 
 `mucom.py` was written from the driver's own code in the game. The driver's name
 and much of its command set point to

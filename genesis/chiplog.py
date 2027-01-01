@@ -11,7 +11,8 @@
 A log is a row of 16-byte records: clock (u64, master clocks of the console
 since the log began), program counter (u32), port (0-3: $A04000-$A04003 of the
 YM2612, 4: the PSG at $C00011, 5: the YM2612 was reset, 6: the
-68000 wrote a command for the sample player into Z80 RAM), value, who (0 the
+68000 wrote a command for the sample player into Z80 RAM, 7 and 8: the Z80
+wrote the first or second byte of a watched word of its RAM), value, who (0 the
 68000, 1 the Z80), and the number of the Z80 program (z80trace.py). A frame is
 262 lines (313 on a PAL console) of 3420 clocks.
 
@@ -64,6 +65,8 @@ def registers(rows):
             yield clock, "psg", psg if value & 0x80 else psg | 8, value, who, pc
         elif port == 6:
             yield clock, "mail", 0, value, who, pc
+        elif port in (7, 8):
+            yield clock, "watch", port - 7, value, who, pc
         else:
             yield clock, "reset", 0, 0, who, pc
 
@@ -72,6 +75,8 @@ def reg_name(chip, reg, value):
     """A register write in words."""
     if chip == "reset":
         return "YM2612 reset"
+    if chip == "watch":
+        return "the Z80 wrote %02X to the watched %s byte" % (value, ("first", "second")[reg])
     if chip == "mail":
         return "command %02X for the Z80" % value
     if chip == "psg":

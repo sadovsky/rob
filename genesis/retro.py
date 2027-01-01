@@ -504,16 +504,18 @@ class Core:
         """Per byte of the 68000's RAM: 1 read, 2 written by the Z80."""
         return C.string_at(self.tr.rob_z80_work(), 0x10000)
 
-    def chip_log(self, path, dac=True, mailbox=None):
+    def chip_log(self, path, dac=True, mailbox=None, watch=None):
         """Write every write to the YM2612 and the PSG into this file from now on; None ends it.
         Records of 16 bytes: clock (u64, master clocks from here), pc (u32), port (0-3 YM2612, 4 PSG,
-        5 YM2612 reset, 6 the 68000 wrote to the Z80 address `mailbox`), value, who (0 68000, 1 Z80), Z80 image. dac=False leaves
-        the samples out that the Z80 streams. chiplog.py reads it."""
+        5 YM2612 reset, 6 the 68000 wrote to the Z80 address `mailbox`), value, who (0 68000, 1 Z80), Z80 image. watch = a word in
+        the Z80's RAM: its writes by the Z80 are ports 7 and 8 (needs z80=True). dac=False leaves the samples out
+        that the Z80 streams. chiplog.py reads it."""
         if not hasattr(self.lib, "rob_set_chip_hooks"):
             raise RuntimeError("this hooked core has no chip hooks: run genesis/build_core.sh again")
         self.lib.rob_set_chip_hooks.argtypes = [C.c_void_p, C.c_void_p]
         self.tr.rob_chip_open.argtypes = [C.c_char_p]
         self.tr.rob_chip_options(int(dac), -1 if mailbox is None else mailbox)
+        self.tr.rob_chip_watch(-1 if watch is None else watch)
         if not self.tr.rob_chip_open(path.encode() if path else None) and path:
             raise RuntimeError("cannot write %s" % path)
         self.lib.rob_set_chip_hooks(*((C.cast(f, C.c_void_p) for f in (self.tr.rob_chip_hook, self.tr.rob_chip_frame))

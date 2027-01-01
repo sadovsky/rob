@@ -99,6 +99,7 @@ static void check_watch(int type, int width, uint32_t addr, uint32_t value)
 
 static void z80_side(int write, int width, uint32_t addr);
 static void chip_mail(uint32_t addr, uint32_t value);
+static void chip_watched(unsigned int a, unsigned int v);
 
 void rob_hook(int type, int width, unsigned int addr, unsigned int value)
 {
@@ -345,7 +346,7 @@ void rob_z80_exec_hook(unsigned int a)
 void rob_z80_mem_hook(int type, unsigned int a, unsigned int v)
 {
     Image *g = cur < 0 ? 0 : images[cur];
-    (void)v;
+    if (type == 4) chip_watched(a, v);
     if (a < 0x4000) {
         if (!g) return;
         a &= 0x1fff;
@@ -413,7 +414,7 @@ static uint64_t chip_last;
 static uint64_t chip_clock;             /* master clocks up to the start of this frame */
 static uint32_t chip_count;
 static const int *chip_cycles;          /* the 68000's clock in this frame, if the core gives it */
-static int chip_dac = 1, chip_latch, chip_mailbox = -1;
+static int chip_dac = 1, chip_latch, chip_mailbox = -1, chip_watch = -1;
 
 void rob_chip_hook(int who, int port, unsigned int cycles, unsigned int value)
 {
@@ -440,6 +441,18 @@ static void chip_mail(uint32_t addr, uint32_t value)
 }
 void rob_chip_cycles(const int *at) { chip_cycles = at; }
 void rob_chip_options(int dac, int mailbox) { chip_dac = dac; chip_mailbox = mailbox; }
+
+/* A word in the Z80's RAM whose writes by the Z80 go into the log as well, such as the driver's clock. The time is
+ * the 68000's, so right to about a line; the place among the chip writes is exact. */
+void rob_chip_watch(int at) { chip_watch = at; }
+static void chip_watched(unsigned int a, unsigned int v)
+{
+    ChipWrite w;
+    if (!chipfile || chip_watch < 0 || a >= 0x4000 || ((a - chip_watch) & 0x1fff) > 1) return;
+    w.clock = chip_cycles ? chip_clock + *chip_cycles : chip_last; w.pc = zpc; w.port = 7 + ((a - chip_watch) & 1); w.value = v; w.who = 1; w.image = cur < 0 ? 255 : cur;
+    fwrite(&w, sizeof w, 1, chipfile);
+    chip_count++;
+}
 int rob_chip_open(const char *path)
 {
     if (chipfile) fclose(chipfile);

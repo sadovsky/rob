@@ -90,7 +90,7 @@ class Player:
         self.md.run(0, cfg.get("boot", 300))
         self.state = self.md.save()
 
-    def play(self, number, d1=0, frames=3600, log=None, before=(), until=None, setup=True, dac=True, later=()):
+    def play(self, number, d1=0, frames=3600, log=None, before=(), until=None, setup=True, dac=True, later=(), watch=None):
         """Play `number`; `before` = [(number, d1)] started first. until(md) ends it early. Returns the frames run.
         later = [(frame, number, d1)]: calls made while it plays."""
         md, cfg = self.md, self.cfg
@@ -110,7 +110,7 @@ class Player:
         md.set_reg("sr", 0x2700)
         md.set_reg("pc", 0xFF0000 | at & 0xFFFF)
         if log:
-            md.chip_log(log, dac=dac, mailbox=int(cfg["mailbox"], 16) if "mailbox" in cfg else None)
+            md.chip_log(log, dac=dac, mailbox=int(cfg["mailbox"], 16) if "mailbox" in cfg else None, watch=watch)
         n = 0
         while n < frames:
             if n in later:
