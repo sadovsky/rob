@@ -312,7 +312,7 @@ the Z80 writes its clock (`chip_log(watch=...)`); logs made before that have to 
 Ten games are compared with logs made by this version: Toy Story, Vectorman 1 and 2, Taz in
 Escape from Mars, Donald in Maui Mallard (a 50 Hz game), Earthworm Jim, Kid Chameleon,
 Shadowrun, ToeJam & Earl in Panic on Funkotron and Aladdin. Of their 1,263 songs and effects
-1,262 have no difference; number 28 of Donald in Maui Mallard goes another way after 57
+1,262 have no difference; number 28 of Donald in Maui Mallard goes another way after 68
 seconds, and we don't know why. The others
 with a known program were not all tried: run `songcheck.py` on yours. The two later versions
 have a flaw that the model copies: every noise takes the third tone channel away, also those that do
