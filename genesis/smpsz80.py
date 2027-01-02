@@ -378,7 +378,7 @@ class Sequencer:
         self.out, self.events, self.t, self.odd = [], [], -1, []
         self.all = {DRUM + SIZE * i: Track(self, DRUM + SIZE * i) for i in range(18)}
         self.first_buffer, self.played, self.played_loop = bytes(256), [], []
-        self.times = self.sample_ends = self.observed = self.turns = None
+        self.sample_ends = self.turns = None
         self.done, self.ready, self.iy, self.clocks = 0, False, 0, [0., 0.]
 
     def adopt(self, memory):
@@ -390,7 +390,6 @@ class Sequencer:
         if bank != self.drv.bank:
             self.odd.append(0)
 
-    observe = staticmethod(lambda memory: 0)
 
     @property
     def tracks(self):

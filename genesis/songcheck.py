@@ -168,19 +168,20 @@ def main():
 LATE = 10                                   # frames
 
 
-def compare_z80(model, rows, first, frames, silenced=None, turn=None, pace=None, early=0, opening=()):
+def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, early=0, opening=(), lines=262):
     """A driver that runs on the Z80 by itself: every write in its order, and none `early` or LATE frames off its place
     in the model, which needs no time for anything. (writes, samples, [differences], [offsets in frames]).
 
     Two things depend on how busy the Z80 is, and no model of frames can tell them: when a sample ends, and how many
-    vertical blanks pass during a tick. Both are taken from the game; model() gives a model that knows the clock.
-    turn: what the driver's writes to the watched word of its RAM mean, if the log has them, so the order of its work is
-    known. pace: a register that only times the samples and is left out. opening: the registers a pass begins with.
+    vertical blanks pass during a tick. Both are taken from the game.
+    turn: what the driver's writes to the watched word of its RAM mean; they tell the order of its work.
+    pace: a register that only times the samples and is left out. opening: the registers a pass begins with.
+    lines: of a frame, 313 at 50 Hz.
     A planted error shows that this does not cover up wrong notes (--break)."""
     got, hits, ends, start, events, low = [], [], [], first, [], False
     opening = set(opening) if any(x[1] == "fm" and x[2] in opening for x in chiplog.registers(rows)) else ()
     for clock, chip, reg, value, who, pc in chiplog.registers(rows):
-        t = clock / FRAME - start
+        t = clock / (chiplog.LINE * lines) - start
         if opening and t >= 0:                          # the first frame may begin in the middle of a pass
             if chip != "fm" or reg not in opening:
                 continue
@@ -201,12 +202,12 @@ def compare_z80(model, rows, first, frames, silenced=None, turn=None, pace=None,
             if value:
                 hits.append([])
             elif pc != silenced:
-                ends.append([len(got), len(events) if turn else t, .1])
+                ends.append([len(got), len(events), .1])
         got.append((t, chip, reg if chip == "fm" else None, value))
     best, tries = None, 0
     while True:
         seq = model(events)
-        seq.sample_ends, seq.times = [tuple(e) for e in ends], [x[0] for x in got]
+        seq.sample_ends = [tuple(e) for e in ends]
         want = [(seq.t,) + w for w in seq.before]
         while seq.t < frames - 1:
             writes = seq.frame()
@@ -219,10 +220,7 @@ def compare_z80(model, rows, first, frames, silenced=None, turn=None, pace=None,
         near = [e for e in ends if e[0] <= k]
         if not near or k >= min(len(want), len(got)):
             break
-        if near[-1][0] == k and not turn:                            # the tick it ended in began a frame or more before
-            near[-1][1:] = [want[k][0] + .5, 1]
-        else:                                           # before this tick's countdown, not after it, or the reverse
-            near[-1][2] = .1 if near[-1][2] == 1 else 1
+        near[-1][2] = .1 if near[-1][2] == 1 else 1     # before this tick's countdown, not after it, or the reverse
     offsets, bad = [y[0] - x[0] for x, y in zip(want[:k], got[:k])], []
     # at the end of the log the last writes may fall on either side
     if k < min(len(want), len(got)) or any(x[0] < frames - LATE for x in want[k:] + got[k:]):
@@ -248,8 +246,8 @@ def streamed(data, rom, loop, buffer):
     at, size = 0, len(rom)
 
     def block(k):
-        if loop:
-            return bytes(rom[(128 * k + i) % size] for i in range(128))
+        if loop:                                        # the last `loop` bytes come again and again
+            return bytes(rom[p if p < size else size - loop + (p - size) % loop] for p in range(128 * k, 128 * k + 128))
         return rom[128 * k:128 * k + 128]
     for b in range(0, len(data), 128):
         got, half = data[b:b + 128], (b >> 7) & 1
@@ -278,28 +276,30 @@ def streamed(data, rom, loop, buffer):
 
 
 def check_z80(a, cfg, drv, rom, numbers):
-    player, failed, tried, observe = None, 0, 0, drv.sequencer().observe
+    player, failed, tried = None, 0, 0
     for n in numbers:
         frames = a.frames or min(songs.play(drv, n)["frames"] + 600, 60 * 60 * 10)
         path = os.path.join(a.logs or ".", "%s%02X.chip" % ("fx" if a.effects else "song", n))
         if not (a.logs and os.path.exists(path) and os.path.exists(path + ".z80")):
             player = player or songplay.Player(a.rom, cfg)
-            seen = []
+            seen, ticks, lines = [], [], [262]
 
             def watch(md):
-                seen.append(md.area("zram", 0x2000))
-                if len(seen) > songplay.FIRST:
-                    seen[-1] = bytes((observe(seen[-1]),))
+                if len(ticks) < 9:
+                    ticks.append(md.chip_clock()[1])
+                    if len(ticks) == 9:
+                        lines[0] = round((ticks[8] - ticks[0]) / 8 / chiplog.LINE)
+                if len(seen) < songplay.FIRST:
+                    seen.append(md.area("zram", 0x2000))
             player.play(n, 0, frames + 4 + songplay.FIRST, path, until=watch, watch=drv.watch)
-            with open(path + ".z80", "wb") as f:        # the memory of the Z80 just before the call, then a byte a frame
-                f.write(seen[songplay.FIRST - 1] + b"".join(seen[songplay.FIRST:]))
+            with open(path + ".z80", "wb") as f:        # the memory of the Z80 just before the call, and the lines of a frame
+                f.write(seen[-1] + lines[0].to_bytes(2, "big"))
         rows, memory = chiplog.read(path), open(path + ".z80", "rb").read()
         for what, data in songs.spoiled(drv, n) if a.spoil else [("", rom)]:
             def model(events):
                 seq = songs.find(data).sequencer()
                 seq.adopt(memory[:0x2000])
-                seq.observed = memory[0x2000:]
-                seq.turns = events if drv.watch is not None else None
+                seq.turns = events
                 # a frame of the emulator begins with the vertical blank, the call comes at its end
                 if drv.asks:        # the number waits until the driver's work, whose order is known, comes to it
                     seq.start(n)
@@ -307,7 +307,7 @@ def check_z80(a, cfg, drv, rom, numbers):
                 if not drv.asks:
                     seq.start(n)
                 return seq
-            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.silenced, drv.turn if drv.watch is not None else None, drv.pace, drv.early, drv.opening)
+            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
             failed += bool(bad)
             tried += 1
             offsets.sort()

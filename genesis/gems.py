@@ -26,6 +26,7 @@ START = bytes.fromhex("f3ed5631201bc3")                 # di / im 1 / ld sp,1B20
 OLD_START = bytes.fromhex("f3ed5631201ac3")             # ld sp,1A20
 TABLES = re.compile(rb"(?:(?:\x48\x79|\x2f\x3c|\x2e\xbc)....){4}", re.S)      # four addresses pushed for the start-up call
 ONE_BY_ONE = re.compile(rb"(?:(?:\x48\x79|\x2f\x3c)....(?:\x4e\xba..|\x4e\xb9....|\x61..?)){4}", re.S)     # or each with a call of its own, in order
+JUMPS = re.compile(rb"(?=((?:\x4e\xf9\x00...\x60\xfe){4}))", re.S)          # or four jumps to them: a list of the package's places
 CARRIERS = (8, 8, 8, 8, 0xA, 0xE, 0xE, 0xF)
 # register and place in the patch, in the order written; + 0x80: a level, louder or softer with the channel if it is a carrier
 PATCH = [(0xB0, 3), (0xB4, 4)] + [(b + o, p) for o, q in ((0, 5), (8, 17), (4, 11), (12, 23)) for b, p in
@@ -42,7 +43,7 @@ class Driver:
 
     @classmethod
     def find(cls, rom):
-        for start, version in ((START, Sequencer), (OLD_START, OldSequencer)):
+        for start, version in ((START, Sequencer), (START, LaterSequencer), (START, WideSequencer), (OLD_START, OldSequencer)):
             at = rom.find(start)
             if at >= 0 and rom[at + version.FNUM:at + version.FNUM + 4] == b"\x84\x02\xaa\x02":
                 break
@@ -51,6 +52,8 @@ class Driver:
         places = [[int.from_bytes(m.group()[i + 2:i + 6], "big") for i in (18, 12, 6, 0)] for m in TABLES.finditer(rom)]
         places += [[int.from_bytes(x, "big") for x in re.findall(rb"(?:\x48\x79|\x2f\x3c)(\x00...)", m.group(), re.S)]
                    for m in ONE_BY_ONE.finditer(rom)]
+        jumps = [[int.from_bytes(m.group(1)[i:i + 4], "big") for i in (2, 10, 18, 26)] for m in JUMPS.finditer(rom)]
+        places += [t for t in jumps if 0 < t[0] - at < 0x3000]      # the tables lie behind the program
         for t in places:                                # the last one is pushed first
             if len(t) != 4:
                 continue
@@ -60,7 +63,7 @@ class Driver:
 
     def __init__(self, rom, at, tables, version):
         self.rom, self.at, self.version, self.silenced = rom, at, version, version.silenced
-        self.watch = version.CLOCK if version.old else None     # what the log should note besides the chips
+        self.watch = version.CLOCK                      # what the log should note besides the chips
         self.patches, self.envelopes, self.sequences, self.samples_at = tables
 
     def word(self, a):
@@ -75,19 +78,24 @@ class Driver:
     def numbers(self):
         return [n for n in range(self.count(self.sequences)) if self.rom[self.entry(self.sequences, n)]]
 
+    def channel(self, at, k):
+        """Where channel k of the sequence whose header is at `at` starts."""
+        a, size = at + 1 + self.version.POINTER * k, self.version.POINTER
+        return self.sequences + int.from_bytes(self.rom[a:a + size], "little")
+
     def song(self, n):
         return Song(self, n)
 
     def parse(self, at, kind=None):
         return parse(self.rom, at)
 
-    asks, early, opening = False, 0, ()
+    asks, early, opening = False, .1, ()                # the log notes the clock some lines late
     pace = 0x27                                         # written for every value of a sample
 
     def turn(self, reg, value, pc, before):
         """What a write to the watched word, the clock, says (songcheck.py). Both bytes are written for a frame, the
         high one alone for a tick."""
-        return "frame" if not reg else None if before else "tick"
+        return ("frame", value) if not reg else None if before else ("tick",)
 
     def sequencer(self):
         return self.version(self)
@@ -111,7 +119,7 @@ class Driver:
         return out
 
 
-CALL = rb"(?:\x4e\xba..|\x4e\xb9....|\x61\x00..)"
+CALL = rb"(?:\x4e\xba..|\x4e\xb9....|\x61\x00..|\x61[^\x00])"
 
 
 def routine(rom, command):
@@ -141,7 +149,7 @@ class Song:
         self.at = at = drv.entry(drv.sequences, n)
         self.tracks, self.kinds, own = {}, {}, False
         for i in range(drv.rom[at]):
-            a, letter = drv.sequences + drv.word(at + 1 + 2 * i), "ABCDEFGHIJKLMNOP"[i]
+            a, letter = drv.channel(at, i), "ABCDEFGHIJKLMNOP"[i]
             rows = parse(drv.rom, a)
             back = [r for r in rows if r[1] == "repeat" and r[2][0] == 0x7F]
             self.tracks[letter] = (a, back[0][0] + 2 if back else 0)
@@ -252,6 +260,8 @@ class Sequencer:
     FNUM, PERIOD = 0x1168, 0x1182
     silenced = 0x0D93                                   # here a stop switches the DAC off, not the end of a sample
     old = False
+    POINTER = 2                                         # bytes of a channel's address in a sequence
+    NOISE_ALONE = True                                  # only a noise at the pitch of the third tone channel takes that away
 
     def __init__(self, drv):
         self.drv, self.rom = drv, drv.rom
@@ -261,14 +271,12 @@ class Sequencer:
         self.out, self.events, self.t, self.queue = [], [], -1, []
         self.tracks, self.effects, self.by_channel = [], [], {}
         self.left = 0                                   # of a sample, in frames
-        self.played, self.played_loop = [], []          # the bytes of each sample started, does it repeat
-        self.sample_ends = None                         # [(writes before it, frame, leeway at the start of a tick)]
-        self.turns, self.done = None, 0                # the older version: how the game's main loop went, if known
-        self.sent, self.blanks = 0, -1                  # writes and vertical blanks so far
-        self.times = None                               # [frame of each write in the game], if known
-        self.observed, self.odd, self.tempos = None, [], [0]    # the clock's low byte after each frame, if known
-
-    observe = classmethod(lambda cls, memory: memory[cls.CLOCK])
+        self.played, self.played_loop = [], []          # the bytes of each sample started, how many at its end repeat
+        self.sample_ends = None                         # [(writes before it, events before it, 1 = a tick earlier)]
+        self.turns, self.done = None, 0                 # [(writes before it, time, (what, low byte of the clock))], if known
+        self.ticked = None
+        self.sent, self.ticks = 0, 0                    # writes and ticks so far
+        self.odd, self.tempos = [], [0]                 # frames in which the game's clock does not fit; the last tempos
 
     def adopt(self, memory):
         """Go on from a running game: the 8 KB of the Z80."""
@@ -327,56 +335,98 @@ class Sequencer:
             self.left = max(self.left - 1, 0)
             if not self.left:
                 self.sample_over()
-        while True:                                     # one turn of the main loop for each tick waiting
-            self.count_blanks()
-            self.ended(bool(self.z[self.FRAMES] or self.z[self.CLOCK + 1]))
-            ticks = 0
-            if self.z[self.FRAMES]:
-                self.z[self.FRAMES] -= 1
-                self.psg_envelopes()
-                self.count_blanks()
-                ticks = 1
-            if self.z[self.CLOCK + 1]:
-                self.z[self.CLOCK + 1] -= 1
-                ticks |= 2
-            if not ticks:
-                break
-            self.bends(ticks)
-            for table, psg in ((self.V_FM, 0), (self.V_PSG, 1), (self.V_NOISE, 1)):
-                self.ends(table, psg, ticks)
-            for i in range(16):
-                f = self.z[self.CHANNELS + 32 * i + 6]
-                if f & 0x10 and ticks & (1 if f & 8 else 2):
-                    self.ended()
-                    self.channel(i)
-            self.frequencies()
+        if self.turns is None:
+            self.blank()
+            while self.z[self.FRAMES] or self.z[self.CLOCK + 1]:
+                self.round(bool(self.z[self.CLOCK + 1]))
+        else:
+            self.follow()
         out, self.out = self.out, []
         return out
 
-    def count_blanks(self):
-        """The vertical blanks that have come by now: this frame's, and later ones if the last work took that long."""
-        while self.blanks < self.t or self.blanks < self.t + 10 and self.times and 0 < self.sent <= len(self.times) and \
-                self.times[self.sent - 1] >= self.blanks + 1:
-            self.blanks += 1
-            for step in self.steps(self.blanks):
-                self.setw(self.CLOCK, self.w(self.CLOCK) + step)
-                self.z[self.FRAMES] += 1
+    def follow(self):
+        """The main loop in the order in which the game went through it. turns has the frames (each moves the clock) and the
+        ticks: how many frames have come when a tick is due depends on how long the work before took."""
+        z, turns = self.z, self.turns
+        while True:
+            self.ended()
+            due = turns[self.done] if self.done < len(turns) else None
+            if z[self.CLOCK + 1]:
+                if due and due[2][0] == "frame":        # they came during the work before this tick
+                    self.blank()
+                    continue
+                if not due or due[1] >= self.t + 1:
+                    return
+                self.done += 1
+                self.round(True)
+            elif z[self.FRAMES]:
+                if due and due[2][0] == "frame" and (due[0] < self.sent or due[0] == self.sent and self.envelopes_write()):
+                    self.blank()                        # the next frame came first: the work before took long
+                else:
+                    self.round(False)
+            elif not due or due[1] >= self.t + 1:
+                return
+            elif due[2][0] == "tick":                   # the game's clock had a tick left, this one has not
+                self.odd.append(self.t)
+                self.done += 1
+            else:
+                self.blank()
 
-    def steps(self, t):
-        """What the clock of the music moves by in this frame. Without a log: the tempo, once."""
+    def caught(self):
+        """Did a frame come between the envelopes and the look at the clock? Then a tick follows with nothing written."""
+        next_two = [x[2][0] for x in self.turns[self.done:self.done + 2]]
+        return next_two == ["frame", "tick"] and self.turns[self.done + 1][0] == self.sent and \
+            self.w(self.CLOCK) + self.w(self.TEMPO) > 0xFF and self.envelopes_write()
+
+    def envelopes_write(self):
+        """Would this frame's step of the tone channels' envelopes write anything?"""
+        z, out, sent = bytes(self.z), self.out, self.sent
+        self.out = []
+        self.psg_envelopes()
+        wrote = bool(self.out)
+        self.z[:], self.out, self.sent = z, out, sent
+        return wrote
+
+    def blank(self):
+        """A frame has come: the clock of the music moves by the tempo."""
         tempo = self.w(self.TEMPO)
         if tempo != self.tempos[-1]:
             self.tempos.append(tempo)
-        if self.observed is None or t >= len(self.observed):
-            return [tempo]
-        # A tick that takes the Z80 longer than a frame sets the tempo after the clock has moved on, and a clock
-        # looked at late moves twice in the next frame.
-        moved = self.observed[t] - (self.observed[t - 1] if t else self.z[self.CLOCK]) & 0xFF
-        for steps in [[t] for t in self.tempos[:-4:-1]] + [[], [tempo, tempo]]:
-            if sum(steps) & 0xFF == moved:
-                return steps
-        self.odd.append(t)
-        return [tempo]
+        if self.turns is not None:
+            low = self.turns[self.done][2][1]           # a tempo may have been set after this frame had been counted
+            fits = [x for x in self.tempos[:-4:-1] if self.z[self.CLOCK] + x & 0xFF == low]
+            if fits:
+                tempo = fits[0]
+            else:
+                self.odd.append(self.t)
+            self.done += 1
+        self.setw(self.CLOCK, self.w(self.CLOCK) + tempo)
+        self.z[self.FRAMES] += 1
+
+    def round(self, tick):
+        """Once through the main loop: bit 0 of ticks a frame (the clock of the effects), bit 1 a tick of the music."""
+        ticks = 0
+        if self.z[self.FRAMES]:
+            self.z[self.FRAMES] -= 1
+            self.psg_envelopes()
+            ticks = 1
+            if not tick and self.turns is not None and self.caught():
+                self.blank()
+                self.done += 1
+                tick = True
+        if tick:
+            self.z[self.CLOCK + 1] -= 1
+            self.ticks += 1
+            ticks |= 2
+        self.bends(ticks)
+        for table, psg in ((self.V_FM, 0), (self.V_PSG, 1), (self.V_NOISE, 1)):
+            self.ends(table, psg, ticks)
+        for i in range(16):
+            f = self.z[self.CHANNELS + 32 * i + 6]
+            if f & 0x10 and ticks & (1 if f & 8 else 2):
+                self.ended()
+                self.channel(i)
+        self.frequencies()
 
     def psg_envelopes(self):
         z = self.z
@@ -580,9 +630,10 @@ class Sequencer:
             elif b == 0x6A:
                 z[c + 0x1C] = byte()
             elif b == 0x6B:
-                keep()
                 n = byte()
-                self.begin(n)
+                keep()
+                self.begin(n)                           # may take this very channel, if the sequence has stopped itself
+                p[0] = z[c + 3] | z[c + 4] << 8 | z[c + 5] << 16
             elif b == 0x6C:
                 z[self.BEND + i], z[self.BEND + 0x10 + i] = byte(), byte()
                 self.touch(self.BEND + i)
@@ -640,7 +691,7 @@ class Sequencer:
                 return
             if z[c + 6] & 0x21:
                 continue
-            a = d.sequences + d.word(at + 1 + 2 * k)
+            a = d.channel(at, k)
             z[c + 6], z[c + 3], z[c + 4], z[c + 5] = 0x11, a & 0xFF, a >> 8 & 0xFF, a >> 16
             z[c + 0xE], z[c + 0xF] = n, k
             z[c + 7] = z[c + 8] = 0xFF
@@ -755,7 +806,7 @@ class Sequencer:
             z[a + 0x1C], z[a + 0x20] = f & 15, f >> 4 & 0xFF
             if ch == 3:
                 z[self.V_PSG3] &= ~0x20
-                if z[buf + 1] & 3 == 3:             # the noise at the pitch of the third channel, which is taken away
+                if z[buf + 1] & 3 == 3 or not self.NOISE_ALONE:     # noise at the pitch of the third channel, which it takes
                     self.psg(z[a + 0x1C] | 0xC0)
                     self.psg(z[a + 0x20])
                     z[self.V_PSG3], z[self.V_PSG3 + 2], z[self.V_PSG3 + 3] = 0xA2, note, i
@@ -816,7 +867,7 @@ class Sequencer:
             self.fm(r, x)
         at = self.drv.samples_at + int.from_bytes(h[1:4], "little") + int.from_bytes(h[4:6], "little")
         self.played.append(self.rom[at:at + size])
-        self.played_loop.append(bool(h[0] & 0x10))
+        self.played_loop.append((h[8] | h[9] << 8 or size) if h[0] & 0x10 else 0)
         # Timer A paces the samples: 53267 a second by the low digit, a little less when the Z80 is busy. They are
         # fetched in blocks of 128 as the block before is done, and the last fetch ends the sample at once: what is
         # left of the last whole block and the rest behind it are never heard. With bit 4 it repeats.
@@ -825,11 +876,15 @@ class Sequencer:
         self.left = self.size + .6
         self.looping = bool(h[0] & 0x10)
 
-    def ended(self, tick=False):
+    def ended(self):
         """The main loop, every channel and every note look whether a block of the sample is done; the last one ends it. Whether
         that is before or after the tick's countdown of silent voices decides who gets channel 6 later."""
+        if self.sample_ends and self.ticked is None:
+            self.ticked = [0]                           # ticks before each of the turns
+            for x in self.turns:
+                self.ticked.append(self.ticked[-1] + (x[2][0] == "tick"))
         while self.sample_ends and self.sent >= self.sample_ends[0][0] and \
-                self.blanks > self.sample_ends[0][1] - (self.sample_ends[0][2] if tick else 1):
+                self.ticks >= self.ticked[self.sample_ends[0][1]] - (self.sample_ends[0][2] == 1):
             self.sample_ends.pop(0)
             self.looping = False
             self.sample_over()
@@ -869,6 +924,27 @@ class Sequencer:
             z[self.BEND + 0x40:self.BEND + 0x50] = bytes(16)
 
 
+class LaterSequencer(Sequencer):
+    """A later version, in Aero the Acro-Bat 2, Ballz 3D and Dune: more than 128 sequences and patches. A flaw came with it:
+    the test whether a noise needs the third tone channel reads the patch's kind, which is always 3 here, so every
+    noise takes that channel away."""
+    SLOTS, CHANGED, BEND, LOUD, HEAD = 0x0EAD, 0x0F77, 0x0F78, 0x15D1, 0x1423
+    V_FM, V_DAC, V_CH3, V_PSG, V_PSG3, V_NOISE = 0x1795, 0x17B1, 0x17B8, 0x17C0, 0x17CE, 0x17D6
+    PATCHES, FNUM, PERIOD = 0x188A, 0x116A, 0x1184
+    silenced = 0x0D95
+    NOISE_ALONE = False
+
+
+class WideSequencer(LaterSequencer):
+    """Later still, in Vectorman, Vectorman 2, Toy Story, Taz in Escape from Mars and Donald in Maui Mallard: the addresses
+    of a sequence's channels have three bytes, so the sequences may take more than 64 KB."""
+    TEMPO, CLOCK, SLOTS, CHANGED, BEND, LOUD, HEAD = 0x0885, 0x0887, 0x0E84, 0x0F4E, 0x0F4F, 0x15A8, 0x13FA
+    V_FM, V_DAC, V_CH3, V_PSG, V_PSG3, V_NOISE = 0x176C, 0x1788, 0x178F, 0x1797, 0x17A5, 0x17AD
+    PATCHES, FNUM, PERIOD = 0x1861, 0x1141, 0x115B
+    silenced = 0x0D6C
+    POINTER = 3
+
+
 class OldSequencer(Sequencer):
     """An older version, in Kid Chameleon: one clock, no loudness, the pitch of every voice written again when one
     changes, a repeated sample that no note's end stops, no commands from 6F on."""
@@ -906,7 +982,7 @@ class OldSequencer(Sequencer):
                 if self.done >= len(turns) or turns[self.done][1] >= self.t + 1:
                     break
                 self.done += 1
-                self.work(turns[self.done - 1][2])
+                self.work(turns[self.done - 1][2][0])
         out, self.out = self.out, []
         return out
 
@@ -928,7 +1004,7 @@ class OldSequencer(Sequencer):
                 self.ended()
                 self.channel(i)
 
-    def ended(self, tick=False):
+    def ended(self):
         """Ends of samples: (writes before it, events before it, 1 = before that tick's countdown of silent voices)."""
         while self.sample_ends and self.sent >= self.sample_ends[0][0] and \
                 self.done >= self.sample_ends[0][1] - (self.sample_ends[0][2] == 1):
