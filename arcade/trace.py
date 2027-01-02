@@ -55,10 +55,17 @@ def merge(path, raw, m):
 
 def sizes(c):
     """For a processor whose CURPC can't tell a fetch from a data read: the length of every opcode, as digits."""
-    if c["cpu"] != "mcs51":
+    name = {"mcs51": "mcs51", "6800": "m6800", "6801": "m6801", "6301": "m6301"}.get(c["cpu"])
+    if not name:
         return ""
-    import mcs51
-    return ', sizes = "%s"' % "".join(str(mcs51.decode(bytes([b, 0, 0]), 0).size) for b in range(256))
+    core = __import__(name)
+    return ', sizes = "%s"%s' % ("".join(str(core.decode(bytes([b, 0, 0]), 0).size) for b in range(256)), "" if name == "mcs51" else ", at = true")
+
+
+def overlay(c):
+    """RAM under a ROM: a write to lo-hi with this bit set lays the ROM over it. The trace puts a 1 in front of addresses in that RAM."""
+    o = c.get("overlay")
+    return ", over = {lo = 0x%s, hi = 0x%s, bit = %d, size = 0x%s}" % (o["lo"], o["hi"], o["bit"], o["size"]) if o else ""
 
 
 def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
@@ -68,7 +75,7 @@ def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     work = os.path.join(mame, "work") if os.path.isdir(os.path.join(mame, "work")) else mame
     cfg = "CFG = {out = %s, trace = %s, cpus = {%s}}\n" % (
         json.dumps(name + ".raw"), "true" if out else "false",
-        ", ".join('{tag = "%s", mame = "%s", wide = %s%s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false", sizes(c)) for c in m["cpus"]))
+        ", ".join('{tag = "%s", mame = "%s", wide = %s%s%s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false", sizes(c), overlay(c)) for c in m["cpus"]))
     lua = cfg + open(os.path.join(HERE, "trace.lua")).read() + "\nstart(function()\n" + body + "\nend)\n"
     script = "%s.%d.lua" % (name, os.getpid())
     open(os.path.join(work, script), "w").write(lua)

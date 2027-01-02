@@ -51,6 +51,19 @@ local function tap(c)
     end)
     return
   end
+  if c.sizes and c.at then             -- a 6800: CURPC stands on the byte being read, operands too. Count them as well
+    local at, size, left = 0, 0, 0
+    keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a, v)
+      if left > 0 and a == at + size - left then left = left - 1; return end
+      if a ~= pc.value then rd[at << 24 | a] = true; return end
+      if not ran[a] then ran[a] = frame end
+      edge[at << 24 | a] = true
+      at, size = a, c.sizes:byte(v + 1) - 48
+      left = size - 1
+    end)
+    keep[#keep + 1] = sp:install_write_tap(0, top, "w" .. c.tag, function(a) wr[at << 24 | a] = true end)
+    return
+  end
   if c.sizes then                      -- CURPC is already past the byte read: count the bytes of each instruction instead
     local at, left = 0, 0
     keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a, v)
@@ -59,6 +72,28 @@ local function tap(c)
       if not ran[a] then ran[a] = frame end
       edge[at << 24 | a] = true
       at, left = a, c.sizes:byte(v + 1) - 49
+    end)
+    return
+  end
+  if c.over then                       -- RAM under a ROM (Williams boards): which of the two a read gets is the program's choice
+    local o, off = c.over, 0x10000
+    keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a)
+      local p = pc.value
+      if a == p then
+        if a < o.size and off ~= 0 then return end
+        if not ran[p] then ran[p] = frame end
+        local k = last << 24 | p
+        if not edge[k] then edge[k] = true end
+        last = p
+      else
+        local k = p << 24 | (a < o.size and a + off or a)
+        if not rd[k] then rd[k] = true end
+      end
+    end)
+    keep[#keep + 1] = sp:install_write_tap(0, top, "w" .. c.tag, function(a, v)
+      local k = pc.value << 24 | (a < o.size and a + 0x10000 or a)
+      if not wr[k] then wr[k] = true end
+      if a >= o.lo and a <= o.hi then off = v >> o.bit & 1 == 1 and 0 or 0x10000 end
     end)
     return
   end
