@@ -175,7 +175,7 @@ def main():
 LATE = 10                                   # frames
 
 
-def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, early=0, opening=(), lines=262):
+def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, early=0, opening=(), lines=262, timers=None):
     """A driver that runs on the Z80 by itself: every write in its order, and none `early` or LATE frames off its place
     in the model, which needs no time for anything. (writes, samples, [differences], [offsets in frames]).
 
@@ -183,7 +183,7 @@ def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, earl
     vertical blanks pass during a tick. Both are taken from the game.
     turn: what the driver's writes to the watched word of its RAM mean; they tell the order of its work.
     pace: a register that only times the samples and is left out. opening: the registers a pass begins with.
-    lines: of a frame, 313 at 50 Hz.
+    lines: of a frame, 313 at 50 Hz. timers: registers whose writes tell the order of its work as well.
     A planted error shows that this does not cover up wrong notes (--break)."""
     got, hits, ends, start, events, low = [], [], [], first, [], False
     opening = set(opening) if any(x[1] == "fm" and x[2] in opening for x in chiplog.registers(rows)) else ()
@@ -201,6 +201,8 @@ def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, earl
             continue
         if not who or chip not in ("fm", "psg") or t < 0 or t >= frames or chip == "fm" and reg == pace:
             continue
+        if chip == "fm" and timers and reg in timers:
+            events.append((len(got), t, timers[reg]))
         if chip == "fm" and reg == 0x2A:
             if hits:
                 hits[-1].append(value)
@@ -328,7 +330,7 @@ def check_z80(a, cfg, drv, rom, numbers):
                 if not drv.asks:
                     seq.start(n)
                 return seq
-            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
+            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262, getattr(drv, "timers", None))
             heard = sounds(rows, songplay.FIRST, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
             failed += bool(bad)
             silent += not heard and not bad

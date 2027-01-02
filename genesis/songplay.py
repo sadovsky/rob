@@ -18,6 +18,9 @@ driver.json says how the driver is called (68000 side):
 A driver that has no such routine but a byte in work RAM for the next number has
 "request": "FF000A" and "stop": 227 (the number that silences all) in place of "play".
 
+With "play" as well, that routine is called once for each number, after the byte is set; for a game that hands a number
+over only when it has one (its "frame" list is empty then).
+
 "stack_argument": true puts the number on the stack for the call as well (GEMS). A driver that
 runs on the Z80 alone has an empty "frame" list, or only the routine that hands the numbers over; its "stop" is played
 first.
@@ -128,7 +131,7 @@ class Player:
                 number, d = later[n]
                 if request is not None:
                     md.write(request, number & 0xFF)
-                else:
+                if request is None or "play" in cfg:
                     md.write(at - 12, b"\0\1" + number.to_bytes(4, "big") + d.to_bytes(4, "big"))
             md.run(0)
             n += 1
