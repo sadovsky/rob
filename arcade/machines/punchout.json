@@ -1,0 +1,25 @@
+{
+ "set": "punchout",
+ "title": "Punch-Out!! (arcade, 1984)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/nintendo/punchout.cpp (BSD-3-Clause, Nicola Salmoria)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "z80", "clock": 4000000,
+   "roms": [["chp1-c.8l", "0000", "a4003adc"], ["chp1-c.8k", "2000", "745ecf40"], ["chp1-c.8j", "4000", "7a7f870e"],
+            ["chp1-c.8h", "6000", "5d8123d7"], ["chp1-c.8f", "8000", "c8a55ddb"]],
+   "entries": {"0000": "Reset", "0066": "NMI"},
+   "map": [["0000", "BFFF", "program ROM"], ["C000", "C3FF", "RAM kept by a battery"], ["D000", "D7FF", "work RAM"],
+           ["D800", "DFEF", "upper screen"], ["E000", "E7FF", "big picture 1 (opponent)"], ["E800", "EFFF", "big picture 2 (player)"],
+           ["F000", "FFFF", "lower screen, with its scroll values"]],
+   "hw": {"DFF0": "Big1_ZoomLo", "DFF1": "Big1_ZoomHi", "DFF2": "Big1_XLo", "DFF3": "Big1_XHi", "DFF4": "Big1_YLo", "DFF5": "Big1_YHi",
+          "DFF6": "Big1_FlipX", "DFF7": "Big1_Screens", "DFF8": "Big2_XLo", "DFF9": "Big2_XHi", "DFFA": "Big2_YLo", "DFFB": "Big2_YHi",
+          "DFFC": "Big2_FlipX", "DFFD": "PaletteBank"}},
+  {"tag": "sound", "mame": ":audiocpu", "cpu": "6502", "clock": 1789773, "base": "E000",
+   "roms": [["chp1-c.4k", "E000", "cb6ef376"]],
+   "entries": {"FE20": "Reset", "FE42": "NMI"},
+   "map": [["0000", "07FF", "RAM"], ["4000", "4017", "the chip's sound registers and two input ports"], ["E000", "FFFF", "program ROM"]],
+   "hw": {"4000": "SQ1_VOL", "4001": "SQ1_SWEEP", "4002": "SQ1_LO", "4003": "SQ1_HI", "4004": "SQ2_VOL", "4005": "SQ2_SWEEP", "4006": "SQ2_LO",
+          "4007": "SQ2_HI", "4008": "TRI_LINEAR", "400A": "TRI_LO", "400B": "TRI_HI", "400C": "NOISE_VOL", "400E": "NOISE_LO", "400F": "NOISE_HI",
+          "4010": "DMC_FREQ", "4011": "DMC_RAW", "4012": "DMC_START", "4013": "DMC_LEN", "4015": "SND_CHN",
+          "4016": "Latch1_FromZ80", "4017": {"r": "Latch2_FromZ80", "w": "FRAME_CNT"}}}
+ ]
+}
