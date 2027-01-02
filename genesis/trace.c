@@ -15,6 +15,11 @@
  *   events[]  reads, writes and executions inside the watched ranges, with
  *             the PC and, for executions, D0-D7/A0-A7
  *
+ * Code in work RAM is no ROM code. What runs there is counted (ramrun[]), so that the
+ * tools can say what they did not log. A game that copies itself to RAM can be given
+ * a window (rob_trace_map): what runs and is read there counts at its place in the
+ * ROM, as long as the bytes in RAM are still those of the ROM.
+ *
  * With a core that has the Z80 hooks (rob_set_z80_hooks) also
  *
  *   images[]  one entry per program that ran in Z80 RAM: what ran, was read and
@@ -62,6 +67,24 @@ static Event *events;
 static uint32_t nevents, capevents, dropped;
 static void (*get_regs)(uint32_t *);
 
+static const uint8_t *wram;             /* 64 KB of work RAM, 16-bit words in host order */
+static struct { uint32_t lo, hi, at; } windows[8];
+static int nwindows;
+static uint32_t ramrun[0x8000];         /* executions in RAM that were not logged as ROM code, per word */
+
+static uint32_t full(uint32_t addr) { return addr >= 0xe00000 ? addr | 0xff0000 : addr; }    /* RAM has mirrors */
+
+/* The place in the ROM of a RAM address inside a window, or ~0. */
+static uint32_t in_window(uint32_t addr)
+{
+    int i;
+    addr = full(addr);
+    for (i = 0; i < nwindows; i++)
+        if (addr >= windows[i].lo && addr <= windows[i].hi) return addr - windows[i].lo + windows[i].at;
+    return ~0u;
+}
+static int same_byte(uint32_t at, uint32_t addr) { return at < romsize && wram && rom[at] == wram[(addr & 0xffff) ^ 1]; }
+
 static void add_edge(uint32_t from, uint32_t to)
 {
     uint32_t i;
@@ -86,15 +109,16 @@ static void log_event(int type, int width, uint32_t addr, uint32_t value)
     if (type == T_EXEC && get_regs) get_regs(e->regs);
 }
 
-static void check_watch(int type, int width, uint32_t addr, uint32_t value)
+static int check_watch(int type, int width, uint32_t addr, uint32_t value)
 {
     int i;
     uint32_t last = addr + (width ? width - 1 : 0);
     for (i = 0; i < nwatch; i++)
         if ((watch[i].mask & type) && last >= watch[i].lo && addr <= watch[i].hi) {
             log_event(type, width, addr, value);
-            return;
+            return 1;
         }
+    return 0;
 }
 
 static void z80_side(int write, int width, uint32_t addr);
@@ -103,8 +127,13 @@ static void chip_watched(unsigned int a, unsigned int v);
 
 void rob_hook(int type, int width, unsigned int addr, unsigned int value)
 {
+    uint32_t at = ~0u, bus;
     addr &= 0xffffff;
+    bus = addr;                         /* a watch may name the place in RAM or the one in the ROM */
+    if (nwindows && addr >= 0xe00000) at = in_window(addr);
     if (type == T_EXEC) {
+        if (at != ~0u && same_byte(at, addr) && same_byte(at + 1, addr + 1)) addr = at;
+        if (addr >= 0xe00000 && ramrun[(addr & 0xffff) >> 1] != ~0u) ramrun[(addr & 0xffff) >> 1]++;
         if (addr < romsize) {
             unsigned op = rom[addr] << 8 | rom[addr + 1], mode, reg;
             unsigned top;
@@ -124,7 +153,7 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
         } else
             prev_indirect = 0;
         pc = addr;
-        if (nwatch) check_watch(T_EXEC, 0, addr, 0);
+        if (nwatch && !check_watch(T_EXEC, 0, addr, 0) && bus != addr) check_watch(T_EXEC, 0, bus, 0);
     } else if (type == T_READ) {
         if (addr < romsize) {
             int i;
@@ -132,9 +161,16 @@ void rob_hook(int type, int width, unsigned int addr, unsigned int value)
             for (i = 0; i < width && addr + i < romsize; i++)
                 if (!(cdl[addr + i] & DATA)) { cdl[addr + i] |= DATA; reader[addr + i] = pc; ndata++; }
                 else if (reader[addr + i] != pc && !reader2[addr + i]) reader2[addr + i] = pc;
+        } else if (at != ~0u) {
+            int i;
+            if (pcrel_due) { pcrel_seen++; pcrel_due = 0; }
+            for (i = 0; i < width; i++)
+                if (!same_byte(at + i, addr + i)) continue;     /* a variable, or changed since it was copied */
+                else if (!(cdl[at + i] & DATA)) { cdl[at + i] |= DATA; reader[at + i] = pc; ndata++; }
+                else if (reader[at + i] != pc && !reader2[at + i]) reader2[at + i] = pc;
         }
         if (addr >= 0xa00000 && addr < 0xa04000) z80_side(0, width, addr);
-        if (nwatch) check_watch(T_READ, width, addr, value);
+        if (nwatch && !check_watch(T_READ, width, addr, value) && at != ~0u) check_watch(T_READ, width, at, value);
     } else if (type == T_WRITE) {
         if (addr >= 0xa00000 && addr < 0xa02000) {
             uint32_t i;
@@ -159,6 +195,16 @@ void rob_trace_init(const uint8_t *rom_bytes, uint32_t size, void (*regs)(uint32
     capevents = event_cap;
     events = malloc((size_t)event_cap * sizeof *events);
 }
+
+void rob_trace_ram(const uint8_t *work) { wram = work; }
+/* Work RAM lo..hi holds a copy of the ROM from `at` on. Returns -1 if there is no room, or the ROM is shorter. */
+int rob_trace_map(uint32_t lo, uint32_t hi, uint32_t at)
+{
+    if (nwindows == 8 || lo < 0xff0000 || hi > 0xffffff || hi < lo || at > romsize || hi - lo >= romsize - at) return -1;
+    windows[nwindows].lo = lo; windows[nwindows].hi = hi; windows[nwindows].at = at;
+    return nwindows++;
+}
+uint32_t *rob_trace_ramrun(void) { return ramrun; }
 
 uint8_t *rob_trace_cdl(void) { return cdl; }
 void rob_trace_clear_data(void)

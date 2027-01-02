@@ -25,10 +25,15 @@ Pad values are bit sets: U=01 D=02 L=04 R=08 B=10 C=20 A=40 S(tart)=80, then
 X=100 Y=200 Z=400 M(ode)=800. `pad("A>")` builds one from letters (^ v < > or
 U D L R for directions).
 
+A game that copies itself to work RAM and runs there: Core("game.md", trace=True,
+ram_code="FF0000-FFBFFF=010000") logs what happens in that RAM at its place in the
+ROM. Without it such code is only counted: see ram_report().
+
 The cores are built by build_core.sh. Both are the same emulator; the hooked
 one calls trace.c for every instruction and memory access.
 
     retro.py game.md [--frames 3000] [--trace]      # speed check
+    retro.py --test                                 # the tracer on made-up accesses, no core needed
 """
 import argparse
 import ctypes as C
@@ -122,10 +127,57 @@ def _tracer():
     return cache
 
 
+RAM_LOUD = 64           # so many different instructions in RAM are more than a small loop or an interrupt jump
+
+
+def ram_windows(text):
+    """"FF0000-FFBFFF=010000,..." as [(first, last, place in the ROM)]."""
+    out = []
+    for part in text.split(",") if text else ():
+        try:
+            span, at = part.split("=")
+            lo, hi = (int(x, 16) for x in span.split("-"))
+            out.append((lo, hi, int(at, 16)))
+        except ValueError:
+            raise ValueError("a RAM window is written FF0000-FFBFFF=010000, not %r" % part)
+    return out
+
+
+def find_copy(rom, ram, ran):
+    """Where in the ROM the code at the RAM offsets `ran` was copied from, as an option text, or None. The
+    offset between the two that most of 200 places agree on; then as far as the blocks are mostly equal."""
+    votes = {}
+    for a in ran[::max(len(ran) // 200, 1)]:
+        piece = bytes(ram[a:a + 16])
+        at = rom.find(piece) if len(set(piece)) > 4 else -1
+        if at >= 0 and rom.find(piece, at + 1) < 0:
+            votes[at - a] = votes.get(at - a, 0) + 1
+    if not votes:
+        return None
+    shift = max(votes, key=votes.get)
+    if votes[shift] < 4:
+        return None
+
+    def equal(block):
+        a = block * 256
+        return 0 <= a < 0x10000 and 0 <= a + shift and a + shift + 256 <= len(rom) and \
+            len(set(rom[a + shift:a + shift + 256])) > 4 and sum(ram[a + i] == rom[a + shift + i] for i in range(256)) >= 128
+    good = [a // 256 for a in ran if equal(a // 256)]
+    if not good:
+        return None
+    lo, hi = min(good), max(good)
+    while equal(lo - 1):
+        lo -= 1
+    while equal(hi + 1):
+        hi += 1
+    return "FF%04X-FF%04X=%06X" % (lo * 256, hi * 256 + 255, lo * 256 + shift)
+
+
 class Core:
     def __init__(self, rom_path, trace=False, video=False, core=None, variables=None, event_cap=1 << 20, pad6=False,
-                 region=None, z80=False):
+                 region=None, z80=False, ram_code=None):
         """z80: trace the Z80 as well (needs a hooked core with the Z80 hooks).
+        ram_code: "FF0000-FFBFFF=010000": that RAM holds a copy of the ROM from there on, log it as ROM.
         region: None (from the header), "ntsc-u", "ntsc-j" or "pal" (the console the game is put in)."""
         path = core or os.path.join(CORE_DIR, HOOKED if trace else PLAIN)
         if not os.path.exists(path):
@@ -244,6 +296,13 @@ class Core:
             tr.rob_trace_init.argtypes = [C.c_void_p, C.c_uint32, C.c_void_p, C.c_uint32]
             tr.rob_trace_init(C.cast(self._rombuf, C.c_void_p), len(self.rom),
                               C.cast(lib.rob_m68k_regs, C.c_void_p), event_cap)
+            tr.rob_trace_ram.argtypes = [C.c_void_p]
+            tr.rob_trace_ram(C.addressof(self.ram))
+            tr.rob_trace_map.argtypes = [C.c_uint32] * 3
+            tr.rob_trace_ramrun.restype = C.c_void_p
+            for lo, hi, at in ram_windows(ram_code):
+                if tr.rob_trace_map(lo, hi, at) < 0:
+                    raise ValueError("RAM window %06X-%06X=%06X: not work RAM, longer than the ROM, or more than 8" % (lo, hi, at))
             tr.rob_trace_cdl.restype = C.c_void_p
             tr.rob_trace_reader.restype = C.c_void_p
             tr.rob_trace_reader2.restype = C.c_void_p
@@ -444,6 +503,24 @@ class Core:
     def cdl(self):
         return C.string_at(self.tr.rob_trace_cdl(), len(self.rom))
 
+    def ram_run(self):
+        """{address in work RAM: executions} of the code that ran there and was not logged as ROM code."""
+        raw = struct.unpack("<32768I", C.string_at(self.tr.rob_trace_ramrun(), 0x20000))
+        return {0xFF0000 + 2 * i: n for i, n in enumerate(raw) if n}
+
+    def ram_report(self):
+        """None, or a warning: much code ran in RAM, and the trace has nothing of it."""
+        ran = self.ram_run()
+        if len(ran) < RAM_LOUD:
+            return None
+        rom_ran = self.covered()
+        text = "%d different instructions ran in work RAM (%06X-%06X) and are NOT in the trace; %d ran in the ROM." % (
+            len(ran), min(ran), max(ran), rom_ran)
+        copy = find_copy(self.rom, self.ram_bytes(), [a & 0xFFFF for a in sorted(ran)])
+        if copy:
+            return text + " They look like a copy of the ROM: run again with --ram-code %s (Core(ram_code=...))." % copy
+        return text + " They are not in the ROM as they are (packed, or changed since)."
+
     def forget_data(self):
         """Drop the DATA flags gathered so far (after a boot-time ROM checksum has read every byte)."""
         self.tr.rob_trace_clear_data()
@@ -572,14 +649,94 @@ def write_png(path, w, h, rgb, scale=1):
                 chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
+def test():
+    """The tracer on a made-up cartridge that copies itself to RAM: accesses are handed to the hook directly."""
+    rom = bytearray(0x1000)
+    for i in range(0x400, 0xC00, 2):                    # different words; none is a jump or a PC-relative read
+        rom[i:i + 2] = (0x5000 | (i * 37 & 0x0E3F) & ~0x38 | i >> 1 & 7).to_bytes(2, "big")
+    rom[0x500:0x502] = b"\x4e\xd0"                      # jmp (a0)
+    rom[0x520:0x522] = b"\x30\x3a"                      # move.w d16(pc),d0
+    ram = bytearray(0x10000)
+    for i in range(0x800):
+        ram[0x2000 + i ^ 1] = rom[0x400 + i]
+    bad = []
+
+    def want(what, ok):
+        if not ok:
+            bad.append(what)
+
+    def tracer(window):
+        folder = tempfile.mkdtemp(prefix="rob-test-")
+        atexit.register(shutil.rmtree, folder, True)
+        tr = C.CDLL(shutil.copy(_tracer(), os.path.join(folder, "trace.so")))
+        keep = (C.c_uint8 * len(rom)).from_buffer(rom), (C.c_uint8 * len(ram)).from_buffer(ram)
+        tr.keep = keep
+        tr.rob_trace_init.argtypes = [C.c_void_p, C.c_uint32, C.c_void_p, C.c_uint32]
+        tr.rob_trace_init(C.addressof(keep[0]), len(rom), None, 100)
+        tr.rob_trace_ram.argtypes = [C.c_void_p]
+        tr.rob_trace_ram(C.addressof(keep[1]))
+        for name in ("rob_trace_cdl", "rob_trace_reader", "rob_trace_ramrun"):
+            getattr(tr, name).restype = C.c_void_p
+        for w in ram_windows(window):
+            want("window taken", tr.rob_trace_map(*w) == 0)
+        hook = tr.rob_hook
+        tr.rob_trace_watch(0x540, 0x540, T_READ)
+        for a in range(0xFF2000, 0xFF2200, 2):          # 256 instructions in RAM; a read and a jump among them
+            hook(T_EXEC, 0, a, 0)
+            if a == 0xFF2120:
+                hook(T_READ, 2, 0xFF2140, 0)
+        hook(T_EXEC, 0, 0xFF2100, 0)
+        hook(T_EXEC, 0, 0xE02200, 0)                    # through a mirror of the RAM
+        hook(T_READ, 4, 0xFF2300, 0)
+        ram[0x2300 ^ 1] ^= 1                            # changed since the copy: no longer the ROM's
+        hook(T_READ, 1, 0xFF2300, 0)
+        ram[0x2400 ^ 1] ^= 1
+        hook(T_EXEC, 0, 0xFF2400, 0)
+        hook(T_EXEC, 0, 0xFF9000, 0)                    # outside the window
+        ram[0x2300 ^ 1] ^= 1
+        ram[0x2400 ^ 1] ^= 1
+        cdl = C.string_at(tr.rob_trace_cdl(), len(rom))
+        who = struct.unpack("<%dI" % len(rom), C.string_at(tr.rob_trace_reader(), len(rom) * 4))
+        left = [i * 2 for i, n in enumerate(struct.unpack("<32768I", C.string_at(tr.rob_trace_ramrun(), 0x20000))) if n]
+        edges, p, lost = C.POINTER(C.c_uint32)(), C.POINTER(_Event)(), C.c_uint32()
+        n = tr.rob_trace_edges(C.byref(edges))
+        return cdl, who, left, [(edges[2 * i], edges[2 * i + 1]) for i in range(n)], tr.rob_trace_events(C.byref(p), C.byref(lost))
+
+    cdl, who, left, edges, events = tracer("")
+    want("no window: nothing in the ROM", not any(cdl) and not edges and not events)
+    want("no window: all of it counted", len(left) == 259 and left[0] == 0x2000 and left[-1] == 0x9000)
+    found = find_copy(bytes(rom), bytes(ram[i ^ 1] for i in range(len(ram))), left)
+    want("the copy is found, got %s" % found, found == "FF2000-FF27FF=000400")
+    cdl, who, left, edges, events = tracer("FF2000-FF27FF=000400")
+    want("window: code at its place in the ROM", [a for a in range(len(cdl)) if cdl[a] & CODE] == list(range(0x400, 0x602, 2)))
+    want("window: data and who read it", [a for a in range(len(cdl)) if cdl[a] & DATA] == [0x540, 0x541, 0x700, 0x701, 0x702, 0x703] and
+         who[0x540] == 0x520)
+    want("window: indirect jumps, got %s" % edges, edges == [(0x500, 0x502), (0x500, 0x600)])
+    want("window: a watch on the ROM address", events == 1)
+    want("window: changed code and code outside stay out, got %s" % left, left == [0x2400, 0x9000])
+    for w in ("FF0000-FFFFFF=000000", "FE0000-FE00FF=000000", "FF0100-FF00FF=000000"):
+        tr = C.CDLL(_tracer())
+        tr.rob_trace_init.argtypes = [C.c_void_p, C.c_uint32, C.c_void_p, C.c_uint32]
+        keep = (C.c_uint8 * len(rom)).from_buffer(rom)
+        tr.rob_trace_init(C.addressof(keep), len(rom), None, 100)
+        want("window %s is refused" % w, tr.rob_trace_map(*ram_windows(w)[0]) == -1)
+    for b in bad:
+        print("FAILED: " + b)
+    print("tracer, code in RAM: %s" % ("all as expected" if not bad else "%d failures" % len(bad)))
+    return len(bad)
+
+
 def main():
+    if sys.argv[1:] == ["--test"]:
+        return 1 if test() else 0
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("rom")
     ap.add_argument("--frames", type=int, default=3000)
     ap.add_argument("--trace", action="store_true")
     ap.add_argument("--png")
+    ap.add_argument("--ram-code", help="with --trace: RAM that holds a copy of the ROM, as FF0000-FFBFFF=010000")
     a = ap.parse_args()
-    core = Core(a.rom, trace=a.trace, video=bool(a.png))
+    core = Core(a.rom, trace=a.trace, video=bool(a.png), ram_code=a.ram_code)
     t = time.time()
     core.run(0, a.frames)
     dt = time.time() - t
@@ -593,6 +750,8 @@ def main():
         cdl = core.cdl()
         print("code bytes %d, data bytes %d, indirect edges %d" % (
             sum(1 for b in cdl if b & CODE), sum(1 for b in cdl if b & DATA), len(core.edges())))
+        if core.ram_report():
+            print("WARNING: " + core.ram_report(), file=sys.stderr)
     if a.png:
         core.png(a.png)
 

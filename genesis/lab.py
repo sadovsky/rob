@@ -38,6 +38,9 @@ place in the ROM it was copied from when it lies there unpacked.
 cover and explore with --z80 game.z80.json also trace the Z80: what it runs, reads
 and writes, per program (z80trace.py), for z80list.py.
 
+A game that copies itself to work RAM and runs there leaves a nearly empty trace; the
+tools then print a WARNING with the --ram-code option to add. bp, who and calls take it too.
+
 --listing game.json names addresses in the output. States are files written by
 --save (the core's own state plus a frame number).
 """
@@ -132,7 +135,7 @@ class Names:
 
 
 def open_core(a, trace=False, video=False):
-    md = Core(a.rom, trace=trace, video=video)
+    md = Core(a.rom, trace=trace, video=video, ram_code=a.ram_code if trace else None)
     if a.start:
         md.load_file(a.start)
     return md
@@ -148,6 +151,13 @@ def check_core(md, fatal=False):
         if fatal:
             sys.exit("lab.py: " + STALE)
         print("WARNING: " + STALE, file=sys.stderr)
+
+
+def warn_ram(md):
+    """Code that ran in work RAM is not in the trace: say so instead of leaving a nearly empty listing."""
+    text = md.ram_report()
+    if text:
+        print("WARNING: " + text, file=sys.stderr)
 
 
 def cmd_run(a):
@@ -250,6 +260,7 @@ def cmd_who(a):
     md.watch(lo, hi, a.kinds)
     play(md, script)
     check_core(md)
+    warn_ram(md)
     names = Names(a.listing)
     by = {}
     evs = md.events()
@@ -284,6 +295,7 @@ def cmd_calls(a):
     play(md, a.args[0])
     names = Names(a.listing)
     counts = md.counts()
+    warn_ram(md)
     if names.starts:
         entries = [(s, counts[s]) for s in names.starts if s in counts]
     else:
@@ -302,7 +314,7 @@ def save_z80(a, md):
 
 def cmd_cover(a):
     import disasm
-    md = Core(a.rom, trace=True, z80=bool(a.z80))
+    md = Core(a.rom, trace=True, z80=bool(a.z80), ram_code=a.ram_code)
     booting = not a.start
     if a.start:
         md.load_file(a.start)
@@ -317,6 +329,7 @@ def cmd_cover(a):
     out = disasm.save_trace(a.trace, md.cdl(), md.readers(), md.edges())
     print("frame %d; trace now has %d instructions, %d data runs, %d indirect edges" % (
         md.frame, len(out["code"]), len(out["data"]), len(out["edges"])))
+    warn_ram(md)
     save_z80(a, md)
     if a.save:
         md.save_file(a.save)
@@ -413,7 +426,7 @@ def cmd_explore(a):
     rng = random.Random(a.seed)
     rom = open(a.rom, "rb").read()
     pad6 = header_pad6(rom) if not a.pad else a.pad == 6
-    md = Core(a.rom, trace=True, pad6=pad6, z80=bool(a.z80))
+    md = Core(a.rom, trace=True, pad6=pad6, z80=bool(a.z80), ram_code=a.ram_code)
     if a.start:
         md.load_file(a.start)
     if len(a.args) > 1:
@@ -487,7 +500,7 @@ def cmd_explore(a):
     # the same cartridge in each kind of console: region checks and their messages
     per = 0 if a.no_regions else min(max(budget // 20, 600), 3000)
     for region in REGIONS if per else ():
-        other = Core(a.rom, trace=True, pad6=pad6, region=region)
+        other = Core(a.rom, trace=True, pad6=pad6, region=region, ram_code=a.ram_code)
         n = 0
         while n < per:
             b = rng.choices(buttons, weights)[0] if n > 300 else 0
@@ -501,6 +514,7 @@ def cmd_explore(a):
         md.frame, len(out["code"]), len(out["data"]), len(out["edges"]),
         "; Z80 program of %d bytes%s" % (len(image), " from ROM %06X" % z80["rom"] if z80["rom"] is not None else
                                          ", not in the ROM as it is (packed)") if z80 else ""))
+    warn_ram(md)
 
 
 def cmd_dump(a):
@@ -539,6 +553,8 @@ def main():
     ap.add_argument("--scale", type=int, default=1)
     ap.add_argument("--listing")
     ap.add_argument("--trace")
+    ap.add_argument("--ram-code", metavar="FF0000-FFBFFF=010000", help="this work RAM holds a copy of the ROM from there on: "
+                    "log what runs and is read in it at its place in the ROM (several with commas)")
     ap.add_argument("--kinds", default="rw")
     ap.add_argument("--log", action="store_true", help="who: print every access")
     ap.add_argument("--max", type=int, default=0, help="changes: skip bytes that changed more often")
