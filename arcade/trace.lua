@@ -97,6 +97,7 @@ local function tap(c)
   end
 end
 if CFG.trace then for _, c in ipairs(CFG.cpus) do tap(c) end end
+if CFG.trace then collectgarbage("stop") end   -- see README: MAME crashes in the map change notifier, and less so without collection
 
 -- helpers for play scripts ---------------------------------------------------------------------
 local fields = {}
@@ -138,6 +139,7 @@ function start(play)
   keep[#keep + 1] = emu.add_machine_frame_notifier(function()
     frame = frame + 1
     if over then return end
+    if CFG.trace and frame % 2000 == 0 then save() end     -- so that a crash costs 2000 frames at most
     local ok, err = coroutine.resume(co)
     if not ok then print("play script: " .. tostring(err)) end
     if not ok or coroutine.status(co) == "dead" then over = true; save(); print("frames " .. frame); m:exit() end

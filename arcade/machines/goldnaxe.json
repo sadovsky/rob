@@ -1,0 +1,158 @@
+{
+ "set": "goldnaxe",
+ "title": "Golden Axe (arcade, 1989, set 6, US, System 16B, 8751 317-123A)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/sega/segas16b.cpp (BSD-3-Clause, Aaron Giles); where the 68000 sees its parts is set by the 8751 at the start",
+ "cpus": [
+  {
+   "tag": "main",
+   "mame": ":maincpu",
+   "cpu": "68000",
+   "clock": 10000000,
+   "start": "400",
+   "roms": [
+    [
+     "epr-12545.ic2",
+     "0",
+     "a97c4e4d",
+     {
+      "step": 2
+     }
+    ],
+    [
+     "epr-12544.ic1",
+     "1",
+     "5e38f668",
+     {
+      "step": 2
+     }
+    ]
+   ],
+   "map": [
+    [
+     "000000",
+     "07FFFF",
+     "program ROM"
+    ],
+    [
+     "100000",
+     "10FFFF",
+     "tile maps"
+    ],
+    [
+     "110000",
+     "110FFF",
+     "text screen"
+    ],
+    [
+     "140000",
+     "1407FF",
+     "colors"
+    ],
+    [
+     "1E0000",
+     "1E3FFF",
+     "multiplier chips"
+    ],
+    [
+     "1F0000",
+     "1F1FFF",
+     "multiplier and compare chips"
+    ],
+    [
+     "200000",
+     "9007FF",
+     "sprite list: at 200000, 300000 ... 900000 in turn, moved by the 8751"
+    ],
+    [
+     "C40000",
+     "C43FFF",
+     "inputs, switches, control bits"
+    ],
+    [
+     "FE0000",
+     "FE003F",
+     "address map chip"
+    ],
+    [
+     "FF0000",
+     "FFFFFF",
+     "work RAM (16 KB, mirrored)"
+    ]
+   ],
+   "hw": {
+    "FE0007": "SoundNumberToZ80"
+   }
+  },
+  {
+   "tag": "sound",
+   "mame": ":soundcpu",
+   "cpu": "z80",
+   "clock": 5000000,
+   "roms": [
+    [
+     "epr-12390.ic8",
+     "0",
+     "399fc5f5"
+    ]
+   ],
+   "entries": {
+    "0000": "Reset",
+    "0038": "Int",
+    "0066": "Nmi"
+   },
+   "map": [
+    [
+     "0000",
+     "7FFF",
+     "program ROM"
+    ],
+    [
+     "8000",
+     "DFFF",
+     "window on the speech ROM"
+    ],
+    [
+     "E800",
+     "E800",
+     "sound command"
+    ],
+    [
+     "F800",
+     "FFFF",
+     "work RAM"
+    ]
+   ],
+   "hw": {
+    "E800": "SoundCommand"
+   }
+  },
+  {
+   "tag": "mcu",
+   "mame": ":mcu",
+   "cpu": "mcs51",
+   "clock": 8000000,
+   "roms": [
+    [
+     "317-0123a.c2",
+     "0",
+     "cf19e7d4"
+    ]
+   ],
+   "entries": {
+    "0000": "Reset",
+    "0003": "Int_Vblank",
+    "000B": "Int_Timer0",
+    "0013": "Int_External1",
+    "001B": "Int_Timer1",
+    "0023": "Int_Serial"
+   },
+   "map": [
+    [
+     "0000",
+     "0FFF",
+     "program ROM inside the chip (8751)"
+    ]
+   ]
+  }
+ ]
+}
