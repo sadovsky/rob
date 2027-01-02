@@ -113,8 +113,9 @@ def mentions(rows, by_name):
         text = re.sub(r'"[^"]*"', "", row[3])
         if row[2][0] == "c" and (JUMP.match(text) or CALL.match(text)) and not re.search(r"\(pc,", text):
             continue
+        values = row[2][0] == "c" and not re.match(r"lea|pea|movea", text)      # there a number is a value more often than a place
         for h, name in re.findall(r"\$([0-9A-Fa-f]{5,8})\b|\b([A-Za-z_]\w{2,})", text.partition(" ")[2]):
-            at = int(h, 16) & 0xFFFFFF if h else by_name.get(name)
+            at = None if h and values else int(h, 16) & 0xFFFFFF if h else by_name.get(name)
             if at is not None:
                 out.setdefault(at, []).append(i)
     return out
@@ -150,7 +151,7 @@ def changes(o, r, wanted, size):
 
 def ways(rows, i, wanted, size, refs, subs, named, calls, register):
     """Every way back from row i to what was put into the register wanted: ([(number, address of the call it belongs to)],
-    [addresses where a way ends without a constant]). Ways are the row above, branches to a label, and calls of the
+    [addresses where a way ends without a constant; "named X" when only a table or a lea names X]). Ways are the row above, branches to a label, and calls of the
     routine around it; a label that a table or a lea names can be reached by a way not seen, so it counts as open.
     Where a way comes to the start of one of the known routines it ends: that one's callers are looked at on their own."""
     found, ends, seen, todo = [], [], set(), [(i, wanted, "%06X" % rows[i][0], 0)]
@@ -169,8 +170,10 @@ def ways(rows, i, wanted, size, refs, subs, named, calls, register):
             before.append((i - 1, site, depth))
         before += [(j, site, depth) for j in refs.get(here, ())]
         before += [(j, "%06X" % rows[j][0], depth + 1) for j in subs.get(here, ())]
-        if not before or here in named:
+        if not before:
             ends.append("%06X" % here)
+        elif here in named:
+            ends.append("named %06X" % here)
         for j, place, deep in before:
             if deep > CALLS:
                 ends.append("%06X" % rows[j][0])
@@ -199,8 +202,10 @@ def pushed(rows, i, size, by_name, refs, subs, named, calls, register):
         here, before = rows[i][0], list(refs.get(rows[i][0], ()))
         if i and rows[i - 1][2][0] == "c" and rows[i - 1][3].partition(" ")[0].split(".")[0] not in LEAVES:
             before.append(i - 1)
-        if not before or here in named or here in subs or len(seen) > ROWS:
+        if not before or here in subs or len(seen) > ROWS:
             ends.append("%06X" % here)
+        elif here in named:
+            ends.append("named %06X" % here)
         if len(seen) > ROWS:
             break
         for j in before:
@@ -656,6 +661,9 @@ def main():
         some = {x for v in got.values() for x in v}
         print("%d numbers with constant callers. %d OPEN places, where at least one way brings no constant (%d of them have constants on other ways)"
               % (len(got), len(other), sum(1 for at, _ in other if at in some)))
+        weak = sum(1 for at, text in other if text.startswith("dc.") or ends.get(at) and all(e.startswith("named") for e in ends[at]))
+        if weak:
+            print("%d of the open places are open only because data or a lea names an address there, which may be chance" % weak)
         if not got and not other:
             print("NOTHING FOUND AT ALL: the listing has no call of these routines and no write to the request. The game starts its sounds"
                   " in another way (a trap, a routine not named in the driver file), so this says nothing about any number.")
