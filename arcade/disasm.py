@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(HERE, "..", "sms"))
 import machine  # noqa: E402
 
-CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502"}
+CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502", "68000": "m68000"}
 RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
 TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 WORD = (("c", "called from"), ("j", "jumped to from"), ("t", "table entry at"), ("d", "dispatched from"),
@@ -40,6 +40,7 @@ class Listing:
     def __init__(self, mac, cpu, mem, trace=None, labels=None):
         self.cpu, self.mem, self.tag = cpu, mem, cpu["tag"]
         self.core = importlib.import_module(CPUS[cpu["cpu"]])
+        self.big = getattr(self.core, "BIG", False)
         self.labels = (labels or {}).get(self.tag, {})
         self.meta = (labels or {}).get("_meta", {})
         self.title = mac["title"]
@@ -53,36 +54,52 @@ class Listing:
         self.isread = {}                        # data address -> set of readers
         self.refs = {}                          # address -> {kind: set of places}
         self.tables = {}                        # address of a word table -> number of words
+        self.longs = {}                         # address of a long that holds an address in the ROM -> "c" code, "d" data
         self.clash = []
         ign = [(int(a, 16), int(b, 16)) for a, b in cpu.get("ignore_reads", [])]
+        self.start = int(cpu.get("start", "0"), 16)     # end of the vectors of a 68000
         ran = sorted({a & self.mirror for a in t.get("ran", [])})
         self.mark(ran, RAN)
         self.touch = {}                         # RAM or register -> {"r": set, "w": set}
-        for kind, out in (("rd", "r"), ("wr", "w")):
+        ahead = getattr(self.core, "AHEAD", 1 if cpu["cpu"] == "6502" else 0)
+        pairs = {}                              # words read by one instruction: two in a row may be a long
+        for kind, out in (("rd", "r"), ("rw", "r"), ("wr", "w")):
             for k, v in t.get(kind, {}).items():
                 pc = int(k, 16) & self.mirror
                 if pc not in self.code:
                     continue
                 size = self.code[pc][0].size
                 for a in v:
-                    if kind == "rd" and pc <= (a & self.mirror) < pc + size + (cpu["cpu"] == "6502"):   # it reads one byte ahead
+                    if out == "r" and pc <= (a & self.mirror) < pc + size + ahead:
                         continue
                     b = a & self.mirror
-                    if self.base <= b < n and kind == "rd":
+                    if self.base <= b < n and out == "r":
+                        if self.big and (self.owner[b] or b < self.start or self.code[pc][0].flow != "seq"):
+                            # the next instruction fetched, a vector, or what stands at the other end of a branch
+                            continue
                         self.isread.setdefault(b, set()).add(pc)
+                        if kind == "rw":
+                            self.isread.setdefault(b + 1, set()).add(pc)
+                            pairs.setdefault(pc, set()).add(b)
                     elif not any(lo <= a <= hi for lo, hi in ign):
                         self.touch.setdefault(a, {}).setdefault(out, set()).add(pc)
         for k, v in t.get("edge", {}).items():
             a = int(k, 16) & self.mirror
-            if a in self.code and self.code[a][0].flow in ("jphl", "ret", "retc", "reti"):
+            if a in self.code and self.code[a][0].flow in ("jphl", "callhl", "ret", "retc", "reti"):
                 for b in v:
                     b &= self.mirror
                     ins = self.code[a][0]
-                    if b in self.code and ins.flow == "jphl":
+                    if b in self.code and ins.flow in ("jphl", "callhl"):
                         self.ref(b, "d", a)
         self.follow([(s, REACH) for a in ran if a in self.code for s in self.succ(a)])   # code run from RAM is not in the ROM
         for k in cpu.get("entries", {}):
             self.follow([(int(k, 16), FLOW)])
+        for a in range(0, self.start, 4):
+            v = self.long(a)
+            if a != 0 and self.start <= v < n:
+                self.longs[a] = "c"
+                self.ref(v, "t", a)
+                self.follow([(v, FLOW)])
         for k, v in self.labels.get("rom", {}).items():
             if v.get("code"):
                 self.follow([(int(k, 16), FLOW)])
@@ -91,6 +108,11 @@ class Listing:
                 self.tables[a] = v.get("size", 2) // 2
                 if v.get("targets", True):
                     self.table(a)
+            if v.get("data") in ("lc", "ld"):   # a table of longs: addresses of code, or of data
+                for a in range(int(k, 16), int(k, 16) + v.get("size", 4), 4):
+                    self.pointer(a, v["data"][1])
+        if self.big:
+            self.find_longs(pairs)
         self.guess()
         self.collect()
 
@@ -107,7 +129,7 @@ class Listing:
         if ins is None or ins.flow == "odd":
             return None
         span = range(a, a + ins.size)
-        if any(self.owner[b] for b in span) or (tier != RAN and any(b in self.isread for b in span)):
+        if any(self.owner[b] for b in span) or (tier != RAN and not (self.big and tier == REACH) and any(b in self.isread for b in span)):
             self.clash.append((a, tier))
             return None
         self.code[a] = (ins, tier)
@@ -136,7 +158,60 @@ class Listing:
         return out
 
     def word(self, a):
-        return self.mem[a] | self.mem[a + 1] << 8
+        return self.mem[a] << 8 | self.mem[a + 1] if self.big else self.mem[a] | self.mem[a + 1] << 8
+
+    def long(self, a):
+        return int.from_bytes(self.mem[a:a + 4], "big")
+
+    def pointer(self, a, kind):
+        v = self.long(a)
+        self.longs[a] = kind
+        if self.start <= v < len(self.mem):
+            if kind == "c":
+                self.follow([(v, FLOW)])
+                if v not in self.code:
+                    return
+            self.ref(v, "t", a)
+
+    def runs(self, a, count=3):
+        """Does code that makes sense start at `a`: known, or some instructions in a row."""
+        if a & 1 or a in self.code:
+            return a in self.code
+        for _ in range(count):
+            if a + 1 >= len(self.mem) or self.owner[a] or a in self.isread:
+                return a in self.code
+            ins = self.core.decode(self.mem, a, a)
+            if ins is None or ins.flow == "odd":
+                return False
+            if ins.flow in self.core.ENDS:
+                return True
+            a += ins.size
+        return True
+
+    def find_longs(self, pairs):
+        """Longs in the ROM that hold addresses: read as one long in the trace, and the target ran or was read.
+        A table of code addresses is followed to both sides as long as its entries still lead to code."""
+        n = len(self.mem)
+        seen = {a for s in pairs.values() for a in s if a + 2 in s and a + 3 < n and not self.owner[a] and not self.owner[a + 2]}
+        ok = {}
+        for a in sorted(seen):
+            v = self.long(a)
+            if self.start <= v < n and a - 2 not in ok:
+                if v in self.code:
+                    ok[a] = "c"
+                elif v in self.isread and not v & 1:
+                    ok[a] = "d"
+        for a, k in sorted(ok.items()):
+            self.pointer(a, k)
+        for a, k in sorted(ok.items()):
+            for step in (4, -4) if k == "c" else ():
+                b = a + step
+                while self.start <= b < n - 3 and b not in self.longs and not any(self.owner[b:b + 4]) and b not in self.isread:
+                    v = self.long(b)
+                    if not self.start <= v < n or not self.runs(v):
+                        break
+                    self.pointer(b, "c")
+                    b += step
 
     def measure(self, a):
         """Number of words of a jump table without a count: it ends where known code or its first target starts."""
@@ -171,9 +246,12 @@ class Listing:
     def guess(self):
         """Stretches nobody reached that decode cleanly to an end and only jump to known code."""
         n, a = len(self.mem), self.base
+        taken = bytearray(n)
+        for t, c in [(t, 2 * c) for t, c in self.tables.items()] + [(t, 4) for t in self.longs] + \
+                [(int(k, 16), v.get("size", 1)) for k, v in self.labels.get("rom", {}).items() if v.get("data")]:
+            taken[t:t + c] = b"\1" * len(taken[t:t + c])
         while a < n:
-            if self.owner[a] or a in self.isread or any(t <= a < t + 2 * c for t, c in self.tables.items()) or \
-                    any(int(k, 16) <= a < int(k, 16) + v.get("size", 1) for k, v in self.labels.get("rom", {}).items() if v.get("data")):
+            if self.owner[a] or a in self.isread or taken[a]:
                 a += 1
                 continue
             if a and not self.owner[a - 1]:     # only right behind code
@@ -205,15 +283,15 @@ class Listing:
             ins, tier = self.code[a]
             if ins.target is not None and ins.target & self.mirror < n:
                 self.ref(ins.target & self.mirror, "c" if ins.flow in ("call", "callc", "rst") else "j", a)
-            m = ins.mem
-            if m is not None:
+            for m, rw in ins.refs if hasattr(ins, "refs") else [(ins.mem, ins.rw)] if ins.mem is not None else []:
                 if self.base <= m < n:
                     self.ref(m, "r", a)
                 else:
-                    self.touch.setdefault(m, {}).setdefault(ins.rw or "r", set()).add(a)
+                    for k in {"m": "rw", "p": ""}.get(rw, rw or "r"):
+                        self.touch.setdefault(m, {}).setdefault(k, set()).add(a)
             if ins.imm16 is not None and ins.imm16 < n and not self.labels.get("rom", {}).get("%04X" % a, {}).get("plain") and (ins.imm16 in self.isread or ins.imm16 in self.code and ins.imm16 > 0x100 and
                                                           tier != GUESS and "%04X" % ins.imm16 in self.labels.get("rom", {})):
-                if not self.owner[ins.imm16] or ins.imm16 in self.code:
+                if ins.imm16 >= self.start and (not self.owner[ins.imm16] or ins.imm16 in self.code):
                     self.ref(ins.imm16, "i", a)
         self.names = {}
         for k, v in self.cpu.get("entries", {}).items():
@@ -268,10 +346,13 @@ class Listing:
         items, a, n = [], self.base, len(self.mem)
         lab = self.labels.get("rom", {})
         forced = {int(k, 16): v for k, v in lab.items() if v.get("data")}
+        places = sorted(forced)
         words = {}
         for t, c in self.tables.items():
             for i in range(c):
                 words[t + 2 * i] = True
+        longs = {a: k for a, k in self.longs.items() if not any(self.owner[a:a + 4])}
+        words.update({a: True for a in longs})
         while a < n:
             note = lab.get("%04X" % a, {}).get("comment", "")
             if a in self.code:
@@ -283,12 +364,19 @@ class Listing:
                 items.append([a, ins.size, "c" + TIER[tier], text, note])
                 a += ins.size
                 continue
+            if a in longs:
+                v = self.long(a)
+                name = self.names.get(v) if v < n and (v in self.code or not self.owner[v]) else None
+                items.append([a, 4, "w" if a in self.isread or a < self.start else "-", "dl   " + (name or "$%08X" % v), note])
+                a += 4
+                continue
             if a in words and not self.owner[a] and not self.owner[a + 1]:
                 w = self.word(a)
                 items.append([a, 2, "w", "dw   " + (w and w in self.code and self.names.get(w) or "$%04X" % w), note])
                 a += 2
                 continue
-            f = max((x for x in forced if x <= a < x + forced[x].get("size", 1)), default=None)
+            i = bisect.bisect_right(places, a) - 1
+            f = places[i] if i >= 0 and a < places[i] + forced[places[i]].get("size", 1) else None
             end = f + forced[f].get("size", 1) if f is not None else n
             row = forced[f].get("row", 16) if f is not None else 16
             b = a
@@ -357,7 +445,9 @@ def row_bytes(core, kind, text, at, resolve):
     if op == "db":
         return bytes(int(x.strip()[1:], 16) for x in rest.split(","))
     if op == "dw":
-        return (int(rest[1:], 16) if rest[0] == "$" else resolve(rest)).to_bytes(2, "little")
+        return (int(rest[1:], 16) if rest[0] == "$" else resolve(rest)).to_bytes(2, "big" if getattr(core, "BIG", False) else "little")
+    if op == "dl":
+        return (int(rest[1:], 16) if rest[0] == "$" else resolve(rest)).to_bytes(4, "big")
     raise ValueError("unknown row %r" % op)
 
 
@@ -479,6 +569,25 @@ def test():
     print("disasm: test OK (%d rows)" % rows)
 
 
+def test68():
+    """A made-up 68000 program: vectors, a table of routines read as longs, the read-ahead after a branch."""
+    z = bytearray(0x440)
+    z[0:8] = bytes.fromhex("00FFFF0000000400")
+    z[0x400:0x41C] = bytes.fromhex("41FA0016" "3038C000" "20700000" "4ED0" "4E75" "4E71" "67FA" "4E75" "4E71")
+    z[0x418:0x424] = bytes.fromhex("00000424" "0000042C" "00000430")      # three entries, the trace saw the middle one
+    z[0x424:0x434] = bytes.fromhex("70014E75" "FFFFFFFF" "70024E75" "70034E75")
+    mem = bytes(z)
+    trace = {"frames": 1, "cpus": {"main": {"ran": [0x400, 0x404, 0x408, 0x40C, 0x42C, 0x42E], "rw": {"0408": [0x41C, 0x41E], "0404": [0xFFC000], "042E": [0x430]}}}}
+    lab = {"main": {"ram": {"FFC000": {"name": "State"}}}}
+    j = Listing({"title": "test"}, {"tag": "main", "cpu": "68000", "start": "400"}, mem, trace, lab).build()
+    rows, bad = check(j, mem)
+    text = "\n".join(render(j, mem))
+    assert not bad, bad
+    for want in ("move.w  (State).w,d0", "dl   loc_0424", "dl   loc_042C", "dl   loc_0430", "0430 . 7003"):
+        assert want in text, want + "\n" + text
+    print("disasm: 68000 test OK (%d rows)" % rows)
+
+
 def query():
     ap = argparse.ArgumentParser()
     ap.add_argument("--listing")
@@ -506,4 +615,4 @@ def query():
 
 
 if __name__ == "__main__":
-    sys.exit(test() if sys.argv[1:] == ["--test"] else query() if "--listing" in sys.argv else main())
+    sys.exit((test() or test68()) if sys.argv[1:] == ["--test"] else query() if "--listing" in sys.argv else main())

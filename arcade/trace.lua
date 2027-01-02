@@ -16,6 +16,33 @@ local function tap(c)
   seen[c.tag] = {ran = ran, edge = edge, rd = rd, wr = wr, pr = pr, pw = pw}
   local sp = cpu.spaces["program"]
   local top = sp.address_mask
+  if c.wide then                       -- a 68000: 16-bit bus, and it reads ahead. CURPC is right during every access
+    local rw = {}
+    seen[c.tag].rw = rw
+    local function step(p)
+      if p ~= last then
+        if not ran[p] then ran[p] = frame end
+        local k = last << 24 | p
+        if not edge[k] then edge[k] = true end
+        last = p
+      end
+    end
+    keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a, _, mask)
+      local p = pc.value
+      step(p)
+      if a >= p and a < p + 14 then return end
+      local k = p << 24 | a
+      if mask == 0xffff then if not rw[k] then rw[k] = true end
+      else if mask == 0xff then k = k + 1 end; if not rd[k] then rd[k] = true end end
+    end)
+    keep[#keep + 1] = sp:install_write_tap(0, top, "w" .. c.tag, function(a, _, mask)
+      local p = pc.value
+      step(p)
+      local k = p << 24 | (mask == 0xff and a + 1 or a)
+      if not wr[k] then wr[k] = true end
+    end)
+    return
+  end
   keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a)
     local p = pc.value
     if a == p then
