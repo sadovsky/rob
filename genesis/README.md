@@ -275,7 +275,7 @@ from the game, call its set-up and play routines, then its frame routine once
 a frame. The addresses come from a small JSON file; `songplay.py -h` has the
 form.
 
-**Songs (`songs.py`, `mucom.py`, `smps.py`, `gems.py`, `smpsz80.py`, `songcheck.py`).** A driver family is a
+**Songs (`songs.py`, `mucom.py`, `smps.py`, `smpsgh.py`, `smpsga3.py`, `gems.py`, `smpsz80.py`, `songcheck.py`).** A driver family is a
 module with the song format and a model of the sequencer. So far there are four. The first is
 `mucom.py`, for the driver that calls itself "Mucom-MD". `songs.py` writes
 scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
@@ -298,6 +298,19 @@ effects, every write the same). Games of this family differ in details, so run
 `songcheck.py` before you trust a score from another one. This driver has no
 routine that takes a number; the game puts it into a byte of work RAM, which
 driver.json names as `"request"`.
+
+`smpsgh.py` and `smpsga3.py` are later versions of it, from the code of Gunstar Heroes and Golden Axe III. The
+bytes of a song are nearly the same, the program is not. Gunstar Heroes: 27 songs, 64 effects.
+Dynamite Headdy has its sequencer with another sample player, which ranks the samples: 42 and 129. Alien Soldier,
+which was not read for this, has Headdy's with other limits; it showed a pan command and a way to
+play two samples at once that the others do not use: 31 and 157. Golden Axe III: 27 and 69. Every write is the
+same, but for what the log has to tell: when a sample ends (a drum is refused while a long one plays; Headdy's
+pan waits for it), and the byte by which six effects of Golden Axe III are moved up at random. That byte is the Z80's
+refresh counter, stored once a frame. Effects with a number below 80 (Golden Axe III) are the same
+effects effects on another voice, and match too. Of 1,939 planted changes 1,922 are noticed (eight of the others
+stand behind a loop that only the game ends, four in a part that is never reached); that takes two runs, because the log holds
+one byte of a sample's number or row (`"mailbox"` in driver.json: 1FFF and 1FFD in Golden Axe III, 1FFE and 1FE6
+in Headdy's version). Not covered: pauses, fades, two sounds at once, and which of two samples a third one replaces.
 
 `gems.py` is the third: GEMS, the driver of many American games, written from
 the program the Z80 runs in Earthworm Jim. It knows four versions, which are in 27 of the 36

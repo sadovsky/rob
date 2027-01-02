@@ -33,6 +33,8 @@ import chiplog  # noqa: E402
 import lab  # noqa: E402
 import gems  # noqa: E402
 import smps  # noqa: E402
+import smpsga3  # noqa: E402
+import smpsgh  # noqa: E402
 import smpsz80  # noqa: E402
 import songplay  # noqa: E402
 import z80trace  # noqa: E402
@@ -429,13 +431,18 @@ def main():
     a = ap.parse_args()
     if a.what == "driver":
         data = open(a.file, "rb").read()
-        cfg = smps.driver_file(data) or gems.driver_file(data) or smpsz80.driver_file(data)
+        cfg = smps.driver_file(data) or smpsgh.driver_file(data) or smpsga3.driver_file(data) or gems.driver_file(data) or smpsz80.driver_file(data)
         if not cfg:
             sys.exit("Neither SMPS nor GEMS as we know them. drivers.py may name the family.")
         print(json.dumps(cfg, indent=1))
         return save(a.out, cfg) if a.out else None
     if a.what == "section":
-        return print(section(load(a.file), load(a.tried), load(a.callers), load(a.played), load(a.labels)))
+        text = section(load(a.file), load(a.tried), load(a.callers), load(a.played), load(a.labels))
+        if not a.out:
+            return print(text)
+        with open(a.out, "w") as f:
+            f.write(text + "\n")
+        return None
     cfg = load(a.driver)
     if a.what == "callers":
         got, other = callers(load(a.file), cfg, open(a.rom, "rb").read() if a.rom else b"")
@@ -452,6 +459,10 @@ def main():
         got = attempt(a.file, cfg, a.frames, a.z80)
         save(a.out, got)
         print("%d of %d numbers reach the chips" % (sum(1 for v in got.values() if any(v.values())), len(got)))
+        silent = [n for n, v in got.items() if not any(v.values())]
+        if silent:
+            print("Nothing from: %s\nNot yet proof that they are empty: a driver may refuse a number because the one before it, or the one the game "
+                  "started, is more important. Try another \"stop\" in driver.json, or look at the driver's priority byte." % " ".join(silent))
 
 
 if __name__ == "__main__":

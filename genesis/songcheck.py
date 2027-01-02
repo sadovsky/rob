@@ -136,7 +136,7 @@ def main():
         [n for n in drv.numbers() if drv.song(n).is_effect() == a.effects]
     if getattr(drv, "on_z80", False):
         return check_z80(a, cfg, drv, rom, numbers)
-    player = None
+    player, watch = None, getattr(drv, "watch", None)
     failed = silent = 0
     for n in numbers:
         frames = a.frames or songs.play(drv, n)["frames"] + 600
@@ -146,13 +146,17 @@ def main():
             player = player or songplay.Player(a.rom, cfg)
             effect = a.effects and cfg.get("effects", {}).get(drv.song(n).effect_kind(), 0)
             if a.effects:
-                player.play(effect + n, 0, frames + 4 + songplay.FIRST, path, dac=False)
+                player.play(effect + n, 0, frames + 4 + songplay.FIRST, path, dac=False, watch=watch)
             else:
-                player.play(cfg.get("song", 0) + n, 0, frames + 4 + songplay.FIRST, path, dac=False, later=later)
+                player.play(cfg.get("song", 0) + n, 0, frames + 4 + songplay.FIRST, path, dac=False, later=later, watch=watch)
         rows = chiplog.read(path)
         heard = sounds(rows, songplay.first(cfg), z80=False)
         for what, data in songs.spoiled(drv, n) if a.spoil else [("", rom)]:
             seq = songs.find(data).sequencer()
+            if hasattr(seq, "mailbox"):
+                seq.mailbox = int(cfg["mailbox"], 16)
+            if hasattr(drv, "busy_frames"):             # when a sample ends, only the game can tell
+                seq.busy_log = drv.busy_frames(rows, (songplay.LINE_OF_CALL - 1) * chiplog.LINE, FRAME, songplay.FIRST, frames)
             start = seq.start_effect(n) if a.effects else seq.start(n)
             if a.effects and "request" not in cfg:
                 start = player_silence(drv)
@@ -286,7 +290,7 @@ def streamed(data, rom, loop, buffer):
 def sounds(rows, first, lines=262, z80=True):
     """Does the log have a note, a level of a tone channel above silence, or a sample from frame `first` on? Without one,
     equal logs prove nothing. z80: count only what the Z80 writes."""
-    return any(chip == "fm" and (reg == 0x28 and value & 0xF0 or reg == 0x2A) or chip == "mailbox" and value
+    return any(chip == "fm" and (reg == 0x28 and value & 0xF0 or reg == 0x2A) or chip == "mail" and value & 0x7F
                or chip == "psg" and value & 0x90 == 0x90 and value & 15 < 15
                for clock, chip, reg, value, who, _ in chiplog.registers(rows)
                if (who or not z80) and clock >= first * lines * chiplog.LINE)
