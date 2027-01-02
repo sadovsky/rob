@@ -48,8 +48,6 @@ import songplay  # noqa: E402
 import z80trace  # noqa: E402
 from retro import Core  # noqa: E402
 
-BACK = 6                # rows looked at before a call for the number
-DEPTH = 3               # branches followed back from there
 WRAP = 24               # rows looked at for the start of a routine that hands a number on
 ROWS = 3000             # rows looked at on all ways back from one call with the number in a register
 CALLS = 3               # calls followed back from there, when the routine around it got the number from its own callers
@@ -115,8 +113,9 @@ def mentions(rows, by_name):
         text = re.sub(r'"[^"]*"', "", row[3])
         if row[2][0] == "c" and (JUMP.match(text) or CALL.match(text)) and not re.search(r"\(pc,", text):
             continue
+        values = row[2][0] == "c" and not re.match(r"lea|pea|movea", text)      # there a number is a value more often than a place
         for h, name in re.findall(r"\$([0-9A-Fa-f]{5,8})\b|\b([A-Za-z_]\w{2,})", text.partition(" ")[2]):
-            at = int(h, 16) & 0xFFFFFF if h else by_name.get(name)
+            at = None if h and values else int(h, 16) & 0xFFFFFF if h else by_name.get(name)
             if at is not None:
                 out.setdefault(at, []).append(i)
     return out
@@ -152,7 +151,7 @@ def changes(o, r, wanted, size):
 
 def ways(rows, i, wanted, size, refs, subs, named, calls, register):
     """Every way back from row i to what was put into the register wanted: ([(number, address of the call it belongs to)],
-    [addresses where a way ends without a constant]). Ways are the row above, branches to a label, and calls of the
+    [addresses where a way ends without a constant; "named X" when only a table or a lea names X]). Ways are the row above, branches to a label, and calls of the
     routine around it; a label that a table or a lea names can be reached by a way not seen, so it counts as open.
     Where a way comes to the start of one of the known routines it ends: that one's callers are looked at on their own."""
     found, ends, seen, todo = [], [], set(), [(i, wanted, "%06X" % rows[i][0], 0)]
@@ -171,8 +170,10 @@ def ways(rows, i, wanted, size, refs, subs, named, calls, register):
             before.append((i - 1, site, depth))
         before += [(j, site, depth) for j in refs.get(here, ())]
         before += [(j, "%06X" % rows[j][0], depth + 1) for j in subs.get(here, ())]
-        if not before or here in named:
+        if not before:
             ends.append("%06X" % here)
+        elif here in named:
+            ends.append("named %06X" % here)
         for j, place, deep in before:
             if deep > CALLS:
                 ends.append("%06X" % rows[j][0])
@@ -189,40 +190,46 @@ def ways(rows, i, wanted, size, refs, subs, named, calls, register):
     return sorted(set(found)), sorted(set(ends))
 
 
-def pushed(rows, i, size, by_name, refs, wanted=None, depth=0):
-    """(the constants a call in row i gets on the stack, does every way there give one). A compiler lets several branches share
-    one call, so each way to it is followed back. wanted: the register whose value is looked for."""
-    found, sure = [], True
-    for b in range(i - 1, max(-1, i - 1 - BACK), -1):
-        for j in refs.get(rows[b + 1][0], ()):          # ways that join here
-            if depth == DEPTH or j == b:
-                sure = sure and j == b
-                continue
-            more, all_ = pushed(rows, j, size, by_name, refs, wanted, depth + 1)
-            found, sure = found + [x for x in more if x not in found], sure and all_
-        o, _, r = rows[b][3].partition(" ")
-        o, r, value = o.split(".")[0], r.strip(), None
-        if rows[b][2][0] != "c" or o in LEAVES:         # nothing comes from above
-            return found, sure and bool(found)
-        if o in ("jsr", "bsr"):
-            break
-        if wanted is None and o == "pea":
-            m = re.match(r"\((?:\$([0-9A-Fa-f]+)|([A-Za-z_]\w*))\)\.w$", r)
-            value = m and (int(m[1], 16) if m[1] else by_name.get(m[2]))
-        elif wanted is None and o in ("move", "clr") and r.endswith(("-(sp)", "-(a7)", ",(sp)", ",(a7)")) or wanted is None and r == "(sp)":
-            r = r.rpartition(",")[0]
-            if o == "move" and re.match(r"d\d$", r):
-                wanted = r
-                continue
-            value = 0 if o == "clr" else constant(r, size)
-        elif wanted and (r.endswith("," + wanted) or r == wanted):
-            value = 0 if o == "clr" else constant(r.rpartition(",")[0], size) if o in ("move", "moveq") else None
-        else:
+def pushed(rows, i, size, by_name, refs, subs, named, calls, register):
+    """Like ways, for the last long put on the stack before the call in row i. In C the caller takes its numbers off the stack
+    again, so a number also outlives a call: pea 5, jsr Stop, jsr Play. A number pushed from a register is followed on with ways."""
+    found, ends, seen, todo, site = [], [], set(), [i], "%06X" % rows[i][0]
+    while todo:
+        i = todo.pop()
+        if i in seen:
             continue
-        if value is None:
+        seen.add(i)
+        here, before = rows[i][0], list(refs.get(rows[i][0], ()))
+        if i and rows[i - 1][2][0] == "c" and rows[i - 1][3].partition(" ")[0].split(".")[0] not in LEAVES:
+            before.append(i - 1)
+        if not before or here in subs or len(seen) > ROWS:
+            ends.append("%06X" % here)
+        elif here in named:
+            ends.append("named %06X" % here)
+        if len(seen) > ROWS:
             break
-        return found + [value & size] * (value & size not in found), sure
-    return found, False
+        for j in before:
+            o, _, r = rows[j][3].partition(" ")
+            o, r, value = o.split(".")[0], r.strip(), None
+            if o == "pea":
+                m = re.match(r"\((?:\$([0-9A-Fa-f]+)|([A-Za-z_]\w*))\)\.w$", r)
+                value = m and (int(m[1], 16) if m[1] else by_name.get(m[2]))
+            elif o in ("move", "clr") and re.search(r"(^|,)-?\((sp|a7)\)$", r):
+                source = r.rpartition(",")[0]
+                if o == "move" and re.match(r"d\d$", source):
+                    more, open_ = ways(rows, j, source, size, refs, subs, named, calls, register)
+                    # the number belongs to this call, unless it came from a caller of the routine around it
+                    found, ends = found + [(v, site if at == "%06X" % rows[j][0] else at) for v, at in more], ends + open_
+                    continue
+                value = 0 if o == "clr" else constant(source, size)
+            elif o not in ("link", "unlk", "trap") and not re.search(r"(^|[, ])(sp|a7)$|\((sp|a7)\)\+|-\((sp|a7)\)", r):
+                todo.append(j)
+                continue
+            if value is None:
+                ends.append("%06X" % rows[j][0])
+            else:
+                found.append((value & size, site))
+    return sorted(set(found)), sorted(set(ends))
 
 
 def held(rows, i, register, by_name):
@@ -246,9 +253,11 @@ def wrapper(rows, i):
         o, _, r = rows[b][3].partition(" ")
         o, r = o.split(".")[0], r.strip()
         if argument is None:
-            if rows[b][2][0] != "c" or o in LEAVES or o in ("jsr", "bsr") and wanted in (None, "d0", "d1"):
+            if rows[b][2][0] != "c" or o in LEAVES or o in ("jsr", "bsr") and wanted in ("d0", "d1"):
                 return None
             source, _, to = r.rpartition(",")
+            if wanted is None and (r in ("sp", "a7") or to in ("sp", "a7") or "(sp)+" in r):
+                return None
             if o == "move" and to == (wanted or "-(sp)"):
                 if re.match(r"d\d$", source):
                     wanted = source
@@ -343,10 +352,12 @@ def calls_of(listing, cfg, rom, ends=None):
                 by_register.add(routine)
         if routine is not None and routine in calls:
             if routine in stacks:
-                values, sure = pushed(rows, i, size, by_name, refs)
-                for v in values:
-                    out.setdefault("%X" % through(rom, calls[routine], v), []).append("%06X" % at)
-                if not sure:
+                values, open_ = pushed(rows, i, size, by_name, refs, subs, named, {c for c in calls if c not in stacks}, register)
+                for v, where in values:
+                    k = out.setdefault("%X" % through(rom, calls[routine], v), [])
+                    if where not in k:
+                        k.append(where)
+                if open_:
                     outer = wrapper(rows, i) if not values else None
                     if outer is not None:
                         if outer not in calls:
@@ -354,6 +365,8 @@ def calls_of(listing, cfg, rom, ends=None):
                             more[outer] = dict({"at": "%06X" % outer, "stack": True}, **(table or {}))
                         continue
                     other.append(("%06X" % at, text))
+                    if ends is not None:
+                        ends["%06X" % at] = open_
                 continue
             note(i, "%06X" % at, calls[routine])
         elif op.startswith("move") and "," in rest and address(rest.rpartition(",")[2], by_name) in spots \
@@ -574,6 +587,15 @@ def _test():
     assert callers(listing, want) == ({"21": ["000316"]}, [])
     listing["items"][2][3] = "move.l  $C(sp),d2"            # the second argument: not the number
     assert callers(listing, want) == ({}, [("00030A", "jsr     (Start).l")])
+    # a number outlives a call in between, unless the stack was cleared; one pushed from a register that a caller filled
+    for texts, want in (
+            (("pea     ($21).w", "jsr     (Stop).l", "jsr     (Play).l"), ({"21": ["000104"]}, [])),
+            (("pea     ($21).w", "jsr     (Stop).l", "addq.l  #4,sp", "jsr     (Play).l"), ({}, ["000106"])),
+            (("moveq   #$22,d0", "bsr.s   Helper", "rts", "move.l  d0,-(sp)", "jsr     (Stop).l", "jsr     (Play).l"), ({"22": ["000102"]}, [])),
+            (("moveq   #$22,d0", "bra.s   Helper", "rts", "move.l  d0,-(sp)", "jsr     (Play).l"), ({"22": ["000108"]}, []))):
+        listing = rowed(*texts, Helper=3) if len(texts) > 4 else rowed(*texts)
+        got, other = callers(listing, {"calls": [{"at": "000200", "stack": True}], "ranges": [["number", "0", "7D"]]})
+        assert (got, [a for a, _ in other]) == want, (texts, got, other)
     # the player, with a stand-in for the core: a driver on the Z80 may have no number that stops it
     for stop, want in ((None, [(songplay.FIRST, 7)]), (0xE1, [(0, 0xE1), (songplay.FIRST, 7)])):
         player, asked, frame = object.__new__(songplay.Player), [], [0]
@@ -639,6 +661,12 @@ def main():
         some = {x for v in got.values() for x in v}
         print("%d numbers with constant callers. %d OPEN places, where at least one way brings no constant (%d of them have constants on other ways)"
               % (len(got), len(other), sum(1 for at, _ in other if at in some)))
+        weak = sum(1 for at, text in other if text.startswith("dc.") or ends.get(at) and all(e.startswith("named") for e in ends[at]))
+        if weak:
+            print("%d of the open places are open only because data or a lea names an address there, which may be chance" % weak)
+        if not got and not other:
+            print("NOTHING FOUND AT ALL: the listing has no call of these routines and no write to the request. The game starts its sounds"
+                  " in another way (a trap, a routine not named in the driver file), so this says nothing about any number.")
         for at, text in other[:40]:
             print("  ", at, text, "   open at " + " ".join(ends[at][:6]) + (" ..." if len(ends[at]) > 6 else "") if at in ends else "")
         if len(other) > 40:
