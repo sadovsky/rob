@@ -11,6 +11,7 @@ disasm.py dkong sound ...                            # the sound processor, from
 disasm.py --listing main.json show MoveBarrels -n 60
 disasm.py --listing main.json refs 6229
 mcs48.py --test
+mcs51.py --test
 ```
 
 `disasm.py` assembles every row of the listing and compares it with the ROM each time it writes one.
@@ -43,8 +44,13 @@ Longs that hold addresses are found in the trace (`dl` rows), and a table of rou
 while its entries still lead to code. A board with a 68000 at 10 MHz, a Z80 and a voice chip ran at about 40
 percent of its real speed.
 
+Some boards rearrange their address map while they run (Sega's System 16B does, through its 315-5195 chip).
+MAME drops the taps with the old map, so the trace puts them back after each change. The MCS-51 reports `CURPC`
+after the byte it has just read; there the trace counts the bytes of each instruction instead. A protection chip
+that adds up a ROM at the start makes all of it look like data: drop those reads before listing.
+
 ## Processors
 
-`z80` (from `../sms`), `mcs48`, `6502` and `68000` (from `../genesis`, by way of `m68000.py`). A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
+`z80` (from `../sms`), `mcs48`, `mcs51`, `6502` and `68000` (from `../genesis`, by way of `m68000.py`). A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
 resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. Banked ROM is not handled yet: a
 processor's program is one stretch, from address 0 or from `base`.

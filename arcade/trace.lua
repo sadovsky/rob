@@ -41,6 +41,25 @@ local function tap(c)
       local k = p << 24 | (mask == 0xff and a + 1 or a)
       if not wr[k] then wr[k] = true end
     end)
+    -- a board that rearranges its address map while it runs takes the taps away with the old map: put them back
+    local taps, busy = {keep[#keep - 1], keep[#keep]}, false
+    keep[#keep + 1] = sp:add_change_notifier(function()
+      if busy then return end
+      busy = true
+      for _, t in ipairs(taps) do t:reinstall() end
+      busy = false
+    end)
+    return
+  end
+  if c.sizes then                      -- CURPC is already past the byte read: count the bytes of each instruction instead
+    local at, left = 0, 0
+    keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a, v)
+      if a + 1 ~= pc.value then rd[at << 24 | a] = true; return end
+      if left > 0 then left = left - 1; return end
+      if not ran[a] then ran[a] = frame end
+      edge[at << 24 | a] = true
+      at, left = a, c.sizes:byte(v + 1) - 49
+    end)
     return
   end
   keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a)

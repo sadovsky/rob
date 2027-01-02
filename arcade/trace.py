@@ -53,6 +53,14 @@ def merge(path, raw, m):
     return {c: len(k.get("ran", [])) for c, k in t["cpus"].items()}
 
 
+def sizes(c):
+    """For a processor whose CURPC can't tell a fetch from a data read: the length of every opcode, as digits."""
+    if c["cpu"] != "mcs51":
+        return ""
+    import mcs51
+    return ', sizes = "%s"' % "".join(str(mcs51.decode(bytes([b, 0, 0]), 0).size) for b in range(256))
+
+
 def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     """Play the Lua text `body`. Returns what the emulator printed."""
     m = machine.load(name)
@@ -60,7 +68,7 @@ def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     work = os.path.join(mame, "work") if os.path.isdir(os.path.join(mame, "work")) else mame
     cfg = "CFG = {out = %s, trace = %s, cpus = {%s}}\n" % (
         json.dumps(name + ".raw"), "true" if out else "false",
-        ", ".join('{tag = "%s", mame = "%s", wide = %s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false") for c in m["cpus"]))
+        ", ".join('{tag = "%s", mame = "%s", wide = %s%s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false", sizes(c)) for c in m["cpus"]))
     lua = cfg + open(os.path.join(HERE, "trace.lua")).read() + "\nstart(function()\n" + body + "\nend)\n"
     script = "%s.%d.lua" % (name, os.getpid())
     open(os.path.join(work, script), "w").write(lua)
