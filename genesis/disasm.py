@@ -34,8 +34,11 @@ Labels file (hand edited, or by lab.py):
                                                    only needed where disasm.py does not find it itself)
              "trap_words": [0, 1],                (these traps are followed by a word of data; found by itself
                                                    where the trace or the handler shows it)
-             "numbers": ["018000"]},              (these long immediates are numbers, a speed or a score, where
+             "numbers": ["018000"],               (these long immediates are numbers, a speed or a score, where
                                                    they do not go straight into an address register)
+             "no_tables": [["011980", "15EE63"]]},   (from the first to the last address, both included, rows of longs
+                                                   that only look like tables of routines are left as data: for
+                                                   pictures and scripts. A table the trace saw in use stays one)
      "rom": {"00A2F4": {"name": "Battle_RollDamage", "comment": "...", "pre": ["lines above"]}},
      "ram": {"FFC100": {"name": "Gold", "size": 4, "comment": "..."}}}
 
@@ -578,8 +581,16 @@ class Listing:
         beside them that read as clean code are taken as guesses."""
         rom, ins = self.rom, self.ins
         top = self.size >> 16
+        closed = []
+        for pair in self.labels.get("_meta", {}).get("no_tables", ()):
+            lo, hi = (int(str(x), 16) for x in pair)
+            if lo > hi:
+                raise ValueError("labels file, no_tables: %06X to %06X runs backward" % (lo, hi))
+            closed.append((lo, hi))
 
         def value(at):
+            if any(lo <= at + 3 and at <= hi for lo, hi in closed):
+                return None
             if at < 0x200 or at + 4 > self.size or rom[at] or rom[at + 1] > top or rom[at + 3] & 1:
                 return None
             v = int.from_bytes(rom[at:at + 4], "big")
@@ -1282,6 +1293,13 @@ def test():
     want("table behind trap #1", lst.trap_tables.get(1) == sym["tt"])
     want("traps that take a word, from the handlers", [n for n in range(16) if lst._trap_takes_word(n)] == [2, 3])
     want("row of routines without a reader", lst.tables.get(sym["rt"], ("",))[0] == "longs" and lst.tables[sym["rt"]][1] == 3)
+    for what, lo, hi, kept in (("over it", sym["rt"], sym["rt"] + 11, None), ("from its last byte on", sym["rt"] + 11, sym["rt"] + 20, 2),
+                               ("behind it", sym["rt"] + 12, sym["rt"] + 20, 3), ("over the whole cartridge", 0, len(rom) - 1, None)):
+        shut = Listing(rom, trace, {"_meta": {"no_tables": [["%06X" % lo, "%06X" % hi]]}})
+        want("no_tables %s: the row without a reader" % what, shut.tables.get(sym["rt"], ("", None))[1] == kept)
+        want("no_tables %s: a table in use stays" % what, shut.tables.get(sym["pt"]) == lst.tables[sym["pt"]])
+        built, problems = roundtrip.build(shut.to_json())
+        want("no_tables %s: round trip: %s" % (what, problems[:3]), not problems and built == rom)
     names = lst.names
     want("names of the entry points", names.get(sym["Reset"]) == "Reset" and names.get(sym["VB"]) == "VBlank" and
          names.get(sym["Err"]) == "Vec_Unused")

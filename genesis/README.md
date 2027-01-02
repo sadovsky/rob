@@ -172,7 +172,8 @@ header gives. The 64 vectors and the header are listed field by field.
 A labels file (`game.labels.json`) carries your own names and comments for
 ROM and RAM addresses, the form of a stretch of data (`"data": "w"`, `"l"`,
 `"b"`, `"text"`), forced code (`"code": true`), and the table behind a
-`trap #n` with an inline argument. See the top of `disasm.py`.
+`trap #n` with an inline argument. In a cartridge full of pictures or scripts, rows of longs can look like tables of
+routines: `"no_tables": [["FIRST", "LAST"]]` under `_meta` leaves them as data there. See the top of `disasm.py`.
 
 A long below $10000 that goes into a data register (`move.l #$428,d0`) may be an address or just a number: a song,
 points, a mask, a speed. It is listed as a number when the code then uses it as one (a word or byte of it, a compare,
