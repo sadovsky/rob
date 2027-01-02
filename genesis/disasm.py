@@ -444,17 +444,19 @@ class Listing:
 
     def _jump_tables(self):
         """`jmp T(pc,dn)` / `jsr T(pc,dn)`: T is a row of bra.w/jmp instructions,
-        or the instruction before it loaded a word offset from a table."""
+        or the instruction before it loaded a word offset from a table.
+        `lea T,an` and, a few instructions on, `jsr (an,dn)`: a row too, if T begins with two branches."""
         for a in sorted(self.ins):
             ins = self.ins[a]
-            if ins.flow not in ("jmp", "jsr") or ins.ops[0].kind != "pcindex":
+            if ins.flow not in ("jmp", "jsr") or ins.ops[0].kind not in ("pcindex", "index"):
                 continue
-            base = ins.ops[0].addr
-            if base in self.tables:
+            loaded = ins.ops[0].kind == "index"
+            base = self._loaded_row(a, ins.ops[0]) if loaded else ins.ops[0].addr
+            if base is None or base in self.tables:
                 continue
             # a table of word offsets read by the instruction just before
             prev = self._prev(a)
-            if prev and prev.mnem == "move.w" and prev.ops[0].kind == "pcindex":
+            if not loaded and prev and prev.mnem == "move.w" and prev.ops[0].kind == "pcindex":
                 if self._offsets(prev.ops[0].addr, base, prev.addr):
                     continue
             # a row of branches: decode forward while they are bra.w / jmp abs
@@ -464,7 +466,7 @@ class Listing:
                 if got is None or got.flow not in ("bra", "jmp") or got.target is None:
                     break
                 if at not in self.ins:
-                    if self.owner[at] or not self._descend([at], FLOW):
+                    if self.owner[at] or not self._descend([at], FLOW, strict=loaded):
                         break
                 at += got.size
                 count += 1
@@ -472,6 +474,25 @@ class Listing:
                     break
             if count:
                 self.tables[base] = ("branches", count, base)
+
+    def _loaded_row(self, a, op):
+        """For the `jsr (an,dn)` at a: the address a `lea` put into an up to six instructions before, if two
+        branches stand there. None if something else may have changed an in between."""
+        if op.value:
+            return None
+        for _ in range(6):
+            p = self._prev(a)
+            if p is None or p.flow != "seq":
+                return None
+            a = p.addr
+            if len(p.ops) > 1 and p.ops[1].kind == "an" and p.ops[1].reg == op.reg:
+                base = p.ops[0].addr if p.mnem == "lea" and p.ops[0].kind in ("absl", "absw", "pcdisp") else None
+                if base is None or base & 1 or not 0x200 <= base < self.size - 8:
+                    return None
+                first = m68k.decode(self.rom, base)
+                second = first and m68k.decode(self.rom, base + first.size)
+                return base if second and all(i.flow in ("bra", "jmp") and i.target is not None for i in (first, second)) else None
+        return None
 
     def _read_by(self, reader):
         """[(first, last)...]: the bytes the trace saw this instruction read."""
@@ -1235,7 +1256,7 @@ def test():
         (None, "move.b  #1,($A130F1).l"), (None, "move.w  #$8F02,($C00004).l"), (None, "move.l  #$00FF0010,d1"),
         ("trap", "trap    #1"), (None, "dc.w 0"),
         ("stay", "bra.s   stay"),
-        ("B", "trap    #1"), (None, "dc.w 4"), (None, "bsr.s   C"), (None, "rts"), ("C", "rts"), ("G", "rts"),
+        ("B", "trap    #1"), (None, "dc.w 4"), (None, "bsr.s   C"), (None, "rts"), ("C", "rts"), ("G", "lea     (row).l,a0"), (None, "add.w   d0,d0"), ("rowcall", "jsr     (a0,d0.w)"), (None, "rts"),
         ("pt", "dc.l D"), (None, "dc.l 0"), (None, "dc.l E"), ("bad", "dc.w -1"), ("D", "rts"), ("E", "nop"), (None, "rts"),
         ("F", "moveq   #1,d0"), (None, "rts"), ("VB", "rte"), ("Err", "bra.s   Err"),
         ("TH", "movea.l tt(pc,d0.w),a1"), (None, "jsr     (a1)"), (None, "rte"),
@@ -1246,7 +1267,8 @@ def test():
         ("T4", "move.l  a5,-(sp)"), (None, "movea.l $6(sp),a5"), (None, "move.w  (a5),d1"), (None, "movea.l (sp)+,a5"),
         (None, "rte"),
         ("tt", "dc.l D"), (None, "dc.l X"), ("X", "moveq   #2,d0"), (None, "rts"),
-        ("rt", "dc.l G"), (None, "dc.l C"), (None, "dc.l Y"), ("Y", "moveq   #3,d0"), (None, "rts")]
+        ("rt", "dc.l G"), (None, "dc.l C"), (None, "dc.l Y"), ("Y", "moveq   #3,d0"), (None, "rts"),
+        ("row", "bra.w   R1"), ("row2", "bra.w   R2"), ("R1", "rts"), ("R2", "nop"), (None, "rts")]
     for final in (False, True):
         out, pc = bytearray(), 0x200
         for label, text in src:
@@ -1290,6 +1312,7 @@ def test():
         want("%s should be in tier %d, is in %s" % (label, tier, lst.tier.get(sym[label])), lst.tier.get(sym[label]) == tier)
     want("table of offsets", lst.tables.get(sym["jt"], ("",))[0] == "offsets" and lst.tables[sym["jt"]][1] == 3)
     want("table of longs", lst.tables.get(sym["pt"], ("",))[0] == "longs" and lst.tables[sym["pt"]][1] == 3)
+    want("row of branches behind lea", lst.tables.get(sym["row"], ("",))[:2] == ("branches", 2) and lst.tier.get(sym["R2"]) == FLOW)
     want("table behind trap #1", lst.trap_tables.get(1) == sym["tt"])
     want("traps that take a word, from the handlers", [n for n in range(16) if lst._trap_takes_word(n)] == [2, 3])
     want("row of routines without a reader", lst.tables.get(sym["rt"], ("",))[0] == "longs" and lst.tables[sym["rt"]][1] == 3)
