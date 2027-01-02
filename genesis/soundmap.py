@@ -39,6 +39,8 @@ import z80trace  # noqa: E402
 from retro import Core  # noqa: E402
 
 BACK = 6                # rows looked at before a call for the number
+DEPTH = 3               # branches followed back from there
+HELD = 900              # rows looked at for the routine an address register holds
 
 
 def load(path):
@@ -76,24 +78,64 @@ def stacked(cfg):
     return {int(c["at"], 16) for c in cfg.get("calls", []) if not isinstance(c, str) and c.get("stack")}
 
 
-def pushed(rows, i, size):
-    """The constant a call in row i gets on the stack, or None."""
-    wanted = None                               # the register whose value is looked for
+LEAVES = ("rts", "jmp", "bra", "rte")
+
+
+def branches(rows, by_name):
+    """{address: [rows with a branch to it]}"""
+    out = {}
+    for i, row in enumerate(rows):
+        m = re.match(r"b(?!sr|tst|set|clr|chg)[a-z]{2}(?:\.[a-z])? +(\S+)$", row[3]) if row[2][0] == "c" else None
+        if m:
+            out.setdefault(address(m[1], by_name), []).append(i)
+    return out
+
+
+def pushed(rows, i, size, by_name, refs, wanted=None, depth=0):
+    """(the constants a call in row i gets on the stack, does every way there give one). A compiler lets several branches share
+    one call, so each way to it is followed back. wanted: the register whose value is looked for."""
+    found, sure = [], True
     for b in range(i - 1, max(-1, i - 1 - BACK), -1):
+        for j in refs.get(rows[b + 1][0], ()):          # ways that join here
+            if depth == DEPTH or j == b:
+                sure = sure and j == b
+                continue
+            more, all_ = pushed(rows, j, size, by_name, refs, wanted, depth + 1)
+            found, sure = found + [x for x in more if x not in found], sure and all_
+        o, _, r = rows[b][3].partition(" ")
+        o, r, value = o.split(".")[0], r.strip(), None
+        if rows[b][2][0] != "c" or o in LEAVES:         # nothing comes from above
+            return found, sure and bool(found)
+        if o in ("jsr", "bsr"):
+            break
+        if wanted is None and o == "pea":
+            m = re.match(r"\((?:\$([0-9A-Fa-f]+)|([A-Za-z_]\w*))\)\.w$", r)
+            value = m and (int(m[1], 16) if m[1] else by_name.get(m[2]))
+        elif wanted is None and o in ("move", "clr") and r.endswith(("-(sp)", "-(a7)", ",(sp)", ",(a7)")) or wanted is None and r == "(sp)":
+            r = r.rpartition(",")[0]
+            if o == "move" and re.match(r"d\d$", r):
+                wanted = r
+                continue
+            value = 0 if o == "clr" else constant(r, size)
+        elif wanted and (r.endswith("," + wanted) or r == wanted):
+            value = 0 if o == "clr" else constant(r.rpartition(",")[0], size) if o in ("move", "moveq") else None
+        else:
+            continue
+        if value is None:
+            break
+        return found + [value & size] * (value & size not in found), sure
+    return found, False
+
+
+def held(rows, i, register, by_name):
+    """The routine whose address this register has in row i, if it was put there in the same routine."""
+    for b in range(i - 1, max(-1, i - 1 - HELD), -1):
         o, _, r = rows[b][3].partition(" ")
         o, r = o.split(".")[0], r.strip()
-        if rows[b][2][0] != "c" or o in ("rts", "jmp", "bra", "rte", "jsr", "bsr"):
+        if rows[b][2][0] != "c" or o == "link" or o == "movem" and r.endswith("-(sp)"):
             return None
-        if wanted is None and o == "pea":
-            m = re.match(r"\(?\$([0-9A-Fa-f]+)\)?(\.[wl])?$", r)
-            return int(m[1], 16) & size if m else None
-        if wanted is None and o == "move" and r.endswith(("-(sp)", "-(a7)", ",(sp)", ",(a7)")):
-            r = r.rpartition(",")[0]
-            if not re.match(r"d\d$", r):
-                return constant(r, size)
-            wanted = r
-        elif wanted and r.endswith("," + wanted) or wanted and r == wanted:
-            return constant(r.rpartition(",")[0], size) if o in ("move", "moveq") else None
+        if r.endswith("," + register) and o in ("lea", "movea", "move"):
+            return address(r.rpartition(",")[0], by_name) if o == "lea" or r.startswith("#") else None
     return None
 
 
@@ -123,17 +165,27 @@ def callers(listing, cfg, rom=b""):
     request = int(cfg["request"], 16) if "request" in cfg else None
     spots = range(request, request + cfg.get("request_bytes", 1)) if request is not None else ()
     size = 0xFFFF if any(int(hi, 16) > 0xFF for _, _, hi in cfg["ranges"]) else 0xFF
-    rows, out, other = listing["items"], {}, []
+    rows, out, other, stacks = listing["items"], {}, [], stacked(cfg)
+    refs = branches(rows, by_name) if stacks else {}
     for i, (at, _, tier, text, *_rest) in enumerate(rows):
         if tier[0] != "c":
             continue
         op, _, rest = text.partition(" ")
         rest = rest.strip()
-        if op.split(".")[0] in ("jsr", "bsr", "jmp", "bra") and calls and address(rest, by_name) in calls:
-            value, stack = None, address(rest, by_name) in stacked(cfg)
-            if stack:
-                value = pushed(rows, i, size)
-            for b in range(i - 1, max(-1, i - 1 - BACK), -1) if not stack else ():
+        routine = None
+        if op.split(".")[0] in ("jsr", "bsr", "jmp", "bra") and calls:
+            m = re.match(r"\((a\d)\)$", rest)
+            routine = held(rows, i, m[1], by_name) if m and stacks else address(rest, by_name)
+        if routine is not None and routine in calls:
+            value = None
+            if routine in stacks:
+                values, sure = pushed(rows, i, size, by_name, refs)
+                for v in values:
+                    out.setdefault("%X" % through(rom, calls[routine], v), []).append("%06X" % at)
+                if not sure:
+                    other.append(("%06X" % at, text))
+                continue
+            for b in range(i - 1, max(-1, i - 1 - BACK), -1):
                 o, _, r = rows[b][3].partition(" ")
                 r = r.strip()
                 if rows[b][2][0] != "c" or o.split(".")[0] in ("rts", "jmp", "bra", "rte"):
@@ -144,7 +196,7 @@ def callers(listing, cfg, rom=b""):
                 if o.split(".")[0] in ("jsr", "bsr"):
                     break
             if value is not None:
-                value = through(rom, calls[address(rest, by_name)], value)
+                value = through(rom, calls[routine], value)
         elif op.startswith("move") and "," in rest and address(rest.rpartition(",")[2], by_name) in spots \
                 and "(" in rest.rpartition(",")[2] + "(" and not re.search(r",[ad]\d$", rest):
             value = constant(rest.rpartition(",")[0], size)
@@ -263,7 +315,40 @@ def _test():
     got, other = callers(listing, cfg)
     assert got == {"E3": ["000102"], "85": ["000110"]}, got
     assert [a for a, _ in other] == ["00010A", "000118", "000124"], other
-    text = section(cfg, {"85": {"keys": 0, "psg": 0, "samples": 0}}, {"numbers": got, "other": other}, {"86": {"times": 2}}, {})
+    # compiled C: two branches share a call, and a routine in a register
+    listing = {"names": {"000200": "PlaySound", "000112": "loc_000112", "000012": "dat_000012"}, "items": [
+        [0x100, 4, "c ", "link    a6,#$0", ""], [0x104, 6, "c ", "movea.l #PlaySound,a2", ""], [0x10A, 4, "c ", "beq.s   loc_000112", ""],
+        [0x10C, 4, "c ", "pea     (dat_000012).w", ""], [0x110, 2, "c ", "bra.s   $000118", ""], [0x112, 2, "c ", "moveq   #$13,d0", ""],
+        [0x114, 2, "c ", "move.l  d0,-(sp)", ""], [0x118, 2, "c ", "jsr     (a2)", ""], [0x11A, 2, "c ", "move.l  d3,-(sp)", ""],
+        [0x11C, 2, "c ", "jsr     (a2)", ""], [0x11E, 2, "c ", "clr.l   -(sp)", ""], [0x120, 2, "c ", "jsr     (a3)", ""]]}
+    listing["names"]["000118"] = "loc_000118"
+    listing["items"][4][3] = "bra.s   loc_000118"
+    got, other = callers(listing, {"calls": [{"at": "000200", "stack": True}], "ranges": [["number", "0", "7D"]]})
+    assert got == {"12": ["000118"], "13": ["000118"]} and other == [("00011C", "jsr     (a2)")], (got, other)
+    # the player, with a stand-in for the core: a driver on the Z80 may have no number that stops it
+    for stop, want in ((None, [(songplay.FIRST, 7)]), (0xE1, [(0, 0xE1), (songplay.FIRST, 7)])):
+        player, asked, frame = object.__new__(songplay.Player), [], [0]
+
+        class Stand:
+            def load(self, state):
+                pass
+            set_reg = lambda *a: None
+
+            def write(self, at, data):
+                if at == 0xFFE000 - 12 and data[:2] == b"\0\1":
+                    asked.append((frame[0], int.from_bytes(data[2:6], "big")))
+
+            def run(self, pad):
+                frame[0] += 1
+        player.md, player.state = Stand(), None
+        player.cfg = {"stub": "FFE000", "stack": "FFFE00", "setup": [], "play": "001000", "frame": []}
+        if stop:
+            player.cfg["stop"] = stop
+        player.play(7, 0, 10)
+        assert asked == want, asked
+    cfg = {"calls": ["000200"], "request": "FF000A", "request_bytes": 3, "ranges": [["song", "81", "90"], ["effect", "E3", "E3"]]}
+    got = {"E3": ["000102"], "85": ["000110"]}
+    text = section(cfg, {"85": {"keys": 0, "psg": 0, "samples": 0}}, {"numbers": got, "other": []}, {"86": {"times": 2}}, {})
     assert "| 85 | song | 0, 0, 0 | `000110` | not played |" in text and "played alone: 85" in text.replace("we played them alone", "played alone"), text
     assert "86" not in text.splitlines()[-1] and "87" in text.splitlines()[-1]
     print("soundmap: OK")
