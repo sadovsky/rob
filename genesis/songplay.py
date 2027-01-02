@@ -24,6 +24,8 @@ over only when it has one (its "frame" list is empty then).
 "register": "d7" puts the number into that register as well, for a routine that takes it there; "lifts_mask": true is for
 a routine that lets the interrupts in when it ends.
 
+"bus": true stops the Z80 around the frame routines, for those whose caller does that in the game.
+
 "stack_argument": true puts the number on the stack for the call as well (GEMS). A driver that
 runs on the Z80 alone has an empty "frame" list, or only the routine that hands the numbers over; its "stop" is played
 first.
@@ -87,8 +89,14 @@ def stub(cfg, calls, at):
     put("move.l  ($%08X).l,d1" % (call + 6))
     jsr(int(cfg.get("play", "0"), 16))
     put("move    #$2700,sr" if cfg.get("lifts_mask") else "nop")
+    if cfg.get("bus"):
+        put("move.w  #$100,($A11100).l")
+        put("btst    #0,($A11100).l")
+        put("bne.s   $%06X" % (at + len(out) - 8))
     for r in cfg["frame"]:
         put("jsr     ($%08X).l" % int(r, 16))
+    if cfg.get("bus"):
+        put("move.w  #0,($A11100).l")
     wait = at + len(out)
     put("cmpi.b  #$%02X,($C00008).l" % LINE_OF_CALL)
     put("beq.s   $%06X" % wait)

@@ -276,7 +276,7 @@ a frame. The addresses come from a small JSON file; `songplay.py -h` has the
 form.
 
 **Songs (`songs.py`, `mucom.py`, `smps.py`, `smpsgh.py`, `smpsga3.py`, `gems.py`, `smpsz80.py`, `smpscastle.py`,
-`smpsquack.py`, `smpsga1.py`, `songcheck.py`).** A driver family is a
+`smpsquack.py`, `smpsga1.py`, `smpsdac.py`, `songcheck.py`).** A driver family is a
 module with the song format and a model of the sequencer. So far there are four. The first is
 `mucom.py`, for the driver that calls itself "Mucom-MD". `songs.py` writes
 scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
@@ -359,8 +359,8 @@ vibrato, single registers, mute, operator envelopes and copying into the driver,
 number of these games uses. Flicky has another version, which is known too: it keeps its songs and
 effects in the Z80's RAM and would take numbers beyond those from the ROM. Its 15 numbers also have no difference, and all 45
 planted changes are noticed.
-`smpsz80.py` refuses the other versions we tried, in QuackShot, Castle of Illusion and Golden Axe (see below),
-OutRun, Columns III, World of Illusion and Mega Man: The Wily Wars.
+`smpsz80.py` refuses the other versions we tried, in QuackShot, Castle of Illusion, Golden Axe, OutRun, Dahna and Mazin Saga (see below),
+Columns III, World of Illusion and Mega Man: The Wily Wars.
 
 `smpscastle.py` is a branch of it, from the program in Castle of Illusion, which has about two thirds
 of its code in common with the others. It has no drum channel, other meanings for
@@ -386,6 +386,19 @@ all 165 planted changes are noticed. Three effects, two fades, a stop and "tones
 which the program takes a number comes from the log. A flaw was seen in the game's log, and the model copies it: when the drum channel ends, every other
 channel loses a frame. Not covered: the pause and the player for speech.
 
+`smpsdac.py` is a third branch, for the version in OutRun, Dahna and Mazin Saga. It has one clock for everything, its drums are
+samples that the Z80 plays from steps of 4 bits, and some numbers are spoken samples. All 42 songs, 87 effects and 34 spoken
+samples, each played alone, have the same writes in the same order, 6,837,000 of them, and the samples the same values (song 8D of
+Mazin Saga and effect 99 of OutRun are silent). Of 371 planted changes 364 are noticed; the other seven
+swap a drum for one that begins with the same values, and the next drum cuts it off before they differ. The check does not see
+the speed of a sample; measured in the logs, the time between two values grows by 195 clocks with each step of the speed byte, in all three games.
+33 numbers started over a song match as well: effects, spoken samples, the fade, the stop and "tones off". The log supplies the
+order of the passes, the ends of the samples, and the start of one that a long pass delays. In OutRun the 68000 changes the
+data of effect 98 while it plays, by the code around it the engine; the model takes those bytes as they were at the start, so the
+changing engine is not covered, nor is the pause. Dahna and OutRun hold code for a second kind of effect that nothing
+starts. A flaw was seen in both games' logs, and the model copies it: after "tones off" the number stays, and the tone channels are
+silenced in every pass until the next number.
+
 `mucom.py` was written from the driver's own code in the game. The driver's name
 and much of its command set point to
 [MUCOM88](https://github.com/onitama/mucom88), Yuzo Koshiro's music tool for
@@ -396,7 +409,8 @@ was taken from it.
 reads from the code of SMPS on the 68000 (Golden Axe II, Shinobi III, Phantasy
 Star IV), SMPS on the Z80 or GEMS how to start a number and which numbers there are, `try` plays each number alone,
 `callers` finds constant numbers in the listing, `played` says which ones a
-movie started, and `section` puts it all into a table. For other drivers
+movie started (it takes the core that fits the movie's BizHawk version, if there is one beside the usual folder, and warns when the
+movie may have lost step), and `section` puts it all into a table. For other drivers
 driver.json is written by hand. A number without a caller is not proven unused:
 the places that take the number from a table are printed too.
 

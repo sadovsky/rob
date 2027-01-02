@@ -175,7 +175,7 @@ def main():
 LATE = 10                                   # frames
 
 
-def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, early=0, opening=(), lines=262, timers=None):
+def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, early=0, opening=(), lines=262, timers=None, idle=False):
     """A driver that runs on the Z80 by itself: every write in its order, and none `early` or LATE frames off its place
     in the model, which needs no time for anything. (writes, samples, [differences], [offsets in frames]).
 
@@ -184,13 +184,15 @@ def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, earl
     turn: what the driver's writes to the watched word of its RAM mean; they tell the order of its work.
     pace: a register that only times the samples and is left out. opening: the registers a pass begins with.
     lines: of a frame, 313 at 50 Hz. timers: registers whose writes tell the order of its work as well.
+    idle: the program switches the samples off again and again while it waits; only the first time counts.
     A planted error shows that this does not cover up wrong notes (--break)."""
-    got, hits, ends, start, events, low = [], [], [], first, [], False
-    opening = set(opening) if any(x[1] == "fm" and x[2] in opening for x in chiplog.registers(rows)) else ()
+    got, hits, ends, start, events, low, on = [], [], [], first, [], False, False
+    marked = opening == "event"                         # a pass begins where the driver writes the watched word
+    opening = set(opening) if marked or any(x[1] == "fm" and x[2] in opening for x in chiplog.registers(rows)) else ()
     for clock, chip, reg, value, who, pc in chiplog.registers(rows):
         t = clock / (chiplog.LINE * lines) - start
         if opening and t >= 0:                          # the first frame may begin in the middle of a pass
-            if chip != "fm" or reg not in opening:
+            if not (chip == "watch" and turn(reg, value, pc, low)) if marked else chip != "fm" or reg not in opening:
                 continue
             opening = ()
         if chip == "watch" and 0 <= t < frames:         # the clock: both bytes written for a frame, the high one for a tick
@@ -201,17 +203,20 @@ def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, earl
             continue
         if not who or chip not in ("fm", "psg") or t < 0 or t >= frames or chip == "fm" and reg == pace:
             continue
-        if chip == "fm" and timers and reg in timers:
+        if chip == "fm" and timers and reg in timers and (reg != 0x2B or value):
             events.append((len(got), t, timers[reg]))
         if chip == "fm" and reg == 0x2A:
             if hits:
                 hits[-1].append(value)
             continue
         if chip == "fm" and reg == 0x2B:
+            if idle and not value and not on:
+                continue
+            on = value
             if value:
                 hits.append([])
             elif pc != silenced:
-                ends.append([len(got), len(events), .1])
+                ends.append([len(got), len(events), .1, t])
         got.append((t, chip, reg if chip == "fm" else None, value))
     best, tries, changed = None, 0, None
     while True:
@@ -330,7 +335,8 @@ def check_z80(a, cfg, drv, rom, numbers):
                 if not drv.asks:
                     seq.start(n)
                 return seq
-            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262, getattr(drv, "timers", None))
+            count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262, getattr(drv, "timers", None),
+                getattr(drv, "idle", False))
             heard = sounds(rows, songplay.FIRST, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
             failed += bool(bad)
             silent += not heard and not bad

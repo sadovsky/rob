@@ -347,7 +347,7 @@ def parse(drv, a, kind=None, limit=20000, depth=0, mode=None):
             n = b - 0x81
             out.append((at, "note", (0, n // 12 + (2 if kind == PSG else 0) << 4 | n % 12)))
         else:
-            n = SIZES[b - 0xE0]
+            n = getattr(drv, "sizes", {}).get(b, SIZES[b - 0xE0])      # another version may have shorter ones
             if b == 0xEF:
                 n = 2 if rom[a] & 0x80 else 1
             elif b == 0xFF:
@@ -786,7 +786,7 @@ class Sequencer:
         if z[ix + 0x1E]:
             z[ix + 0x1E] -= 1
             if not z[ix + 0x1E]:
-                self.key_off_now()
+                self.gate_over()
                 return
         f = self.pitch()
         if z[ix] & 0x40:
@@ -874,6 +874,9 @@ class Sequencer:
     def key_off_now(self):
         if not self.z[self.ix + 1] & 0x80:
             self.fm(0x28, self.z[self.ix + 1])
+
+    def gate_over(self):
+        self.key_off_now()
 
     # ---- pitch --------------------------------------------------------------------
     def pitch(self):
