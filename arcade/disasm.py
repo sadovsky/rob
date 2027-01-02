@@ -36,10 +36,28 @@ WORD = (("c", "called from"), ("j", "jumped to from"), ("t", "table entry at"), 
         ("r", "read by"), ("i", "address loaded at"))
 
 
+def opcode_table(spec, back=False):
+    """256 bytes: what the processor sees for an opcode byte of the ROM, or the other way around."""
+    t = machine.bit_table(spec["bits"])
+    return bytes(t.index(v) for v in range(256)) if back else t
+
+
+def opcode_bytes(first):
+    """How many bytes of a Z80 instruction are fetched as opcodes; operands, and all after DD CB and FD CB, are not."""
+    return 2 if first in (0xCB, 0xED, 0xDD, 0xFD) else 1
+
+
 class Listing:
     def __init__(self, mac, cpu, mem, trace=None, labels=None):
         self.cpu, self.mem, self.tag = cpu, mem, cpu["tag"]
         self.core = importlib.import_module(CPUS[cpu["cpu"]])
+        self.opcodes = None                     # some boards scramble the opcodes and nothing else
+        if cpu.get("opcodes"):
+            t = opcode_table(cpu["opcodes"])
+            image = bytearray(mem.translate(t))
+            for a in cpu["opcodes"].get("plain", []):
+                image[int(a, 16)] = mem[int(a, 16)]
+            self.opcodes = bytes(image)
         self.big = getattr(self.core, "BIG", False)
         self.labels = (labels or {}).get(self.tag, {})
         self.meta = (labels or {}).get("_meta", {})
@@ -119,13 +137,21 @@ class Listing:
     def ref(self, a, kind, src):
         self.refs.setdefault(a, {}).setdefault(kind, set()).add(src)
 
+    def decode(self, a):
+        if self.opcodes is None:
+            return self.core.decode(self.mem, a, a)
+        b = bytearray(self.mem[a:a + 8])
+        n = opcode_bytes(self.opcodes[a])
+        b[:n] = self.opcodes[a:a + n]
+        return self.core.decode(bytes(b), 0, a)
+
     def put(self, a, tier):
         """Make the instruction at `a` code. None if it cannot be."""
         if not self.base <= a < len(self.mem):
             return None
         if a in self.code:
             return self.code[a][0]
-        ins = self.core.decode(self.mem, a, a)
+        ins = self.decode(a)
         if ins is None or ins.flow == "odd":
             return None
         span = range(a, a + ins.size)
@@ -180,7 +206,7 @@ class Listing:
         for _ in range(count):
             if a + 1 >= len(self.mem) or self.owner[a] or a in self.isread:
                 return a in self.code
-            ins = self.core.decode(self.mem, a, a)
+            ins = self.decode(a)
             if ins is None or ins.flow == "odd":
                 return False
             if ins.flow in self.core.ENDS:
@@ -259,7 +285,7 @@ class Listing:
                 continue
             b, run, ok = a, [], False
             while b < n and len(run) < 200:
-                ins = self.core.decode(self.mem, b, b)
+                ins = self.decode(b)
                 if ins is None or ins.flow == "odd" or any(self.owner[x] or x in self.isread for x in range(b, min(n, b + ins.size))):
                     break
                 run.append((b, ins))
@@ -426,7 +452,8 @@ class Listing:
             nm = self.ram[x]["name"] if x in self.ram else h if isinstance(h, str) else "/".join(h.values()) if h else ""
             ram.append(["%04X" % x, nm, self.ram.get(x, {}).get("size", 1), self.ram.get(x, {}).get("comment", ""),
                         ["%04X" % q for q in sorted(t["r"])], ["%04X" % q for q in sorted(t["w"])]])
-        return {"_meta": {"title": self.title, "processor": self.tag, "cpu": self.cpu["cpu"], "machine": self.meta.get("machine", ""),
+        extra = {"opcodes": self.cpu["opcodes"]} if self.cpu.get("opcodes") else {}
+        return {"_meta": {**extra, "title": self.title, "processor": self.tag, "cpu": self.cpu["cpu"], "machine": self.meta.get("machine", ""),
                           "size": n - self.base, "base": self.base, "frames": self.frames, "code_bytes": code, "data_read": sum(x in self.isread for x in range(n)),
                           "never_seen": unseen, "mirror": self.cpu.get("mirror"), "map": self.cpu.get("map", []),
                           "notes": self.meta.get("notes", []) + self.labels.get("notes", [])},
@@ -466,6 +493,9 @@ def check(j, mem):
         b, plus, k = x.partition("+")
         return sym[b] + (int(k) if plus else 0) if b in sym else None
     pos, bad = j["_meta"].get("base", 0), []
+    spec = j["_meta"].get("opcodes")
+    back = opcode_table(spec, True) if spec else None
+    plain = {int(a, 16) for a in spec.get("plain", [])} if spec else ()
     for a, size, kind, text, _ in j["items"]:
         if a != pos:
             bad.append("%04X: rows do not join (expected %04X)" % (a, pos))
@@ -474,6 +504,9 @@ def check(j, mem):
         except (ValueError, TypeError) as e:
             got = b""
             bad.append("%04X: %r: %s" % (a, text, e))
+        if spec and kind[0] == "c" and got:      # scramble the opcodes again
+            n = opcode_bytes(got[0])
+            got = bytes(back[x] if i < n and a + i not in plain else x for i, x in enumerate(got))
         if got != mem[a:a + size]:
             bad.append("%04X: %r gives %s, the ROM has %s" % (a, text, got.hex(), mem[a:a + size].hex()))
         pos = a + size
@@ -492,6 +525,8 @@ def render(j, mem, lo=0, hi=1 << 30):
                 "; code bytes: %d ran, %d reached, %d by entry or table, %d guessed; %d data bytes were read, %d are in rows nobody read"
                 % (c["ran"], c["reached"], c["table"], c["guess"], m["data_read"], m["never_seen"])]
         out += ["; %s-%s %s" % tuple(x) for x in m["map"]]
+        if m.get("opcodes"):
+            out.append("; the opcodes of this ROM are scrambled: the bytes are shown as in the ROM, the text is what the processor sees")
         out.append("")
         if j["ram"]:
             out.append("; ---- memory and registers: address, name, size, read by, written by ----")
@@ -567,6 +602,16 @@ def test():
     next(r for r in broken["items"] if r[0] == 0x1E)[3] = "dec  a"
     assert check(broken, mem)[1], "a wrong row was not noticed"
     print("disasm: test OK (%d rows)" % rows)
+    spec = {"bits": "32147650", "plain": ["0000"]}
+    back = opcode_table(spec, True)
+    plain = bytes.fromhex("F3 DD21 0160 DDCB05C6 CB3F ED44 3A1200 C9 5A5A")
+    z = bytearray(plain)
+    for a in (1, 2, 5, 6, 9, 10, 11, 12, 13, 16):
+        z[a] = back[z[a]]
+    j = Listing(mac, {"tag": "main", "cpu": "z80", "opcodes": spec, "entries": {"0000": "Reset"}}, bytes(z), None, None).build()
+    rows, bad = check(j, bytes(z))
+    assert not bad and [r[3] for r in j["items"]][:3] == ["di", "ld   ix, $6001", "set  0, (ix+$05)"], (bad, j["items"])
+    print("disasm: scrambled opcodes test OK (%d rows)" % rows)
 
 
 def test68():

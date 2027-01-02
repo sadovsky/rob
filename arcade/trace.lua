@@ -59,6 +59,18 @@ local function tap(c)
     local k = pc.value << 24 | a
     if not wr[k] then wr[k] = true end
   end)
+  local op = cpu.spaces["opcodes"]      -- a board that scrambles its opcodes: they are fetched from here
+  if op then
+    keep[#keep + 1] = op:install_read_tap(0, op.address_mask, "o" .. c.tag, function(a)
+      local p = pc.value
+      if a == p then
+        if not ran[p] then ran[p] = frame end
+        local k = last << 24 | p
+        if not edge[k] then edge[k] = true end
+        last = p
+      end
+    end)
+  end
   local io = cpu.spaces["io"]
   if io then
     keep[#keep + 1] = io:install_read_tap(0, io.address_mask, "pr" .. c.tag, function(a) pr[pc.value << 24 | a] = true end)

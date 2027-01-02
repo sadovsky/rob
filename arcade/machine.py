@@ -9,7 +9,8 @@ Per processor: "roms" [[file, place, crc]...], "entries" (start and interrupt ad
 (names of registers; {"r":..,"w":..} where reading and writing differ), "inline" (calls followed by data:
 "jumptable" for a list of addresses after the call), "mirror" (address bits that count), "extra" (ROMs
 the program reads through a port), "charset" (the game's own letters), "ignore_reads" (areas a DMA
-chip reads, which the trace would put down to the processor). A ROM entry may carry a fourth field,
+chip reads, which the trace would put down to the processor), "opcodes" ({"bits": "32147650", "plain": ["0000"]}:
+only the opcodes of a Z80 are scrambled, but not at the addresses under "plain"). A ROM entry may carry a fourth field,
 {"bits": "76543210", "xor": "00", "step": 1}: data lines in another order, inverted bits, every n-th byte.
 Programs that only the board itself can decrypt are taken from the emulator instead: trace.py --dump.
 """
@@ -47,6 +48,12 @@ class Roms:
         return d
 
 
+def bit_table(bits):
+    """"32147650": bit 7 of the result is bit 3 of the source, and so on."""
+    order = [int(c) for c in bits]
+    return bytes(sum((v >> b & 1) << 7 - i for i, b in enumerate(order)) for v in range(256))
+
+
 def image(cpu, roms):
     parts = []
     for r in cpu["roms"]:
@@ -54,9 +61,7 @@ def image(cpu, roms):
         opt = r[3] if len(r) > 3 else {}
         d = roms.get(name, crc)
         if "bits" in opt:
-            order = [int(c) for c in opt["bits"]]
-            tab = bytes(sum((v >> b & 1) << 7 - i for i, b in enumerate(order)) for v in range(256))
-            d = d.translate(tab)
+            d = d.translate(bit_table(opt["bits"]))
         if "xor" in opt:
             x = int(opt["xor"], 16)
             d = bytes(b ^ x for b in d)
