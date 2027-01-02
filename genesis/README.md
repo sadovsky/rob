@@ -376,14 +376,14 @@ the wrong bank, and keeps it until the song's next instrument command.
 a note can begin above or below its pitch and slide into it. All 23 songs and 72 effects,
 each played alone, have the same writes in the same order, 2,063,433 of them. Of 262 planted changes 252 are noticed;
 the other ten are the last length of a channel that only holds commands. The order of the two clocks' work
-comes from the log here too. It has Castle of Illusion's flaw too:
-with an effect over a song, the model matches the game only when it also fetches the instrument from the wrong bank.
+comes from the log here too. Castle of Illusion's flaw was seen in this game's log too:
+after some effects over a song, the channel gets its instrument back from the wrong bank.
 Not covered: the song of the ending, which another routine loads into the Z80's RAM, the pause, and fades.
 
 `smpsga1.py` is a much smaller program, from Golden Axe: one clock, 3,576 bytes, and no working code for the
 tone channels, which no song uses. All 15 songs and 42 effects have the same writes, 1,006,753 of them (two songs are empty), and
 all 165 planted changes are noticed. Three effects, two fades, a stop and "tones off" over a song match as well. Only the moment at
-which the program takes a number comes from the log. A flaw that the model copies: when the drum channel ends, every other
+which the program takes a number comes from the log. A flaw was seen in the game's log, and the model copies it: when the drum channel ends, every other
 channel loses a frame. Not covered: the pause and the player for speech.
 
 `mucom.py` was written from the driver's own code in the game. The driver's name
