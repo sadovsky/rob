@@ -267,6 +267,8 @@ address, port, value, who. The [VGM 1.50](https://www.smspower.org/uploads/Music
 export has the format's 44,100 steps a second, so it is coarser than the log.
 A write the 68000 makes while the Z80 has its bus is not in the log: it does
 not reach the chip either.
+The cores of `build_old_bizhawk_core.sh` log the chips too, so a movie made in an older
+BizHawk can be logged; they give no addresses for the Z80's writes.
 
 **Playing a number (`songplay.py`).** A few instructions in work RAM take over
 from the game, call its set-up and play routines, then its frame routine once
@@ -297,32 +299,32 @@ routine that takes a number; the game puts it into a byte of work RAM, which
 driver.json names as `"request"`.
 
 `gems.py` is the third: GEMS, the driver of many American games, written from
-the program the Z80 runs in Earthworm Jim. The same program, byte for byte, is in
-18 of the 36 GEMS games we have; an older one, in Kid Chameleon, is known too, and `find` refuses the others. Here the Z80 does
-everything, so `songcheck.py` compares every write in its order, and the time only
-to within ten frames. Two things are taken from the game's log, because they
-depend on how busy the Z80 is: when a sample ends, and how many frames pass during
-one step of the music. In Earthworm Jim,
-Shadowrun, Aladdin and ToeJam & Earl in Panic on Funkotron all 453 numbers, each
-played alone, have the same writes in the same order: 2,800,452 of them, and the
-bytes of every sample that started (4 numbers of Aladdin write nothing, in the
-model too). When a sample ends within a step was found by trying in 22 of 1,439
-cases, where the log's time leaves two places. Of 1,329 planted changes 971 are
-noticed. The others are 334 lengths, mostly the wait at the end of a short sound,
-20 pitches the chip never gets (noise, and voices with four pitches of their own)
-and 4 patches replaced or dropped before a note.
-Not covered: the commands sustain, mute, jump, store, if, and pause from inside a
-song, which none of these songs uses (Kid Chameleon's use mute); the 68000's other commands (pause, fades, single notes), two things
+the program the Z80 runs in Earthworm Jim. It knows four versions, which are in 27 of the 36
+GEMS games we have: that one; an older one (Kid Chameleon); a later one with more than 128
+sequences and patches (Aero the Acro-Bat 2, Ballz 3D); and one whose sequences may take more
+than 64 KB (Vectorman 1 and 2, Toy Story, Taz in Escape from Mars, Donald in Maui Mallard).
+`find` refuses the others. Here the Z80 does everything, so `songcheck.py` compares every
+write in its order, and the time only to within ten frames. Two things are taken from the
+game's log, because they depend on how busy the Z80 is: when a sample ends, and in which
+order frames and ticks of the music are worked off. For the second the log also notes when
+the Z80 writes its clock (`chip_log(watch=...)`); logs made before that have to be made again.
+
+Ten games are compared with logs made by this version: Toy Story, Vectorman 1 and 2, Taz in
+Escape from Mars, Donald in Maui Mallard (a 50 Hz game), Earthworm Jim, Kid Chameleon,
+Shadowrun, ToeJam & Earl in Panic on Funkotron and Aladdin. Of their 1,263 songs and effects
+1,262 have no difference; number 28 of Donald in Maui Mallard goes another way after 57
+seconds, and we don't know why. The others
+with a known program were not all tried: run `songcheck.py` on yours. The two later versions
+have a flaw that the model copies: every noise takes the third tone channel away, also those that do
+not use its pitch (`NOISE_ALONE`), which costs Toy Story notes of its chords.
+
+Unnoticed changes are mostly lengths after a channel's last note, and pitches the chip never
+gets (noise, samples, voices with four pitches of their own).
+Not covered: the 68000's other commands (pause, fades, single notes), two things
 playing at once, and games whose program differs. That this format's tables are
 called patches, envelopes, sequences and samples is known from
 [GEMS](https://github.com/realmonster/GEMS) by realmonster and
 [GEMSPlay](https://github.com/ValleyBell/GEMSPlay) by ValleyBell; no code was taken.
-
-For the older program the log also notes when the Z80 writes its clock
-(`chip_log(watch=...)`), so the order of its work is known and nothing is found by
-trying. Kid Chameleon's 104 numbers, 708,668 writes and 1,220 samples, are all the same
-(one number is silent in both). Of 245 planted changes 222 are noticed; the other 23
-are pitches of noise and samples, and notes of a channel that the song itself mutes.
 
 `smpsz80.py` is the fourth: SMPS in the form that runs on the Z80 alone, written from the
 program in Phantasy Star III. The family's name is from a published analysis of Flicky's
