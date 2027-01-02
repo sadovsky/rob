@@ -473,8 +473,8 @@ class Listing:
             end = f + forced[f].get("size", 1) if f is not None else n
             row = forced[f].get("row", 16) if f is not None else 16
             b = a
-            while b < end and self.rom(b) and b - a < row and not self.owner[b] and b not in words and \
-                    (b == a or not (b in self.names or "%04X" % b in lab or f is None and b in forced)):
+            while b < end and self.rom(b) and b - a < row and not self.owner[b] and \
+                    (b == a or b not in words and not (b in self.names or "%04X" % b in lab or f is None and b in forced)):
                 b += 1
             chunk = self.mem[a:b]
             if f is None and len(set(chunk)) == 1 and not (b in self.names):
@@ -679,6 +679,12 @@ def test():
     rows, bad = check(j, bytes(z))
     assert not bad and [r[3] for r in j["items"]][:3] == ["di", "ld   ix, $6001", "set  0, (ix+$05)"], (bad, j["items"])
     print("disasm: scrambled opcodes test OK (%d rows)" % rows)
+    half = bytes.fromhex("C31100") + bytes(13) + bytes.fromhex("00C9FFFF")       # a table word whose second byte is an instruction that ran
+    j = Listing(mac, {"tag": "main", "cpu": "z80", "entries": {"0000": "Reset"}}, half, {"frames": 1, "cpus": {"main": {"ran": [0, 0x11]}}},
+                {"main": {"rom": {"0010": {"data": "w", "size": 2}}}}).build()
+    rows, bad = check(j, half)
+    assert not bad and [r[1] for r in j["items"] if r[0] in (0x10, 0x11)] == [1, 1], (bad, j["items"])
+    print("disasm: half a word test OK (%d rows)" % rows)
 
 
 def test68():

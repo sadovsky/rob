@@ -71,7 +71,7 @@ def overlay(c):
 def banks(c):
     """A window for banks of the ROM: the trace puts the number of the bank in front of an address in it."""
     b = c.get("banks")
-    return ", banks = {lo = 0x%s, hi = 0x%s, reg = 0x%s, mask = 0x%s}" % (b["lo"], b["hi"], b["reg"], b["mask"]) if b else ""
+    return ", banks = {lo = 0x%s, hi = 0x%s, reg = 0x%s, mask = 0x%s, shift = %d}" % (b["lo"], b["hi"], b["reg"], b["mask"], b.get("shift", 0)) if b else ""
 
 
 def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):

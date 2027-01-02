@@ -117,7 +117,7 @@ local function tap(c)
     keep[#keep + 1] = sp:install_write_tap(0, top, "w" .. c.tag, function(a, v)
       local k = cur << 24 | a
       if not wr[k] then wr[k] = true end
-      if a == b.reg then n = (v & b.mask) << 16 end
+      if a == b.reg then n = ((v & b.mask) >> b.shift) << 16 end
     end)
     return
   end
