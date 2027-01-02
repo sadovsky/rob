@@ -40,6 +40,7 @@ from retro import Core  # noqa: E402
 
 BACK = 6                # rows looked at before a call for the number
 DEPTH = 3               # branches followed back from there
+WRAP = 24               # rows looked at for the start of a routine that hands a number on
 HELD = 900              # rows looked at for the routine an address register holds
 
 
@@ -141,6 +142,41 @@ def held(rows, i, register, by_name):
     return None
 
 
+def wrapper(rows, i):
+    """The start of the routine around the call in row i, if that hands on the number it got on the stack itself."""
+    wanted = argument = None
+    for b in range(i - 1, max(-1, i - 1 - WRAP), -1):
+        o, _, r = rows[b][3].partition(" ")
+        o, r = o.split(".")[0], r.strip()
+        if argument is None:
+            if rows[b][2][0] != "c" or o in LEAVES or o in ("jsr", "bsr") and wanted in (None, "d0", "d1"):
+                return None
+            source, _, to = r.rpartition(",")
+            if o == "move" and to == (wanted or "-(sp)"):
+                if re.match(r"d\d$", source):
+                    wanted = source
+                    continue
+                m = re.match(r"\$([0-9A-F]+)\((sp|a6)\)$", source)
+                if not m:
+                    return None
+                argument, saved = (int(m[1], 16), m[2]), 4      # the return address; then what is saved at the start
+            elif to == wanted:
+                return None
+        elif o == "link" and argument == (8, "a6"):
+            return rows[b][0]
+        elif o == "move" and r.endswith(",-(sp)") and rows[b][3].startswith("move.l"):
+            saved += 4
+        elif o == "movem" and r.endswith(",-(sp)"):
+            for part in r.rpartition(",")[0].split("/"):
+                lo, _, hi = part.partition("-")
+                saved += 4 * (int(hi[1:] or lo[1:]) - int(lo[1:]) + 1)
+        elif rows[b][2][0] != "c" or o in LEAVES:
+            return rows[b + 1][0] if argument == (saved, "sp") else None
+        else:
+            return None
+    return None
+
+
 def through(rom, entry, value):
     return rom[entry[0] + (value & 0xFF) * entry[1]] if entry else value
 
@@ -161,13 +197,23 @@ def constant(text, size=0xFF):
 
 
 def callers(listing, cfg, rom=b""):
-    """{number: [address]}, [(address, text) where the number is no constant]"""
+    """{number: [address]}, [(address, text) where the number is no constant]. A routine that only hands on the number it was
+    given is followed to its own callers; cfg["calls"] grows by it."""
+    while True:
+        out, other, more = calls_of(listing, cfg, rom)
+        if not more:
+            return out, other
+        cfg = dict(cfg, calls=cfg["calls"] + more)
+        print("  follows", ", ".join(c["at"] for c in more), "too: they hand on the number they get on the stack")
+
+
+def calls_of(listing, cfg, rom):
     by_name = targets(listing["names"])
     calls = entries(cfg)
     request = int(cfg["request"], 16) if "request" in cfg else None
     spots = range(request, request + cfg.get("request_bytes", 1)) if request is not None else ()
     size = 0xFFFF if any(int(hi, 16) > 0xFF for _, _, hi in cfg["ranges"]) else 0xFF
-    rows, out, other, stacks = listing["items"], {}, [], stacked(cfg)
+    rows, out, other, stacks, more = listing["items"], {}, [], stacked(cfg), {}
     refs = branches(rows, by_name) if stacks else {}
     for i, (at, _, tier, text, *_rest) in enumerate(rows):
         if tier[0] != "c":
@@ -185,6 +231,12 @@ def callers(listing, cfg, rom=b""):
                 for v in values:
                     out.setdefault("%X" % through(rom, calls[routine], v), []).append("%06X" % at)
                 if not sure:
+                    outer = wrapper(rows, i) if not values else None
+                    if outer is not None:
+                        if outer not in calls:
+                            table = calls[routine] and {"table": "%06X" % calls[routine][0], "step": calls[routine][1]}
+                            more[outer] = dict({"at": "%06X" % outer, "stack": True}, **(table or {}))
+                        continue
                     other.append(("%06X" % at, text))
                 continue
             for b in range(i - 1, max(-1, i - 1 - BACK), -1):
@@ -208,7 +260,7 @@ def callers(listing, cfg, rom=b""):
             other.append(("%06X" % at, text))
         else:
             out.setdefault("%X" % value, []).append("%06X" % at)
-    return out, other
+    return out, other, list(more.values())
 
 
 # ---- what a run played -----------------------------------------------------------
@@ -327,6 +379,14 @@ def _test():
     listing["items"][5][3] = "bra.s   loc_000118"
     got, other = callers(listing, {"calls": [{"at": "000200", "stack": True}], "ranges": [["number", "0", "7D"]]})
     assert got == {"12": ["000118"], "13": ["000118"]} and other == [("00011C", "jsr     (a2)")], (got, other)
+    listing = {"names": {"000200": "Start", "000300": "Play"}, "items": [
+        [0x2FE, 2, "c ", "rts", ""], [0x300, 2, "c ", "move.l  d2,-(sp)", ""], [0x302, 4, "c ", "move.l  $8(sp),d2", ""],
+        [0x306, 2, "c ", "move.w  d2,d0", ""], [0x308, 2, "c ", "move.l  d0,-(sp)", ""], [0x30A, 6, "c ", "jsr     (Start).l", ""],
+        [0x310, 2, "c ", "rts", ""], [0x312, 4, "c ", "pea     ($21).w", ""], [0x316, 6, "c ", "jsr     (Play).l", ""]]}
+    want = {"calls": [{"at": "000200", "stack": True}], "ranges": [["number", "0", "7D"]]}
+    assert callers(listing, want) == ({"21": ["000316"]}, [])
+    listing["items"][2][3] = "move.l  $C(sp),d2"            # the second argument: not the number
+    assert callers(listing, want) == ({}, [("00030A", "jsr     (Start).l")])
     # the player, with a stand-in for the core: a driver on the Z80 may have no number that stops it
     for stop, want in ((None, [(songplay.FIRST, 7)]), (0xE1, [(0, 0xE1), (songplay.FIRST, 7)])):
         player, asked, frame = object.__new__(songplay.Player), [], [0]
