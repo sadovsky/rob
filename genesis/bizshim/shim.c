@@ -179,7 +179,12 @@ EX void rob_m68k_regs(unsigned int *out)
     out[16] = m68k.pc;
     out[17] = m68k_get_reg(M68K_REG_SR);
 }
-EX void rob_m68k_set_reg(int i, unsigned int v) { if (i < 16) m68k.dar[i] = v; }
+EX void rob_m68k_set_reg(int i, unsigned int v)
+{
+    if (i < 16) m68k.dar[i] = v;
+    else if (i == 16) m68k_set_reg(M68K_REG_PC, v);
+    else if (i == 17) m68k_set_reg(M68K_REG_SR, v);
+}
 EX void *rob_ptr(int which)
 {
     switch (which) {

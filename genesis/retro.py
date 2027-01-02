@@ -137,6 +137,7 @@ class Core:
         # a real copy: the loader treats a hard link (same inode) as the library it already has
         shutil.copy(path, mine)
         self.lib = lib = C.CDLL(mine)
+        self.hooked = trace                                 # only the hooked core has registers, a trace and a chip log
         self.pad_value = 0
         self.pad2_value = 0
         self.frame = 0
@@ -408,7 +409,13 @@ class Core:
         i = {"pc": 16, "sr": 17}.get(name)
         if i is None:
             i = int(name[1]) + (8 if name[0] == "a" else 0)
-        self.lib.rob_m68k_set_reg(C.c_int(i), C.c_uint32(value & 0xFFFFFFFF))
+        if not hasattr(self.lib, "rob_m68k_set_reg"):
+            raise RuntimeError("set_reg() needs the hooked core: Core(..., trace=True)")
+        value &= {16: 0xFFFFFF, 17: 0xFFFF}.get(i, 0xFFFFFFFF)
+        self.lib.rob_m68k_set_reg(C.c_int(i), C.c_uint32(value))
+        if i == 16 and self.regs()[16] & 0xFFFFFF != value:
+            raise RuntimeError("this core cannot set the program counter: it was built with an older "
+                               "build_old_bizhawk_core.sh, build it again")
 
     def area(self, name, size):
         """A core memory area: vram (64K), cram, vsram, vdpreg, zram (8K)."""
@@ -510,6 +517,8 @@ class Core:
         5 YM2612 reset, 6 the 68000 wrote to the Z80 address `mailbox`), value, who (0 68000, 1 Z80), Z80 image. watch = a word in
         the Z80's RAM: its writes by the Z80 are ports 7 and 8 (needs z80=True). dac=False leaves the samples out
         that the Z80 streams. chiplog.py reads it."""
+        if not self.hooked:
+            raise RuntimeError("chip_log() needs the hooked core: Core(..., trace=True)")
         if not hasattr(self.lib, "rob_set_chip_hooks"):
             raise RuntimeError("this hooked core has no chip hooks: run genesis/build_core.sh again")
         self.lib.rob_set_chip_hooks.argtypes = [C.c_void_p, C.c_void_p]
