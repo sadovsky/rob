@@ -199,7 +199,8 @@ def parse(rom, a, kind, limit=20000, depth=0):
         elif b == 0x80:
             out.append((at, "rest", (0,)))
         elif b < 0xE0:
-            out.append((at, "note", (0, b)))
+            n = b - 0x81
+            out.append((at, "note", (0, n // 12 + (2 if kind == PSG else 0) << 4 | n % 12)))
         else:
             n = SIZES[b - 0xE0]
             if b == 0xE4:

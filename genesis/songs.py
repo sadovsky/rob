@@ -25,8 +25,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gems  # noqa: E402
 import mucom  # noqa: E402
 import smps  # noqa: E402
+import smpsz80  # noqa: E402
 
-FAMILIES = [mucom, smps, gems]
+FAMILIES = [mucom, smps, gems, smpsz80]
 SEMI = ("C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-")
 
 
@@ -128,12 +129,17 @@ def play(drv, n, frames=60 * 60 * 15):
     for letter in list(open_):
         close(letter, seq.t)
     for t in seq.tracks + seq.effects:
+        if t.letter not in chans:
+            continue
         c = chans[t.letter]
         if c["end"] is None:
             c["end"] = seq.t
         loop = song.tracks[t.letter][1]
         if loop:
             c["loop"] = places.get((t.letter, first_note(drv, loop, t.kind)))
+    for c in chans.values():
+        if c["end"] is None:                            # a drum has taken the channel for good
+            c["end"] = seq.t
     return {"number": n, "channels": chans, "frames": max(c["end"] for c in chans.values())}
 
 

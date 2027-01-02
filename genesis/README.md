@@ -273,8 +273,8 @@ from the game, call its set-up and play routines, then its frame routine once
 a frame. The addresses come from a small JSON file; `songplay.py -h` has the
 form.
 
-**Songs (`songs.py`, `mucom.py`, `smps.py`, `gems.py`, `songcheck.py`).** A driver family is a
-module with the song format and a model of the sequencer. So far there are three. The first is
+**Songs (`songs.py`, `mucom.py`, `smps.py`, `gems.py`, `smpsz80.py`, `songcheck.py`).** A driver family is a
+module with the song format and a model of the sequencer. So far there are four. The first is
 `mucom.py`, for the driver that calls itself "Mucom-MD". `songs.py` writes
 scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
 writes beside the game's, frame by frame, and `--break` changes single notes,
@@ -324,6 +324,23 @@ trying. Kid Chameleon's 104 numbers, 708,668 writes and 1,220 samples, are all t
 (one number is silent in both). Of 245 planted changes 222 are noticed; the other 23
 are pitches of noise and samples, and notes of a channel that the song itself mutes.
 
+`smpsz80.py` is the fourth: SMPS in the form that runs on the Z80 alone, written from the
+program in Phantasy Star III. The family's name is from a published analysis of Flicky's
+driver, which has most of its code in common with this one. The model keeps the driver's
+RAM byte for byte, flaws included. The places of its tables and seven differences between
+the versions (the numbers, the fade's speed, a repaired vibrato and so on) are read from the
+code. In Phantasy Star III, Wonder Boy III, Bonanza Bros. and Air Buster all 271 numbers,
+each played alone, have the same writes in the same order: 5,675,192 of them. Air Buster was
+the test: it matched at once, with nothing changed for it. The order in which the two
+clocks of the sound chip ask for work is taken from the game's log, because it depends on how busy
+the Z80 is; nothing is found by trying. Of 682 planted changes 675 are noticed; the other
+seven are six voices given to a tone channel, which has none, and a voice whose
+neighbor in the song's table is the same. Not covered: two sounds
+at once, fades, the two spoken samples of Bonanza Bros., and the commands for the chip's slow
+vibrato, single registers, mute, operator envelopes and copying into the driver, which no
+number of these games uses. `find` refuses the other versions we tried, in Flicky, QuackShot, Castle of Illusion,
+OutRun, Golden Axe, Columns III, World of Illusion and Mega Man: The Wily Wars.
+
 `mucom.py` was written from the driver's own code in the game. The driver's name
 and much of its command set point to
 [MUCOM88](https://github.com/onitama/mucom88), Yuzo Koshiro's music tool for
@@ -332,7 +349,7 @@ was taken from it.
 
 **The sounds of a game (`soundmap.py`).** For the chapter on sound: `driver`
 reads from the code of SMPS on the 68000 (Golden Axe II, Shinobi III, Phantasy
-Star IV) or of GEMS how to start a number and which numbers there are, `try` plays each number alone,
+Star IV), SMPS on the Z80 or GEMS how to start a number and which numbers there are, `try` plays each number alone,
 `callers` finds constant numbers in the listing, `played` says which ones a
 movie started, and `section` puts it all into a table. For other drivers
 driver.json is written by hand. A number without a caller is not proven unused:

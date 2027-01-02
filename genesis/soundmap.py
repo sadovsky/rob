@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The sounds of a Genesis game: which numbers there are, who starts them, which ones a run played.
 
-    soundmap.py driver game.md --out driver.json                     # SMPS on the 68000: read all of it from the code
+    soundmap.py driver game.md --out driver.json                     # SMPS, GEMS: read all of it from the code
     soundmap.py try    game.md driver.json --out tried.json --z80 game.z80.json
                                                 # play every number alone: does the chip get notes? And trace the Z80 meanwhile
     soundmap.py callers game.json driver.json --rom game.md --out callers.json     # constant numbers in the listing's code
@@ -33,6 +33,7 @@ import chiplog  # noqa: E402
 import lab  # noqa: E402
 import gems  # noqa: E402
 import smps  # noqa: E402
+import smpsz80  # noqa: E402
 import songplay  # noqa: E402
 import z80trace  # noqa: E402
 from retro import Core  # noqa: E402
@@ -281,9 +282,9 @@ def main():
     a = ap.parse_args()
     if a.what == "driver":
         data = open(a.file, "rb").read()
-        cfg = smps.driver_file(data) or gems.driver_file(data)
+        cfg = smps.driver_file(data) or gems.driver_file(data) or smpsz80.driver_file(data)
         if not cfg:
-            sys.exit("Neither SMPS on the 68000 nor GEMS as we know them. drivers.py may name the family.")
+            sys.exit("Neither SMPS nor GEMS as we know them. drivers.py may name the family.")
         print(json.dumps(cfg, indent=1))
         return save(a.out, cfg) if a.out else None
     if a.what == "section":

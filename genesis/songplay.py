@@ -19,7 +19,8 @@ A driver that has no such routine but a byte in work RAM for the next number has
 "request": "FF000A" and "stop": 227 (the number that silences all) in place of "play".
 
 "stack_argument": true puts the number on the stack for the call as well (GEMS). A driver that
-runs on the Z80 alone has an empty "frame" list.
+runs on the Z80 alone has an empty "frame" list, or only the routine that hands the numbers over; its "stop" is played
+first.
 
 "play" is called with the number in D0 and --d1 in D1. "boot": frames the game
 runs before the take-over. "song": what is added to a song number for songcheck.py. "mailbox": the Z80
@@ -83,7 +84,7 @@ def stub(cfg, calls, at):
 
 def first(cfg):
     """The frame in which play() starts the number: at once, or later where the set-up has to take effect before."""
-    return FIRST if "request" in cfg or not cfg["frame"] else 0
+    return FIRST if "request" in cfg or "stop" in cfg or not cfg["frame"] else 0
 
 
 class Player:
@@ -102,8 +103,8 @@ class Player:
         md.load(self.state)
         calls = [(int(r, 16), 0, 0) for r in cfg.get("setup", [])] if setup else []
         request = int(cfg["request"], 16) if "request" in cfg else None
-        if not cfg["frame"]:                # all on the Z80: started while it runs, as the game does
-            later = [(FIRST, number, d1)] + list(later)
+        if request is None and ("stop" in cfg or not cfg["frame"]):     # all on the Z80: started while it runs, as the game does
+            later = [(0, cfg["stop"], 0)] * ("stop" in cfg) + [(FIRST, number, d1)] + list(later)
         elif request is None:
             calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
         else:                               # silence first, then the number, each through the byte the game uses

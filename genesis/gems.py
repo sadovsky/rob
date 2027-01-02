@@ -81,6 +81,14 @@ class Driver:
     def parse(self, at, kind=None):
         return parse(self.rom, at)
 
+    asks, early, opening = False, 0, ()
+    pace = 0x27                                         # written for every value of a sample
+
+    def turn(self, reg, value, pc, before):
+        """What a write to the watched word, the clock, says (songcheck.py). Both bytes are written for a frame, the
+        high one alone for a tick."""
+        return "frame" if not reg else None if before else "tick"
+
     def sequencer(self):
         return self.version(self)
 
