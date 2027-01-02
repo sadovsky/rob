@@ -6,6 +6,7 @@
                                                 # play every number alone: does the chip get notes? And trace the Z80 meanwhile
     soundmap.py callers game.json driver.json --rom game.md --out callers.json     # constant numbers in the listing's code
     soundmap.py played game.md driver.json --script "movie:run.bk2" --out played.json     # adds to the file
+                                                # --core FOLDER: of the two cores; else the one that fits the movie's BizHawk version
     soundmap.py section driver.json [--tried F] [--callers F] [--played F] [--labels game.labels.json]   # a table, as Markdown
     soundmap.py --test
 
@@ -15,10 +16,13 @@ driver.json is that of songplay.py (how to start a number), and for this tool:
     "calls": ["00A49A"]         the game's routines that take a number in D0
     "calls": [{"at": "004A36", "table": "005986", "step": 16}]   an index in D0; the number is the byte there
     "request": "FF000A", "request_bytes": 3                      or the bytes the game writes it to
+    "empty": "1F"               a number that plays nothing: `try` takes away what the chips get from it, the start of the driver itself
 
 Nothing here says that a number is unused. `callers` sees constants only; it
 prints the places where the number comes from a table or a variable, and those
-are to be read by hand. `played` knows only the run it was given.
+are to be read by hand. `played` knows only the run it was given. It warns when the core
+is not the one the movie was made with, and when the last third of a movie starts
+no sound that was not heard before: then it may have lost step. Look at its ending.
 """
 import argparse
 import bisect
@@ -31,6 +35,8 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chiplog  # noqa: E402
 import lab  # noqa: E402
+import movie  # noqa: E402
+import retro  # noqa: E402
 import gems  # noqa: E402
 import smps  # noqa: E402
 import smpsga3  # noqa: E402
@@ -266,8 +272,40 @@ def calls_of(listing, cfg, rom):
 
 
 # ---- what a run played -----------------------------------------------------------
-def played(rom, cfg, script, old=None):
-    md = Core(rom, trace=True)
+def fitting(script, core=None):
+    """(folder of the cores or None for the usual one, pad with six buttons?, [warnings]) for the movie in a script."""
+    m = re.search(r"movie:([^\s:]+)", script or "")
+    if not m:
+        return core, False, []
+    info, used = movie.load(m.group(1))[1], core or retro.CORE_DIR
+    six, made = movie.six_buttons(info), movie.made_in(info)
+    if not made:                                        # Gens: no core of ours is the one it was made with
+        return core, six, []
+    want = movie.era(made)
+    if not core and "GENESIS_CORE_DIR" not in os.environ and want is not None:
+        beside = os.path.dirname(os.path.abspath(used))
+        for name in sorted(os.listdir(beside)) if os.path.isdir(beside) else ():
+            if name.startswith("genesis-bizhawk") and movie.era(name) == want and os.path.exists(os.path.join(beside, name, retro.HOOKED)):
+                return os.path.join(beside, name), six, []
+    have = movie.era(os.path.basename(os.path.abspath(used)))
+    if have is None or have != want:
+        return core, six, ["the movie was made in BizHawk's %s, and by its name the core in %s is another one. It may lose step. See "
+                           "\"Movies made in an older BizHawk\" in README.md, and --core." % (made.lower(), used)]
+    return core, six, []
+
+
+def stale(new, frames):
+    """A warning if the last third of a run started no number that was not heard before. new: frames of each number's first start."""
+    last = max(new, default=0)
+    if last * 3 >= frames * 2:
+        return []
+    return ["the last new sound began in frame %d of %d. Did the movie lose step? Look at its ending." % (last, frames)]
+
+
+def played(rom, cfg, script, old=None, core=None, pad6=False, begun=None):
+    """begun: a dictionary that gets the frame in which each number was first started in this run."""
+    md = Core(rom, trace=True, core=core and os.path.join(core, retro.HOOKED), pad6=pad6)
+    begun = {} if begun is None else begun
     calls, data = entries(cfg), open(rom, "rb").read()
     ring = [int(x, 16) for x in cfg["ring"]] if "ring" in cfg else None      # of commands in the Z80's memory, and its index
     for a in () if "request" in cfg or ring else calls:         # the byte sees every start once, a routine may pass it on to another
@@ -288,6 +326,7 @@ def played(rom, cfg, script, old=None):
             while 0 <= at < len(got) - 2:
                 row = out.setdefault("%X" % got[at + 2], {"times": 0, "first": frame[0], "from": []})
                 row["times"] += 1
+                begun.setdefault(got[at + 2], frame[0])
                 at = got.find(b"\xff\x10", at + 3)
             # a command cut off by the end of the frame is read again with the next
             cut = got.rfind(b"\xff", -2) if len(got) > 1 else 0 if got == b"\xff" else -1
@@ -301,6 +340,7 @@ def played(rom, cfg, script, old=None):
                 if n:
                     row = out.setdefault("%X" % n, {"times": 0, "first": frame[0], "from": []})
                     row["times"] += 1
+                    begun.setdefault(n, frame[0])
                     pc = "%06X" % e.pc
                     if e.type == "w" and pc not in row["from"] and len(row["from"]) < 8:
                         row["from"].append(pc)
@@ -313,9 +353,10 @@ def attempt(rom, cfg, frames, z80=None):
     """{number: {"keys", "psg", "samples"}}: what the chips get when the number is played alone."""
     p, out = songplay.Player(rom, cfg), {}
     start = max(songplay.first(cfg) - 1, 0) * chiplog.LINE * 262      # what came before is the game's own sound
+    empty = int(cfg["empty"], 16) if "empty" in cfg else None
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, "log.chip")
-        for kind, n in numbers(cfg):
+        for kind, n in ([("empty", empty)] if empty is not None else []) + [x for x in numbers(cfg) if x[1] != empty]:
             p.play(n, 0, frames, log, dac=False)
             rows = [r for r in chiplog.registers(chiplog.read(log)) if r[0] >= start]
             out["%X" % n] = {
@@ -323,6 +364,9 @@ def attempt(rom, cfg, frames, z80=None):
                 "psg": sum(1 for r in rows if r[1] == "psg" and r[3] & 0x90 == 0x90 and r[3] & 15 < 15),
                 # without a mailbox: how often the sample channel was switched on
                 "samples": sum(1 for r in rows if (r[1] == "mail" if "mailbox" in cfg else r[1] == "fm" and r[2] == 0x2B and r[3] & 0x80))}
+    if empty is not None:
+        none = out["%X" % empty]
+        out = {n: {k: max(v[k] - none[k], 0) for k in v} for n, v in out.items()}
     if z80:
         z80trace.save(z80, p.md)
     return out
@@ -415,6 +459,9 @@ def _test():
     text = section(cfg, {"85": {"keys": 0, "psg": 0, "samples": 0}}, {"numbers": got, "other": []}, {"86": {"times": 2}}, {})
     assert "| 85 | song | 0, 0, 0 | `000110` | not played |" in text and "played alone: 85" in text.replace("we played them alone", "played alone"), text
     assert "86" not in text.splitlines()[-1] and "87" in text.splitlines()[-1]
+    assert [movie.era(x) for x in ("Version 2.3.1", "genesis-bizhawk-2.3", "core241", "Version 2.11.1", "genesis-bizhawk", "genesis", "Version 1.13.0")] \
+        == [0, 0, 1, 5, 5, None, None]
+    assert not stale([10, 700], 1000) and stale([10, 600], 1000) and stale([], 1000)
     print("soundmap: OK")
 
 
@@ -425,7 +472,7 @@ def main():
     ap.add_argument("what", choices=["driver", "try", "callers", "played", "section"])
     ap.add_argument("file")
     ap.add_argument("driver", nargs="?")
-    for o in ("rom", "out", "script", "tried", "callers", "played", "labels", "z80"):
+    for o in ("rom", "out", "script", "tried", "callers", "played", "labels", "z80", "core"):
         ap.add_argument("--" + o)
     ap.add_argument("--frames", type=int, default=240)
     a = ap.parse_args()
@@ -452,8 +499,12 @@ def main():
             print("  ", at, text)
     elif a.what == "played":
         old = load(a.out) if os.path.exists(a.out) else {}
-        got, n = played(a.file, cfg, a.script, old)
+        begun, (core, six, said) = {}, fitting(a.script, a.core)
+        got, n = played(a.file, cfg, a.script, old, core, six, begun)
         save(a.out, got)
+        print("Core: %s, pad with %d buttons" % (core or retro.CORE_DIR, 6 if six else 3))
+        for text in said + (stale(begun.values(), n) if "movie:" in a.script else []):
+            print("WARNING: " + text, file=sys.stderr)
         print("%d frames, %d numbers: %s" % (n, len(got), " ".join(sorted(got, key=lambda x: int(x, 16)))))
     else:
         got = attempt(a.file, cfg, a.frames, a.z80)

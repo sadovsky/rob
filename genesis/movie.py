@@ -13,6 +13,7 @@ the string "reset" or "power" where the movie pressed the console's button.
     movie.py run.bk2         # print the header and a count of frames
 """
 import io
+import re
 import struct
 import sys
 import zipfile
@@ -103,6 +104,27 @@ def load_bk2(path):
                 p2 |= _BK2.get(key[3:], 0)
         frames.append(special or (p1, p2))
     return frames, info
+
+
+# BizHawk versions with the same Genesis core, first and last (build_old_bizhawk_core.sh); from 2.10 on build_bizhawk_core.sh
+ERAS = ((2, 2, 1), (2, 3, 1)), ((2, 4, 0), (2, 4, 2)), ((2, 5, 0), (2, 6, 3)), ((2, 8, 0), (2, 8, 99)), ((2, 9, 0), (2, 9, 99)), ((2, 10, 0), (9, 0, 0))
+
+
+def era(text):
+    """Which of ERAS a version belongs to ("Version 2.3.1", or a folder of cores: "genesis-bizhawk-2.3", "core241"). None: no
+    version in it, or one whose core we do not know."""
+    m = re.search(r"(\d)\.(\d+)(?:\.(\d+))?", text or "") or re.search(r"(\d)(\d)(\d)$", text or "")
+    v = tuple(int(x or 0) for x in m.groups()) if m else (2, 10, 0) if "bizhawk" in (text or "") else None
+    return next((i for i, (lo, hi) in enumerate(ERAS) if v and lo <= v <= hi), None)
+
+
+def made_in(info):
+    """The BizHawk version a movie was made in, as its header says it, or None."""
+    return info.get("OriginalEmuVersion") or info.get("emuVersion")
+
+
+def six_buttons(info):
+    return '"UseSixButton":true' in info.get("syncsettings", "").replace(" ", "") or info.get("pad1") == "6"
 
 
 def save_gmv(path, frames, note="", rerecords=0):
