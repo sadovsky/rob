@@ -1,0 +1,22 @@
+{
+ "set": "shinobi",
+ "title": "Shinobi (arcade, 1987, set 6, System 16A, unprotected)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/sega/segas16a.cpp (BSD-3-Clause, Aaron Giles)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "68000", "clock": 10000000, "start": "400",
+   "roms": [["epr-12010.43", "0", "7df7f4a2", {"step": 2}], ["epr-12008.26", "1", "f5ae64cd", {"step": 2}],
+            ["epr-12011.42", "20000", "9d46e707", {"step": 2}], ["epr-12009.25", "20001", "7961d07e", {"step": 2}]],
+   "map": [["000000", "03FFFF", "program ROM"], ["400000", "407FFF", "tile maps"], ["410000", "410FFF", "text screen"],
+           ["440000", "4407FF", "sprite list"], ["840000", "840FFF", "colors"], ["C40000", "C43FFF", "inputs, switches, control bits, sound command"],
+           ["C60000", "C6FFFF", "watchdog"], ["C70000", "C73FFF", "work RAM"]]},
+  {"tag": "sound", "mame": ":soundcpu", "cpu": "z80", "clock": 4000000,
+   "roms": [["epr-11267.12", "0", "dd50b745"]],
+   "entries": {"0000": "Reset", "0038": "Int", "0066": "Nmi_SoundCommand"},
+   "map": [["0000", "7FFF", "program ROM"], ["E800", "E800", "sound command"], ["F800", "FFFF", "work RAM"]],
+   "hw": {"E800": "SoundCommand"}},
+  {"tag": "voice", "mame": ":upd7751", "cpu": "mcs48", "clock": 6000000,
+   "roms": [["7751.bin", "0", "6a9534fc"]],
+   "entries": {"0000": "Reset", "0003": "Int_External", "0007": "Int_Timer"},
+   "map": [["0000", "03FF", "program ROM inside the chip (uPD7751)"]]}
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "set": "dkong",
+ "title": "Donkey Kong (US set 1)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/nintendo/dkong.cpp (BSD-3-Clause, Couriersud)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "z80", "clock": 3072000,
+   "roms": [["c_5et_g.bin", "0000", "ba70b88b"], ["c_5ct_g.bin", "1000", "5ec461ec"],
+            ["c_5bt_g.bin", "2000", "1c97d324"], ["c_5at_g.bin", "3000", "b9005ac0"]],
+   "entries": {"0000": "Reset", "0066": "NMI"},
+   "inline": {"0028": "jumptable"},
+   "ignore_reads": [["6900", "6A7F"]],
+   "map": [["0000", "3FFF", "program ROM"], ["6000", "6BFF", "work RAM"], ["7000", "73FF", "sprite RAM"],
+           ["7400", "77FF", "screen (one byte a tile)"]],
+   "hw": {"7800": "DMA_Src0", "7801": "DMA_Count0", "7802": "DMA_Dst1", "7803": "DMA_Count1", "7808": "DMA_Mode",
+          "7C00": {"r": "IN0_Player1", "w": "SndTune"}, "7C80": {"r": "IN1_Player2", "w": "GridColor"},
+          "7D00": {"r": "IN2_CoinStart", "w": "SndWalk"}, "7D01": "SndJump", "7D02": "SndBoom", "7D03": "SndSpring",
+          "7D04": "SndFall", "7D05": "SndPoints", "7D06": "SndLine6", "7D07": "SndLine7", "7D80": {"r": "DSW0", "w": "SndDeath"},
+          "7D81": "GridEnable", "7D82": "FlipScreen", "7D83": "SpriteBank", "7D84": "NMIEnable", "7D85": "DMARequest",
+          "7D86": "Palette0", "7D87": "Palette1"},
+   "charset": {"from": "00", "chars": "0123456789______ ABCDEFGHIJKLMNOPQRSTUVWXYZ.-"}},
+  {"tag": "sound", "mame": ":soundcpu", "cpu": "mcs48", "clock": 6000000,
+   "roms": [["s_3i_b.bin", "0000", "45a4ed06"]], "mirror": "07FF",
+   "entries": {"0000": "Reset", "0003": "Int_External", "0007": "Int_Timer"},
+   "extra": [["s_3j_b.bin", "4743fe92", "data ROM, read with movx while P2 bit 6 is set; P2 bits 0-2 are its page"]],
+   "map": [["0000", "07FF", "program ROM"]]}
+ ]
+}
