@@ -307,7 +307,7 @@ play two samples at once that the others do not use: 31 and 157. Golden Axe III:
 same, but for what the log has to tell: when a sample ends (a drum is refused while a long one plays; Headdy's
 pan waits for it), and the byte by which six effects of Golden Axe III are moved up at random. That byte is the Z80's
 refresh counter, stored once a frame. Effects with a number below 80 (Golden Axe III) are the same
-effects effects on another voice, and match too. Of 1,939 planted changes 1,922 are noticed (eight of the others
+effects on another voice, and match too. Of 1,939 planted changes 1,922 are noticed (eight of the others
 stand behind a loop that only the game ends, four in a part that is never reached); that takes two runs, because the log holds
 one byte of a sample's number or row (`"mailbox"` in driver.json: 1FFF and 1FFD in Golden Axe III, 1FFE and 1FE6
 in Headdy's version). Not covered: pauses, fades, two sounds at once, and which of two samples a third one replaces.
