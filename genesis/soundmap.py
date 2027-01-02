@@ -132,6 +132,8 @@ def held(rows, i, register, by_name):
     for b in range(i - 1, max(-1, i - 1 - HELD), -1):
         o, _, r = rows[b][3].partition(" ")
         o, r = o.split(".")[0], r.strip()
+        if rows[b][2][0] != "c" and "jtbl_" in rows[b][3]:      # a switch in the middle of the routine
+            continue
         if rows[b][2][0] != "c" or o == "link" or o == "movem" and r.endswith("-(sp)"):
             return None
         if r.endswith("," + register) and o in ("lea", "movea", "move"):
@@ -317,12 +319,12 @@ def _test():
     assert [a for a, _ in other] == ["00010A", "000118", "000124"], other
     # compiled C: two branches share a call, and a routine in a register
     listing = {"names": {"000200": "PlaySound", "000112": "loc_000112", "000012": "dat_000012"}, "items": [
-        [0x100, 4, "c ", "link    a6,#$0", ""], [0x104, 6, "c ", "movea.l #PlaySound,a2", ""], [0x10A, 4, "c ", "beq.s   loc_000112", ""],
+        [0x100, 4, "c ", "link    a6,#$0", ""], [0x104, 6, "c ", "movea.l #PlaySound,a2", ""], [0x108, 2, "d", "dc.w    loc_000112-jtbl_000108", ""], [0x10A, 4, "c ", "beq.s   loc_000112", ""],
         [0x10C, 4, "c ", "pea     (dat_000012).w", ""], [0x110, 2, "c ", "bra.s   $000118", ""], [0x112, 2, "c ", "moveq   #$13,d0", ""],
         [0x114, 2, "c ", "move.l  d0,-(sp)", ""], [0x118, 2, "c ", "jsr     (a2)", ""], [0x11A, 2, "c ", "move.l  d3,-(sp)", ""],
         [0x11C, 2, "c ", "jsr     (a2)", ""], [0x11E, 2, "c ", "clr.l   -(sp)", ""], [0x120, 2, "c ", "jsr     (a3)", ""]]}
     listing["names"]["000118"] = "loc_000118"
-    listing["items"][4][3] = "bra.s   loc_000118"
+    listing["items"][5][3] = "bra.s   loc_000118"
     got, other = callers(listing, {"calls": [{"at": "000200", "stack": True}], "ranges": [["number", "0", "7D"]]})
     assert got == {"12": ["000118"], "13": ["000118"]} and other == [("00011C", "jsr     (a2)")], (got, other)
     # the player, with a stand-in for the core: a driver on the Z80 may have no number that stops it
