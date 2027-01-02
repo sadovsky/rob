@@ -434,7 +434,7 @@ def check(j):
 def join(j, trace, rom, labels=(), least=64):
     """Put the Z80 programs that lie unpacked in the ROM into the 68000 listing `j` (disasm.py), row by row, and
     mark the ROM the Z80 reads as data. Rows of kind "z" + mark are Z80 code, "zd" its data; their names are in
-    j["z80"], [{"rom", "z80", "size", "name", "names"}], because the Z80 has addresses of its own.
+    j["z80"], [{"rom", "z80", "size", "name", "notes", "names"}], because the Z80 has addresses of its own.
     68000 code is never replaced. Returns what was done, as lines."""
     items, said = j["items"], []
     j["z80"] = []
@@ -481,7 +481,7 @@ def join(j, trace, rom, labels=(), least=64):
             starts = [it[0] for it in items]
             items[bisect.bisect_left(starts, at):bisect.bisect_left(starts, end)] = new
             names = {"%04X" % a: s for a, s in sorted(p.names.items())}
-            j["z80"].append({"rom": at, "z80": z, "size": size, "name": name, "names": names,
+            j["z80"].append({"rom": at, "z80": z, "size": size, "name": name, "notes": p.about.get("notes", []), "names": names,
                              "pre": {"%04X" % a: p.above(a) for a in p.names if p.above(a)}})
             said.append("Z80 %s: %d bytes at %06X" % (name, size, at))
     reads = []

@@ -46,6 +46,7 @@ import gzip
 import json
 import os
 import sys
+import textwrap
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import m68k  # noqa: E402
@@ -1155,6 +1156,7 @@ def render(listing_json, lo=0, hi=None, rom=None):
             g = next(g for g in programs if g["rom"] <= a < g["rom"] + g["size"])
             if a == g["rom"]:
                 out += ["", "; ---- Z80 %s, %d bytes; the Z80 has it at %04X ----" % (g["name"], g["size"], g["z80"])]
+                out += ["; " + x for n in g.get("notes", []) for x in textwrap.wrap(n, 110, break_long_words=False)]
             zkey = "%04X" % (a - g["rom"] + g["z80"])
             out += g["pre"].get(zkey, [])
             if zkey in g["names"]:
