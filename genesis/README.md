@@ -10,6 +10,7 @@ are part of this repository: bring your own dumps (`.md`, `.bin`, `.gen`).
 ```
 genesis/build_core.sh                        # needs git, cc and make
 python3 genesis/retro.py game.md --trace     # speed check
+python3 genesis/retro.py --test              # the tracer on code that runs in RAM
 python3 genesis/m68k.py --test               # every opcode to text and back
 python3 genesis/disasm.py --test             # a made-up cartridge through listing and round trip
 ```
@@ -458,7 +459,11 @@ the short listing as code.
 - Random play goes far in action games and not far in games that need a plan.
   A role-playing game gets its start, towns, menus and battles; for the rest,
   give `cover` a movie (`movie:run.bk2`) or a script, into the same trace.
-- Code that a game copies to RAM and runs there is not traced.
+- Code that a game copies to RAM and runs there is logged only with
+  `--ram-code FF0000-FFBFFF=010000` (RAM = its place in the ROM). Without it
+  `cover`, `explore`, `who` and `calls` print a WARNING when 64 or more
+  different instructions ran in RAM, with the option to add if the code is an
+  unchanged copy of the ROM. Code that was packed in the ROM stays out.
 - `m68k.py` is the plain 68000. Line-A and line-F words, and index words with
   68020 bits set, are data.
 - Cartridges with a mapper of their own (the bank registers at $A130F3 and
