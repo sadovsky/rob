@@ -255,7 +255,8 @@ and which 68000 instructions touch it. A new program counts as one when the
 **Its listing (`z80list.py`).** The marks of the 68000 listing, names and
 comments from the labels file (`"z80"`), mailboxes with the routines on both
 sides, and its own round trip (`--check`). An image that lies unpacked in the
-ROM is listed with its ROM address. `disasm.py game.md --z80 game.z80.json ...`
+ROM is listed with its ROM address. A packed one (Streets of Rage) is listed by
+`z80list.py game.z80.json` from the traced memory, with Z80 addresses only. `disasm.py game.md --z80 game.z80.json ...`
 puts such a program into the 68000 listing, in Z80 code, at its place in the ROM,
 and marks the ROM bytes the Z80 reads; `roundtrip.py` checks those rows too.
 
@@ -408,7 +409,8 @@ was taken from it.
 
 **The sounds of a game (`soundmap.py`).** For the chapter on sound: `driver`
 reads from the code of SMPS on the 68000 (Golden Axe II, Shinobi III, Phantasy
-Star IV), SMPS on the Z80 or GEMS how to start a number and which numbers there are, `try` plays each number alone,
+Star IV), its older relative (`smpsold.py`: The Revenge of Shinobi, Streets of Rage), SMPS on the Z80 or GEMS how to start a number and which numbers there are
+(the borders are those the code tests; a table may end earlier, and the numbers after its end play whatever bytes follow), `try` plays each number alone,
 `callers` finds constant numbers in the listing, `played` says which ones a
 movie started (it takes the core that fits the movie's BizHawk version, if there is one beside the usual folder, and warns when the
 movie may have lost step), and `section` puts it all into a table. For other drivers

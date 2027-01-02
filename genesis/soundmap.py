@@ -42,6 +42,7 @@ import gems  # noqa: E402
 import smps  # noqa: E402
 import smpsga3  # noqa: E402
 import smpsgh  # noqa: E402
+import smpsold  # noqa: E402
 import smpsz80  # noqa: E402
 import songplay  # noqa: E402
 import z80trace  # noqa: E402
@@ -480,7 +481,7 @@ def main():
     a = ap.parse_args()
     if a.what == "driver":
         data = open(a.file, "rb").read()
-        cfg = smps.driver_file(data) or smpsgh.driver_file(data) or smpsga3.driver_file(data) or gems.driver_file(data) or smpsz80.driver_file(data)
+        cfg = smps.driver_file(data) or smpsgh.driver_file(data) or smpsga3.driver_file(data) or gems.driver_file(data) or smpsz80.driver_file(data) or smpsold.driver_file(data)
         if not cfg:
             sys.exit("Neither SMPS nor GEMS as we know them. drivers.py may name the family.")
         print(json.dumps(cfg, indent=1))
