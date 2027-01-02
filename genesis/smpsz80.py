@@ -13,6 +13,9 @@ channel is a row of bytes:
     80     rest;  81-DF note (a length may follow; without one the last length counts)
     E0-FF  commands, see NAMES
 
+Flicky's version has its own head table in the Z80's RAM, with the first songs, effects and shapes, and takes the
+rest from the bank's (there is none in Flicky).
+
 Two clocks: the YM2612's timer A moves the music and timer B the effects, or the vertical blank moves both.
 Tempo: every N-th step all channels of the music wait one step more.
 """
@@ -27,7 +30,7 @@ NAMES = ("pan", "detune", "flag", "stop hard", "pan moves", "volume add both", "
 SIZES = (1, 1, 1, 0, 5, 2, 1, 0, 1, 2, 3, 3, 1, 2, 2, None, 4, 2, 0, 1, 1, 1, 2, 4, 2, 0, 1, 1, 1, 1, 4, None)
 START = re.compile(rb"\xf3\xf3\xed\x56\x18.\x00\x00\x3a\x00\x40\xcb\x7f\x20\xf9\xc9", re.S)
 # places in the Z80's RAM
-BANK, TABLES, TIMER_A, TIMER_B, MODE, NOW, ASKED = 0x1C00, 0x1C02, 0x1C04, 0x1C06, 0x1C07, 0x1C09, 0x1C0A
+BANK, TABLES, TIMER_A, TIMER_B, MODE, OWN, NOW, ASKED = 0x1C00, 0x1C02, 0x1C04, 0x1C06, 0x1C07, 0x1C08, 0x1C09, 0x1C0A
 FADE, FADE_LEFT, FADE_TIME, PAUSE, MUTED, CH3MODE, TEMPO_LEFT, TEMPO = 0x1C0D, 0x1C0E, 0x1C0F, 0x1C10, 0x1C11, 0x1C12, 0x1C13, 0x1C14
 FLAG, PRIORITY, PART, VOICES = 0x1C16, 0x1C18, 0x1C19, 0x1C37
 DRUM, MUSIC, TONE, SPECIAL, EFFECT, SIZE = 0x1C40, 0x1C70, 0x1D90, 0x1E20, 0x1E80, 0x30
@@ -61,8 +64,13 @@ class Driver:
 
     def __init__(self, rom, at, places):
         self.rom, self.at, self.places, self.parts = rom, at, places, parts(rom, at)
-        self.bank = find_bank(self)
-        t = self.bank
+        self.tables, self.blocks = 0x8000, []
+        if places["two heads"]:
+            self.bank, self.tables, self.blocks = blocks(rom)
+            self.parts = [(0, at)] + [(to, source) for to, _, source in self.blocks]
+        else:
+            self.bank = find_bank(self)
+        t = self.place(self.tables)
         self.head = [self.word(t + 2 * i) for i in range(6)]
         self.songs_at, self.effects_at = self.place(self.head[2]), self.place(self.head[3])
 
@@ -85,9 +93,12 @@ class Driver:
 
     def count(self, table):
         """How many entries a table of addresses has: up to the first place that one of them names."""
-        n, end = 0, len(self.rom)
+        n, end = 0, min([p for p in map(self.place, self.head) if p > table] or [len(self.rom)])
         while table + 2 * n < end:
             a = self.word(table + 2 * n)
+            if not a and self.blocks:                   # a number that is not used
+                n += 1
+                continue
             if not (a & 0x8000 or 0x0F00 < a < 0x1C00):
                 break
             p = self.place(a)
@@ -98,7 +109,7 @@ class Driver:
 
     def numbers(self):
         first, last = self.places["numbers"]
-        out = [0x81 + i for i in range(min(self.count(self.songs_at), first - 0x81))]
+        out = [0x81 + i for i in range(min(self.count(self.songs_at), first - 0x81)) if self.word(self.songs_at + 2 * i)]
         for i in range(min(self.count(self.effects_at), last - first)):
             a = self.place(self.word(self.effects_at + 2 * i))
             channels = self.rom[a + 5:a + 5 + 6 * self.rom[a + 3]:6]
@@ -112,6 +123,8 @@ class Driver:
 
     def inner(self):
         """[(from, to, place in the ROM)]: the part of the Z80's RAM that holds the effects."""
+        if self.blocks:
+            return self.blocks
         if self.head[3] & 0x8000:
             return []
         end = self.effects_at
@@ -162,6 +175,19 @@ def parts(rom, at):
     return sorted(out)
 
 
+def blocks(rom):
+    """(bank, place of the head table, [(from, to, place in the ROM)]): a game that loads its songs and effects into
+    the Z80's RAM. It has a list of (bytes, to, from) and then sets the driver's first variables."""
+    m = re.search(rb"\x43\xf9(....)((?:\x61.){1,9})\x70\x08\x32\x3c\x1c\x00\x74\x01\x41\xfa(..)", rom, re.S)
+    if not m:
+        raise ValueError("SMPS on the Z80, but no list of its songs")
+    a, v, out = int.from_bytes(m.group(1), "big"), m.start(3) + int.from_bytes(m.group(3), "big"), []
+    for i in range(a, a + 3 * len(m.group(2)), 6):
+        n, to, source = (int.from_bytes(rom[i + k:i + k + 2], "big") for k in (0, 2, 4))
+        out.append((to, to + n + 1, (a & ~0xFFFF) + source))
+    return (rom[v] << 1 | rom[v + 1] >> 7) << 15, rom[v + 2] | rom[v + 3] << 8, out
+
+
 def read_places(z):
     """The places of the driver's own tables, from the instructions that use them. They move from game to game."""
     out = {}
@@ -190,7 +216,11 @@ def read_places(z):
         find("effects", rb"\x3e\x01\x32\x19\x1c\xdd\x21\x80\x1e", 0)
         find("music", rb"\x32\x19\x1c\xdd\x21\x40\x1c\xdd\xcb\x00\x7e", 0)
         out["clear"] = find("clear", rb"\x01\x96\x03\x36\x00\xed\xb0", 0).start() + 5
-        out["start"] = find("start", rb"\x0e\x06\x32\x19\x1c\x08", 0).start() + 2
+        out["two heads"] = b"\xb8\x38\x09\x90\x21\x00\x80\xcd" in z       # the first numbers are in the RAM, the rest in the bank
+        if out["two heads"]:
+            out["start"] = find("start", rb"\xaf\x32\x19\x1c\xf1\xe5\xf7", 0).start() + 1
+        else:
+            out["start"] = find("start", rb"\x0e\x06\x32\x19\x1c\x08", 0).start() + 2
         m = find("numbers", rb"\xfe([\x82-\xdf])\xda..\xfe([\x83-\xdf])\xda..\xfe\xe0\xda")
         out["numbers"] = m.group(1)[0], m.group(2)[0]   # the first effect and the first special effect
         out["fade"] = find("fade", rb"\x3e\x28\x32\x0d\x1c\x3e(.)").group(1)[0]
@@ -232,17 +262,25 @@ ASK = re.compile(rb"(?:\x40\xe7\x00\x7c\x07\x00)?\x33\xfc\x01\x00\x00\xa1\x11\x0
                  rb"(?:\x13\xfc..\x00\xa0\x1c.)?\x13([\xc0-\xc7])\x00\xa0\x1c\x0a\x33\xfc\x00\x00\x00\xa1\x11\x00", re.S)
 
 
+# the same, into the first free one of the three places
+ASK_FREE = re.compile(rb"\x61\x00..\x4a\x39\x00\xa0\x1c\x0a\x66\x08\x13([\xc0-\xc7])\x00\xa0\x1c\x0a", re.S)
+
+
 def driver_file(rom):
     """How to start a sound, for songplay.py and soundmap.py: the 68000's routine that stops the Z80, puts the number
     into its RAM and lets it run again."""
-    drv, m = Driver.find(rom), ASK.search(rom)
+    drv, m = Driver.find(rom), ASK.search(rom) or ASK_FREE.search(rom)
     if not drv or not m or m.group(1) != b"\xc0":
         return None                                     # the number has to be in D0
     n, first = drv.numbers(), drv.places["numbers"][0]
     ranges = [[k, "%X" % min(x), "%X" % max(x)] for k, x in (("song", [i for i in n if i < first]), ("effect", [i for i in n if i >= first])) if x]
     play = "%06X" % m.start()
-    return {"family": "SMPS Z80", "boot": 300, "stub": "FFE000", "stack": "FFFE00", "setup": [], "play": play, "stop": 0xE1,
-            "frame": [], "calls": [play], "ranges": ranges}
+    out = {"family": "SMPS Z80", "boot": 300, "stub": "FFE000", "stack": "FFFE00", "setup": [], "play": play, "stop": 0xE1,
+           "frame": [], "calls": [play], "ranges": ranges}
+    wait = re.search(rb"\x31\xf8([\x80-\xff].)([\x80-\xff].)\x4a\x78\2\x66\xfa\x4e\x75", rom, re.S)
+    if drv.blocks and wait:                             # its routine ends by waiting this many frames
+        out["poke"] = {"FF" + wait.group(1).hex().upper(): "0000"}
+    return out
 
 
 class Song:
@@ -371,7 +409,8 @@ class Sequencer:
     def __init__(self, drv):
         self.drv, self.rom, self.p = drv, drv.rom, drv.places
         self.z = drv.image()
-        self.setw(TABLES, 0x8000)
+        self.setw(TABLES, drv.tables)
+        self.z[OWN] = 0x20
         self.z[MODE] = 0x80
         self.setw(TIMER_A, 0xB4)
         self.z[TIMER_B] = 0xCB
@@ -393,11 +432,16 @@ class Sequencer:
 
     @property
     def tracks(self):
-        return [self.all[DRUM + SIZE * i] for i in range(10) if self.z[DRUM + SIZE * i + 4] & 0x80]
+        return [self.all[DRUM + SIZE * i] for i in range(10) if self.music(DRUM + SIZE * i)]
 
     @property
     def effects(self):
         return [t for a, t in self.all.items() if a >= SPECIAL and (not t.stopped or self.z[a + 3])]
+
+    def music(self, a):
+        """Does this channel read a song, not one of the small sounds of the drums? They lie in the driver itself."""
+        at = self.w(a + 3)
+        return at & 0x8000 or any(lo <= at < hi for lo, hi, _ in self.drv.blocks)
 
     def playing(self):
         return any(not t.stopped for t in self.all.values())
@@ -433,13 +477,17 @@ class Sequencer:
 
     def event(self, what, *more):
         """For scores. The small sounds the drums are made of are left out."""
-        if not self.z[PART] and not self.w(self.ix + 3) & 0x8000:
+        if not self.z[PART] and not self.music(self.ix):
             return
         self.events.append((self.t, self.all[self.ix], what) + more)
 
     def table(self, offset, n=None):
-        """Entry n of the table whose address lies at this offset of the bank's head."""
+        """Entry n of the table whose address lies at this offset of the head."""
         t = self.rdw(self.w(TABLES) + offset)
+        if n is not None and self.p["two heads"]:
+            own = {4: 8, 6: self.z[OWN], 8: 0x80, 0xA: 0x80}.get(offset, 0x100)
+            if n >= own:
+                t, n = self.rdw(0x8000 + offset), n - own
         return t if n is None else self.rdw(t + 2 * n)
 
     # ---- from outside --------------------------------------------------------------

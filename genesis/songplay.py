@@ -22,6 +22,9 @@ A driver that has no such routine but a byte in work RAM for the next number has
 runs on the Z80 alone has an empty "frame" list, or only the routine that hands the numbers over; its "stop" is played
 first.
 
+"poke": {"FFFF98": "0000"} sets work RAM at the take-over, for a routine that waits for something which only the
+game's interrupt would bring.
+
 "play" is called with the number in D0 and --d1 in D1. "boot": frames the game
 runs before the take-over. "song": what is added to a song number for songcheck.py. "mailbox": the Z80
 address that takes the number of a sample. "stub" / "stack": RAM the driver does not use.
@@ -112,6 +115,8 @@ class Player:
         at = int(cfg["stub"], 16)
         md.write(at - 12, bytes(12) + stub(cfg, calls, 0xFF0000 | at & 0xFFFF))
         later = {f: (number, d) for f, number, d in later}
+        for a, v in cfg.get("poke", {}).items():
+            md.write(int(a, 16), bytes.fromhex(v))
         md.set_reg("a7", 0xFF0000 | int(cfg["stack"], 16) & 0xFFFF)
         md.set_reg("sr", 0x2700)
         md.set_reg("pc", 0xFF0000 | at & 0xFFFF)

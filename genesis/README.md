@@ -312,7 +312,8 @@ the Z80 writes its clock (`chip_log(watch=...)`); logs made before that have to 
 Fifteen games are compared with logs made by this version: Toy Story, Vectorman 1 and 2, Taz in
 Escape from Mars, Donald in Maui Mallard (a 50 Hz game), Aero the Acro-Bat 1 and 2, Ballz 3D,
 Sonic Spinball, NBA Jam Tournament Edition, Earthworm Jim, Kid Chameleon, Shadowrun, ToeJam & Earl in Panic on
-Funkotron and Aladdin. All their 1,884 songs and effects, each played alone, have no difference. The
+Funkotron and Aladdin. All their 1,884 songs and effects, each played alone, have no difference (seven of them
+play no note, in the game or in the model). The
 other games with a known program were not all tried: run `songcheck.py` on yours. The two later versions
 have a flaw that the model copies: every noise takes the third tone channel away, also those that do
 not use its pitch (`NOISE_ALONE`), which costs Toy Story notes of its chords.
@@ -331,7 +332,8 @@ driver, which has most of its code in common with this one. The model keeps the 
 RAM byte for byte, flaws included. The places of its tables and seven differences between
 the versions (the numbers, the fade's speed, a repaired vibrato and so on) are read from the
 code. In Phantasy Star III, Wonder Boy III, Bonanza Bros. and Air Buster all 271 numbers,
-each played alone, have the same writes in the same order: 5,675,192 of them. Air Buster was
+each played alone, have the same writes in the same order: 5,675,192 of them (ten numbers are
+empty: every channel ends at once). Air Buster was
 the test: it matched at once, with nothing changed for it. The order in which the two
 clocks of the sound chip ask for work is taken from the game's log, because it depends on how busy
 the Z80 is; nothing is found by trying. Of 682 planted changes 675 are noticed; the other
@@ -339,7 +341,10 @@ seven are six voices given to a tone channel, which has none, and a voice whose
 neighbor in the song's table is the same. Not covered: two sounds
 at once, fades, the two spoken samples of Bonanza Bros., and the commands for the chip's slow
 vibrato, single registers, mute, operator envelopes and copying into the driver, which no
-number of these games uses. `find` refuses the other versions we tried, in Flicky, QuackShot, Castle of Illusion,
+number of these games uses. Flicky has another version, which is known too: it keeps its songs and
+effects in the Z80's RAM and would take numbers beyond those from the ROM. Its 15 numbers also have no difference, and all 45
+planted changes are noticed.
+`find` refuses the other versions we tried, in QuackShot, Castle of Illusion,
 OutRun, Golden Axe, Columns III, World of Illusion and Mega Man: The Wily Wars.
 
 `mucom.py` was written from the driver's own code in the game. The driver's name

@@ -280,8 +280,14 @@ def streamed(data, rom, loop, buffer):
     return None
 
 
+def sounds(rows, lines=262):
+    """Does the log have a note, a level of a tone channel above silence, or a sample? Without one, equal logs prove nothing."""
+    return any(chip == "fm" and (reg == 0x28 and value & 0xF0 or reg == 0x2A) or chip == "psg" and value & 0x90 == 0x90 and value & 15 < 15
+               for clock, chip, reg, value, who, _ in chiplog.registers(rows) if who and clock >= songplay.FIRST * lines * chiplog.LINE)
+
+
 def check_z80(a, cfg, drv, rom, numbers):
-    player, failed, tried = None, 0, 0
+    player, failed, tried, silent = None, 0, 0, 0
     for n in numbers:
         frames = a.frames or min(songs.play(drv, n)["frames"] + 600, 60 * 60 * 10)
         path = os.path.join(a.logs or ".", "%s%02X.chip" % ("fx" if a.effects else "song", n))
@@ -313,17 +319,20 @@ def check_z80(a, cfg, drv, rom, numbers):
                     seq.start(n)
                 return seq
             count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
+            heard = sounds(rows, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
             failed += bool(bad)
+            silent += not heard and not bad
             tried += 1
             offsets.sort()
             print("%02X %-32s %5d frames %6d writes %4d samples (%d ends, %d placed by trying): %s; %s" % (
                 n, what, frames, count, len(hits), ends, placed, "offsets %.2f to %.2f, middle %.2f" % (
                     offsets[0], offsets[-1], offsets[len(offsets) // 2]) if offsets else "no offsets",
-                ("all the same" if count else "silent in both") if not bad else "%d differences; %s" % (len(bad), "; ".join(bad[:3]))), flush=True)
+                ("all the same" if heard else "silent in both") if not bad else "%d differences; %s" % (len(bad), "; ".join(bad[:3]))), flush=True)
         if not a.logs:
             os.remove(path)
             os.remove(path + ".z80")
-    print("%d of %d changes noticed" % (failed, tried) if a.spoil else "%d of %d without a difference" % (tried - failed, tried))
+    print("%d of %d changes noticed" % (failed, tried) if a.spoil else "%d of %d without a difference%s" % (
+        tried - failed, tried, ", but %d of them silent in both" % silent if silent else ""))
     return 0 if a.spoil else bool(failed)
 
 
