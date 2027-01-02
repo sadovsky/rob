@@ -1,0 +1,20 @@
+{
+ "set": "tmnt",
+ "title": "Teenage Mutant Ninja Turtles (arcade, 1989, World, 4 players)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/konami/tmnt.cpp (BSD-3-Clause, Nicola Salmoria, Alex W. Jackson and others)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "68000", "clock": 8000000,
+   "roms": [["963-x23.j17", "0", "a9549004", {"step": 2}], ["963-x24.k17", "1", "e5cc9067", {"step": 2}],
+            ["963-x21.j15", "40000", "5789cf92", {"step": 2}], ["963-x22.k15", "40001", "0a74e277", {"step": 2}]],
+   "map": [["000000", "05FFFF", "program ROM"], ["060000", "063FFF", "work RAM"], ["080000", "080FFF", "colors"],
+           ["0A0000", "0A0019", "inputs, switches, control bits, sound command"], ["0C0000", "0C0001", "priority"],
+           ["100000", "107FFF", "tile maps (K052109)"], ["140000", "1407FF", "sprite list (K051960)"]]},
+  {"tag": "sound", "mame": ":audiocpu", "cpu": "z80", "clock": 3579545,
+   "roms": [["963e20.g13", "0", "1692a6d6"]],
+   "entries": {"0000": "Reset", "0038": "Int"},
+   "map": [["0000", "7FFF", "program ROM"], ["8000", "87FF", "work RAM"], ["9000", "9000", "title song and speech reset"],
+           ["A000", "A000", "sound command"], ["B000", "B00D", "K007232 samples"], ["C000", "C001", "YM2151"],
+           ["D000", "F000", "uPD7759 speech"]],
+   "hw": {"A000": "SoundCommand"}}
+ ]
+}
