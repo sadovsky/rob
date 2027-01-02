@@ -97,6 +97,30 @@ local function tap(c)
     end)
     return
   end
+  if c.banks then                      -- banks of ROM in a window: the number of the bank in front of each address in it
+    local b, n = c.banks, 0
+    local lo, hi = b.lo, b.hi
+    local cur = 0                      -- the instruction at work, with the bank it came from
+    keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a)
+      local p = pc.value
+      local q = (a >= lo and a <= hi) and n | a or a
+      if a == p then
+        if not ran[q] then ran[q] = frame end
+        local k = cur << 24 | q
+        if not edge[k] then edge[k] = true end
+        cur = q
+      else
+        local k = cur << 24 | q
+        if not rd[k] then rd[k] = true end
+      end
+    end)
+    keep[#keep + 1] = sp:install_write_tap(0, top, "w" .. c.tag, function(a, v)
+      local k = cur << 24 | a
+      if not wr[k] then wr[k] = true end
+      if a == b.reg then n = (v & b.mask) << 16 end
+    end)
+    return
+  end
   keep[#keep + 1] = sp:install_read_tap(0, top, "r" .. c.tag, function(a)
     local p = pc.value
     if a == p then
