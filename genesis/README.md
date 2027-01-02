@@ -275,7 +275,8 @@ from the game, call its set-up and play routines, then its frame routine once
 a frame. The addresses come from a small JSON file; `songplay.py -h` has the
 form.
 
-**Songs (`songs.py`, `mucom.py`, `smps.py`, `smpsgh.py`, `smpsga3.py`, `gems.py`, `smpsz80.py`, `songcheck.py`).** A driver family is a
+**Songs (`songs.py`, `mucom.py`, `smps.py`, `smpsgh.py`, `smpsga3.py`, `gems.py`, `smpsz80.py`, `smpscastle.py`,
+`smpsquack.py`, `smpsga1.py`, `songcheck.py`).** A driver family is a
 module with the song format and a model of the sequencer. So far there are four. The first is
 `mucom.py`, for the driver that calls itself "Mucom-MD". `songs.py` writes
 scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
@@ -358,8 +359,32 @@ vibrato, single registers, mute, operator envelopes and copying into the driver,
 number of these games uses. Flicky has another version, which is known too: it keeps its songs and
 effects in the Z80's RAM and would take numbers beyond those from the ROM. Its 15 numbers also have no difference, and all 45
 planted changes are noticed.
-`find` refuses the other versions we tried, in QuackShot, Castle of Illusion,
-OutRun, Golden Axe, Columns III, World of Illusion and Mega Man: The Wily Wars.
+`smpsz80.py` refuses the other versions we tried, in QuackShot, Castle of Illusion and Golden Axe (see below),
+OutRun, Columns III, World of Illusion and Mega Man: The Wily Wars.
+
+`smpscastle.py` is a branch of it, from the program in Castle of Illusion, which has about two thirds
+of its code in common with the others. It has no drum channel, other meanings for
+a dozen commands, and a tone channel takes its envelope from an FM instrument: attack, decay,
+sustain and release of the first operator become steps of a level that the program works out itself. All
+27 songs and 40 effects, each played alone, have the same writes in the same order, 2,940,631 of them.
+The order of the two clocks' work comes from the log. Of 196 planted changes 193 are noticed; two of the others stand
+behind a loop that only the game ends. Not compared: two sounds at once, fades, and the pause with music under it. A
+flaw was seen in the game's log: when an effect ends, the song's channel gets its instrument back from
+the wrong bank, and keeps it until the song's next instrument command.
+
+`smpsquack.py` is another branch, from the program in QuackShot. In it
+a note can begin above or below its pitch and slide into it. All 23 songs and 72 effects,
+each played alone, have the same writes in the same order, 2,063,433 of them. Of 262 planted changes 252 are noticed;
+the other ten are the last length of a channel that only holds commands. The order of the two clocks' work
+comes from the log here too. It has Castle of Illusion's flaw too:
+with an effect over a song, the model matches the game only when it also fetches the instrument from the wrong bank.
+Not covered: the song of the ending, which another routine loads into the Z80's RAM, the pause, and fades.
+
+`smpsga1.py` is a much smaller program, from Golden Axe: one clock, 3,576 bytes, and no working code for the
+tone channels, which no song uses. All 15 songs and 42 effects have the same writes, 1,006,753 of them (two songs are empty), and
+all 165 planted changes are noticed. Three effects, two fades, a stop and "tones off" over a song match as well. Only the moment at
+which the program takes a number comes from the log. A flaw that the model copies: when the drum channel ends, every other
+channel loses a frame. Not covered: the pause and the player for speech.
 
 `mucom.py` was written from the driver's own code in the game. The driver's name
 and much of its command set point to

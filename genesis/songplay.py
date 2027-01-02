@@ -18,6 +18,9 @@ driver.json says how the driver is called (68000 side):
 A driver that has no such routine but a byte in work RAM for the next number has
 "request": "FF000A" and "stop": 227 (the number that silences all) in place of "play".
 
+With "play" as well, that routine is called once for each number, after the byte is set; for a game that hands a number
+over only when it has one (its "frame" list is empty then).
+
 "register": "d7" puts the number into that register as well, for a routine that takes it there; "lifts_mask": true is for
 a routine that lets the interrupts in when it ends.
 
@@ -136,7 +139,7 @@ class Player:
                 number, d = later[n]
                 if request is not None:
                     md.write(request, number & 0xFF)
-                else:
+                if request is None or "play" in cfg:
                     md.write(at - 12, b"\0\1" + number.to_bytes(4, "big") + d.to_bytes(4, "big"))
             md.run(0)
             n += 1
