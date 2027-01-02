@@ -15,6 +15,7 @@ driver.json is that of songplay.py (how to start a number), and for this tool:
     "ranges": [["song", "81", "90"], ["effect", "A0", "BD"]]     first and last number of each kind
     "calls": ["00A49A"]         the game's routines that take a number in D0
     "calls": [{"at": "004A36", "table": "005986", "step": 16}]   an index in D0; the number is the byte there
+    "register": "d7"            takes the number there and not in D0
     "request": "FF000A", "request_bytes": 3                      or the bytes the game writes it to
     "empty": "1F"               a number that plays nothing: `try` takes away what the chips get from it, the start of the driver itself
 
@@ -220,6 +221,7 @@ def calls_of(listing, cfg, rom):
     calls = entries(cfg)
     request = int(cfg["request"], 16) if "request" in cfg else None
     spots = range(request, request + cfg.get("request_bytes", 1)) if request is not None else ()
+    register = cfg.get("register", "d0")
     size = 0xFFFF if any(int(hi, 16) > 0xFF for _, _, hi in cfg["ranges"]) else 0xFF
     rows, out, other, stacks, more = listing["items"], {}, [], stacked(cfg), {}
     refs = branches(rows, by_name) if stacks else {}
@@ -252,7 +254,7 @@ def calls_of(listing, cfg, rom):
                 r = r.strip()
                 if rows[b][2][0] != "c" or o.split(".")[0] in ("rts", "jmp", "bra", "rte"):
                     break
-                if r.endswith(",d0") or (r == "d0" and o.split(".")[0] in ("clr", "not", "neg", "swap", "ext")):
+                if r.endswith("," + register) or (r == register and o.split(".")[0] in ("clr", "not", "neg", "swap", "ext")):
                     value = constant(r[:-3], size) if o.split(".")[0] in ("move", "moveq") else None
                     break
                 if o.split(".")[0] in ("jsr", "bsr"):
@@ -305,7 +307,7 @@ def stale(new, frames):
 def played(rom, cfg, script, old=None, core=None, pad6=False, begun=None):
     """begun: a dictionary that gets the frame in which each number was first started in this run."""
     md = Core(rom, trace=True, core=core and os.path.join(core, retro.HOOKED), pad6=pad6)
-    begun = {} if begun is None else begun
+    begun, number = {} if begun is None else begun, int(cfg.get("register", "d0")[1:])
     calls, data = entries(cfg), open(rom, "rb").read()
     ring = [int(x, 16) for x in cfg["ring"]] if "ring" in cfg else None      # of commands in the Z80's memory, and its index
     for a in () if "request" in cfg or ring else calls:         # the byte sees every start once, a routine may pass it on to another
@@ -333,7 +335,7 @@ def played(rom, cfg, script, old=None, core=None, pad6=False, begun=None):
             place[0] = (new - (len(got) - cut if cut >= 0 else 0)) % 64
         for e in md.events():
             if e.type == "x":
-                v = [through(data, calls[e.pc], e.regs[0] & (0xFFFF if wide else 0xFF))]
+                v = [through(data, calls[e.pc], e.regs[number] & (0xFFFF if wide else 0xFF))]
             else:
                 v = [e.value >> 8 * i & 0xFF for i in range(e.width)]
             for n in v:
