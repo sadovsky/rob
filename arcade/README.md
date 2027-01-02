@@ -59,12 +59,17 @@ that adds up a ROM at the start makes all of it look like data: drop those reads
 ## Processors
 
 `z80` (from `../sms`), `mcs48`, `mcs51`, `6502`, `6809`, `6309`, `6800` (also 6802 and 6808), `6801`, `6301` and `68000` (from `../genesis`, by way of `m68000.py`). A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
-resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. Banked ROM is not handled yet: a
-processor's program is one stretch, from address 0 or from `base`.
+resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. A processor's program is one stretch,
+from address 0 or from `base`, or a fixed part and banks of ROM in one window: "banks" in the machine file (example:
+`machines/contra.json`). The number of the bank then stands in front of an address, in traces and in listings: 36123
+is 6123 in bank 3. An instruction outside the window that names an address inside gets the bank that the trace saw, or
+"far" from the labels; otherwise the address stays a number. Only 6809 and 6309 programs were tried with banks.
 
 Every form of a 6809 and a 6309 instruction (130,880 and 216,220, undocumented ones left out) goes to text and back,
 and its text was compared with MAME's `unidasm`: no difference. That is a check against MAME only: for the order of
-bits in the 6309's bit instructions no second source was used. The 6309 and the 6801 types have not listed a whole game yet.
+bits in the 6309's bit instructions no second source was used. The 6801 types have not
+listed a whole game yet. Contra has a 6309 and lists whole, but its program uses only instructions that the 6809 has
+too, so the 6309's own instructions are still unchecked on a game.
 A 6809 reads once more than it needs at the end of a stack instruction and in `clr`; those reads are not taken for
 data. The 6800 reports `CURPC` at each byte it reads, so the trace counts the bytes of each instruction.
 

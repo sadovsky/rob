@@ -15,6 +15,10 @@ jumps to known code). Bytes read as data are never listed as code.
 Labels: {"_meta": {"title", "notes": []}, "main": {"rom": {"2C8F": {"name", "comment", "pre": [], "data": "b"|"w"|"text",
 "size": n, "row": n, "code": true, "plain": true}}, "ram": {"6203": {"name", "size", "comment"}}}, "sound": {...}}
 "plain" is for an instruction whose word is a number, not an address.
+
+Banks ("banks" in the machine file): the addresses of a listing get the number of the bank in front. An instruction
+in a bank that names an address in the window means its own bank. One in the fixed part means the bank that the trace saw;
+if it saw none, or more than one, "far": n in the labels says it, and without that the address stays a number.
 """
 import argparse
 import bisect
@@ -32,6 +36,7 @@ import machine  # noqa: E402
 CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502", "68000": "m68000", "mcs51": "mcs51",
         "6809": "m6809", "6309": "m6309", "6800": "m6800", "6801": "m6801", "6301": "m6301"}
 RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
+UNKNOWN = 0xF00000           # in front of an address in a window of banks when nothing says which bank
 TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 WORD = (("c", "called from"), ("j", "jumped to from"), ("t", "table entry at"), ("d", "dispatched from"),
         ("r", "read by"), ("i", "address loaded at"))
@@ -65,6 +70,10 @@ class Listing:
         self.holes = [(int(lo, 16), int(hi, 16)) for lo, hi in cpu.get("holes", [])]             # places between the ROMs
         over = cpu.get("overlay")           # RAM under a ROM: the trace and this listing give its addresses a 1 in front
         self.under = int(over["size"], 16) if over else 0
+        self.banks = cpu.get("banks")       # banks of ROM in a window: the number of the bank stands in front of their addresses
+        if self.banks:
+            self.win = int(self.banks["lo"], 16), int(self.banks["hi"], 16)
+            self.holes += [(k * 0x10000 + (self.win[1] + 1 if k else 0x10000), (k + 1) * 0x10000 + self.win[0] - 1) for k in range(self.banks["count"] - 1)]
         self.labels = (labels or {}).get(self.tag, {})
         self.meta = (labels or {}).get("_meta", {})
         self.title = mac["title"]
@@ -73,6 +82,12 @@ class Listing:
         t = (trace or {}).get("cpus", {}).get(self.tag, {})
         self.frames = (trace or {}).get("frames", 0)
         n = len(mem)
+        self.known = {}                         # instruction in the fixed part -> addresses in banks it was seen to reach
+        if self.banks:
+            for kind in ("edge", "rd"):
+                for k, v in t.get(kind, {}).items():
+                    if int(k, 16) > self.win[1]:
+                        self.known.setdefault(int(k, 16), set()).update(b for b in v if self.win[0] <= b & 0xFFFF <= self.win[1])
         self.code = {}                          # address -> (Ins, tier)
         self.owner = [0] * n                    # 1 + start of the instruction that holds this byte
         self.isread = {}                        # data address -> set of readers
@@ -148,7 +163,23 @@ class Listing:
     def ref(self, a, kind, src):
         self.refs.setdefault(a, {}).setdefault(kind, set()).add(src)
 
+    def far(self, v, a):
+        """The address in the listing for the 16-bit address `v` that stands at `a`."""
+        if v is None or not self.banks or not self.win[0] <= v <= self.win[1]:
+            return v
+        if self.win[0] <= a & 0xFFFF <= self.win[1]:
+            return a & 0xFF0000 | v
+        k = self.labels.get("rom", {}).get("%04X" % a, {}).get("far")
+        hit = {k << 16 | v} if k is not None else {b for b in self.known.get(a, ()) if b & 0xFFFF == v}
+        return hit.pop() if len(hit) == 1 else UNKNOWN | v
+
     def decode(self, a):
+        if self.banks:
+            ins = self.core.decode(self.mem, a, a & 0xFFFF, *[v for lo, hi, v in self.dp if lo <= a <= hi][:1])
+            if ins is not None:
+                for k in ("target", "mem", "imm16", "val"):
+                    setattr(ins, k, self.far(getattr(ins, k), a))
+            return ins
         if self.opcodes is None:
             for lo, hi, v in self.dp:
                 if lo <= a <= hi:
@@ -200,7 +231,7 @@ class Listing:
         return out
 
     def word(self, a):
-        return self.mem[a] << 8 | self.mem[a + 1] if self.big else self.mem[a] | self.mem[a + 1] << 8
+        return self.far(self.mem[a] << 8 | self.mem[a + 1] if self.big else self.mem[a] | self.mem[a + 1] << 8, a)
 
     def long(self, a):
         return int.from_bytes(self.mem[a:a + 4], "big")
@@ -260,7 +291,7 @@ class Listing:
         n, stop = 0, len(self.mem)
         while a + 2 * n + 1 < stop and not self.owner[a + 2 * n] and not self.owner[a + 2 * n + 1]:
             w = self.word(a + 2 * n)
-            if w >= len(self.mem) or (w and w < max(8, self.base)):
+            if w >= len(self.mem) or (w and w < max(8, self.base)) or self.banks and w and not self.rom(w):
                 break
             if w > a:
                 stop = min(stop, w)
@@ -286,12 +317,21 @@ class Listing:
                 todo += [(s, tier) for s in self.succ(a)]
 
     def guess(self):
-        """Stretches nobody reached that decode cleanly to an end and only jump to known code."""
+        """Stretches nobody reached that decode cleanly to an end and only jump to known code. In the program of a 6309
+        that has so far used nothing of its own, a stretch with an instruction that the 6809 lacks is data."""
         n, a = len(self.mem), self.base
+        old = None
+        if self.cpu["cpu"] == "6309":
+            import m6809
+            same = lambda x, i: (lambda k: k is not None and k.size == i.size and k.mnem == i.mnem)(m6809.decode(self.mem, x, x & 0xFFFF))
+            if all(same(x, i) for x, (i, tier) in self.code.items() if tier in (RAN, REACH)):
+                old = same
         taken = bytearray(n)
         for t, c in [(t, 2 * c) for t, c in self.tables.items()] + [(t, 4) for t in self.longs] + \
                 [(int(k, 16), v.get("size", 1)) for k, v in self.labels.get("rom", {}).items() if v.get("data")]:
             taken[t:t + c] = b"\1" * len(taken[t:t + c])
+        for lo, hi in self.holes if self.banks else ():
+            taken[lo:hi + 1] = b"\1" * (hi + 1 - lo)
         while a < n:
             if self.owner[a] or a in self.isread or taken[a]:
                 a += 1
@@ -302,7 +342,7 @@ class Listing:
             b, run, ok = a, [], False
             while b < n and len(run) < 200:
                 ins = self.decode(b)
-                if ins is None or ins.flow == "odd" or any(self.owner[x] or x in self.isread for x in range(b, min(n, b + ins.size))):
+                if ins is None or ins.flow == "odd" or old and not old(b, ins) or any(self.owner[x] or x in self.isread for x in range(b, min(n, b + ins.size))):
                     break
                 run.append((b, ins))
                 b += ins.size
@@ -328,6 +368,8 @@ class Listing:
             for m, rw in ins.refs if hasattr(ins, "refs") else [(ins.mem, ins.rw)] if ins.mem is not None else []:
                 if self.under and m < self.under and rw in ("w", "m"):
                     m += 0x10000
+                if self.banks and m >= UNKNOWN:
+                    continue
                 if self.rom(m):
                     self.ref(m, "r", a)
                 else:
@@ -423,7 +465,7 @@ class Listing:
                 continue
             if a in words and not self.owner[a] and not self.owner[a + 1]:
                 w = self.word(a)
-                items.append([a, 2, "w", "dw   " + (w and w in self.code and self.names.get(w) or "$%04X" % w), note])
+                items.append([a, 2, "w", "dw   " + (w and w in self.code and self.names.get(w) or "$%04X" % (w & 0xFFFF if self.banks else w)), note])
                 a += 2
                 continue
             i = bisect.bisect_right(places, a) - 1
@@ -497,7 +539,7 @@ def row_bytes(core, kind, text, at, resolve):
     if op == "db":
         return bytes(int(x.strip()[1:], 16) for x in rest.split(","))
     if op == "dw":
-        return (int(rest[1:], 16) if rest[0] == "$" else resolve(rest)).to_bytes(2, "big" if getattr(core, "BIG", False) else "little")
+        return (int(rest[1:], 16) if rest[0] == "$" else resolve(rest) & 0xFFFF).to_bytes(2, "big" if getattr(core, "BIG", False) else "little")
     if op == "dl":
         return (int(rest[1:], 16) if rest[0] == "$" else resolve(rest)).to_bytes(4, "big")
     raise ValueError("unknown row %r" % op)
@@ -679,6 +721,29 @@ def test6809():
     print("disasm: 6809 test OK (%d rows)" % rows)
 
 
+def testbanks():
+    """A made-up 6309 program with two banks: a call the trace saw, one it didn't, one that a label settles, a bank that reads itself."""
+    rom = bytearray(b"\xFF" * 0xC000)
+    rom[0x0020:0x0023] = bytes.fromhex("1F1039")                                # bank 0, 6020: tfr x,d / rts
+    rom[0x2010:0x2014] = bytes.fromhex("B6603039")                              # bank 1, 6010: lda $6030 / rts
+    rom[0x2030] = 0x55
+    rom[0x4000:0x4014] = bytes.fromhex("8601B77000" "BD6010" "BD6020" "BD6020" "20FE" "A1CE4F39")     # 8000; 8010 would be cmpa w,u / clra / rts
+    spec = {"lo": "6000", "hi": "7FFF", "reg": "7000", "mask": "0F", "count": 2, "fixed": ["8000", "4000"]}
+    mem = machine.banked(spec, bytes(rom))
+    cpu = {"tag": "main", "cpu": "6309", "base": "6000", "entries": {"8000": "Reset"}, "banks": spec}
+    trace = {"frames": 1, "cpus": {"main": {"ran": [0x8000, 0x8002, 0x8005, 0x8008, 0x16010, 0x16013], "rd": {"16010": [0x16030]}, "edge": {"8005": [0x16010]}}}}
+    lab = {"main": {"rom": {"8008": {"far": 0}, "16030": {"name": "Own"}}}}
+    j = Listing({"title": "test"}, cpu, mem, trace, lab).build()
+    rows, bad = check(j, mem)
+    text = "\n".join(render(j, mem))
+    assert not bad, bad
+    for want in ("16010   b66030", "lda   Own", "jsr   sub_16010", "jsr   sub_6020", "jsr   $6020", "6020 + 1f10"):
+        assert want in text, want + "\n" + text
+    assert "no ROM here" in text
+    assert "w,u" not in text, "a guess with an instruction of the 6309 in a program that uses none"
+    print("disasm: banks test OK (%d rows)" % rows)
+
+
 def query():
     ap = argparse.ArgumentParser()
     ap.add_argument("--listing")
@@ -706,4 +771,4 @@ def query():
 
 
 if __name__ == "__main__":
-    sys.exit((test() or test68() or test6809()) if sys.argv[1:] == ["--test"] else query() if "--listing" in sys.argv else main())
+    sys.exit((test() or test68() or test6809() or testbanks()) if sys.argv[1:] == ["--test"] else query() if "--listing" in sys.argv else main())

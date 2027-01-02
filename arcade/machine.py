@@ -13,6 +13,10 @@ chip reads, which the trace would put down to the processor), "checksums" (instr
 only the opcodes of a Z80 are scrambled, but not at the addresses under "plain"). "dp" ([[from, to, high byte]...]: the direct page of a 6809 in that part of the program), "holes" (places
 between the ROMs), "overlay" ({"lo", "hi", "bit", "size"}: RAM under the ROM at 0-size; a write to lo-hi with that
 bit set lays the ROM over it, and the addresses of that RAM get a 1 in front in traces and listings).
+"banks" ({"lo", "hi": the window, "reg": the address that picks the bank, "mask": the bits that count, "count": how many
+banks are listed, "fixed": [address, place in the ROMs]}): "roms" then gives places in the ROMs, bank n of the window
+starts at n times its size, and traces and listings put the number of the bank in front of an address in the
+window: 36123 is 6123 in bank 3. How an address in the window gets its bank: "Banks" in disasm.py.
 A ROM entry may carry a fourth field,
 {"bits": "76543210", "xor": "00", "step": 1}: data lines in another order, inverted bits, every n-th byte.
 Programs that only the board itself can decrypt are taken from the emulator instead: trace.py --dump.
@@ -72,6 +76,18 @@ def image(cpu, roms):
     out = bytearray(max(a + (len(d) - 1) * s + 1 for a, s, d in parts))
     for a, s, d in parts:
         out[a:a + len(d) * s:s] = d
+    return banked(cpu["banks"], bytes(out)) if cpu.get("banks") else bytes(out)
+
+
+def banked(spec, rom):
+    """The ROM laid out by the addresses of the listing: bank n of the window at n * 10000 + window, the fixed part as it is."""
+    lo, hi = int(spec["lo"], 16), int(spec["hi"], 16)
+    size, count = hi + 1 - lo, spec["count"]
+    at, place = (int(x, 16) for x in spec["fixed"])
+    out = bytearray(max((count - 1) * 0x10000 + hi + 1, 0x10000))
+    for n in range(count):
+        out[n * 0x10000 + lo:n * 0x10000 + hi + 1] = rom[n * size:(n + 1) * size]
+    out[at:0x10000] = rom[place:place + 0x10000 - at]
     return bytes(out)
 
 

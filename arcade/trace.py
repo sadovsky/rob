@@ -68,6 +68,12 @@ def overlay(c):
     return ", over = {lo = 0x%s, hi = 0x%s, bit = %d, size = 0x%s}" % (o["lo"], o["hi"], o["bit"], o["size"]) if o else ""
 
 
+def banks(c):
+    """A window for banks of the ROM: the trace puts the number of the bank in front of an address in it."""
+    b = c.get("banks")
+    return ", banks = {lo = 0x%s, hi = 0x%s, reg = 0x%s, mask = 0x%s}" % (b["lo"], b["hi"], b["reg"], b["mask"]) if b else ""
+
+
 def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     """Play the Lua text `body`. Returns what the emulator printed."""
     m = machine.load(name)
@@ -75,7 +81,7 @@ def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     work = os.path.join(mame, "work") if os.path.isdir(os.path.join(mame, "work")) else mame
     cfg = "CFG = {out = %s, trace = %s, cpus = {%s}}\n" % (
         json.dumps(name + ".raw"), "true" if out else "false",
-        ", ".join('{tag = "%s", mame = "%s", wide = %s%s%s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false", sizes(c), overlay(c)) for c in m["cpus"]))
+        ", ".join('{tag = "%s", mame = "%s", wide = %s%s%s%s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false", sizes(c), overlay(c), banks(c)) for c in m["cpus"]))
     lua = cfg + open(os.path.join(HERE, "trace.lua")).read() + "\nstart(function()\n" + body + "\nend)\n"
     script = "%s.%d.lua" % (name, os.getpid())
     open(os.path.join(work, script), "w").write(lua)

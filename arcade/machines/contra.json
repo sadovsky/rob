@@ -1,0 +1,32 @@
+{
+ "set": "contra",
+ "title": "Contra (Konami, 1987; US / Asia, set 1)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/konami/contra.cpp (BSD-3-Clause, Carlos A. Lozano, Phil Stroffolino)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "6309", "clock": 3000000, "base": "6000",
+   "roms": [["633i02.17a", "00000", "b2f7bd9a"], ["633m03.18a", "10000", "d045e1da"]],
+   "banks": {"lo": "6000", "hi": "7FFF", "reg": "7000", "mask": "0F", "count": 12, "fixed": ["8000", "18000"]},
+   "checksums": ["80CA"], "dp": [["0000", "FFFFF", "10"]],
+   "entries": {"8000": "Reset", "8186": "Irq"},
+   "map": [["0000", "0007", "first picture chip (007121)"], ["0008", "000F", "multiplier and divider (007452)"],
+           ["0010", "0016", "controls, coins, switches"], ["0018", "001E", "coin counters, sound interrupt, sound number, watchdog"],
+           ["0020", "005F", "scroll per column or line, first chip"], ["0060", "0067", "second picture chip (007121)"],
+           ["0080", "00BF", "scroll per column or line, second chip"], ["0C00", "0CFF", "128 colors"], ["1000", "1FFF", "work RAM"],
+           ["2000", "27FF", "front picture"], ["2800", "2FFF", "text strip"], ["3000", "3FFF", "sprites of the first chip"],
+           ["4000", "47FF", "back picture"], ["4800", "4FFF", "RAM"], ["5000", "5FFF", "sprites of the second chip"],
+           ["6000", "7FFF", "window: one of 12 banks, chosen by a write to 7000; the number of the bank stands in front of the address"],
+           ["8000", "FFFF", "program ROM that is always there"]],
+   "hw": {"0000": "Gfx1_ScrollX", "0001": "Gfx1_1", "0002": "Gfx1_ScrollY", "0003": "Gfx1_3", "0004": "Gfx1_4", "0005": "Gfx1_5", "0006": "Gfx1_6", "0007": "Gfx1_7",
+          "0008": "Math_0", "0009": "Math_1", "000A": "Math_2", "000B": "Math_3", "000C": "Math_4", "000D": "Math_5",
+          "0010": "In_System", "0011": "In_P1", "0012": "In_P2", "0014": "Dsw1_Coins", "0015": "Dsw2_Lives", "0016": "Dsw3_Flip",
+          "0018": "CoinCounters", "001A": "SoundIrq", "001C": "SoundNumber", "001E": "Watchdog",
+          "0060": "Gfx2_ScrollX", "0061": "Gfx2_1", "0062": "Gfx2_ScrollY", "0063": "Gfx2_3", "0064": "Gfx2_4", "0065": "Gfx2_5", "0066": "Gfx2_6", "0067": "Gfx2_7"}},
+  {"tag": "sound", "mame": ":audiocpu", "cpu": "6809", "clock": 1789772, "base": "8000",
+   "dp": [["0000", "FFFF", "60"]],
+   "roms": [["633e01.12a", "8000", "d1549255"]],
+   "entries": {"802A": "Reset", "8597": "Irq"},
+   "map": [["0000", "0000", "sound number from the main program"], ["2000", "2001", "YM2151"], ["4000", "4000", "answers the interrupt"],
+           ["6000", "67FF", "work RAM"], ["8000", "FFFF", "program ROM"]],
+   "hw": {"0000": "SoundNumber", "2000": "Ym_Register", "2001": "Ym_Data", "4000": "IrqAnswer"}}
+ ]
+}
