@@ -1,0 +1,44 @@
+# Arcade board tools
+
+One annotated listing for each processor of an arcade board, rebuilt into the ROM byte for byte, with a
+trace from MAME. No ROMs, listings or other game data are part of this repository: bring your own sets.
+
+```
+machine.py dkong --roms ROMDIR                       # are all chips there (by CRC), how long is each program
+trace.py dkong --mame MAMEDIR --play play.lua --trace dkong.trace.json
+disasm.py dkong main --roms ROMDIR --trace dkong.trace.json --labels dkong.labels.json --json main.json --text main.txt
+disasm.py dkong sound ...                            # the sound processor, from the same trace and labels
+disasm.py --listing main.json show MoveBarrels -n 60
+disasm.py --listing main.json refs 6229
+mcs48.py --test
+```
+
+`disasm.py` assembles every row of the listing and compares it with the ROM each time it writes one.
+
+## The machine file (`machines/SET.json`)
+
+Everything that is particular to a board: its processors, which ROM file goes where (found by CRC, so the
+names in the zip don't matter and a clone finds its parent's chips), start and interrupt addresses, memory map,
+names of the registers, addresses that are mirrored, calls with a table behind them, the game's own letters.
+The top of `machine.py` lists the fields. The facts come from the schematics or from MAME's driver source; say
+which.
+
+## The trace (`trace.py`, `trace.lua`)
+
+MAME runs without window and sound. Its Lua console puts a tap on every read and write of each processor. A
+byte read at the address of the current instruction (`CURPC`) is an instruction that ran; what is read
+elsewhere, and is not part of the instruction, is data. Ports are kept too, and where each indirect jump went.
+Several processors are traced at once. With taps a 3 MHz Z80 board ran at about the speed of the real machine,
+without them about six times as fast (one core, low priority).
+
+A play script is the body of a Lua function: `wait`, `press`, `input`, `rd`, `wr`, `snap`. For a search over
+inputs use `manager.machine:save` and `:load` with a `wait(1)` after them: these states replay exactly;
+`buffer_save` and `buffer_load` did not.
+
+A program that the board decrypts can be taken from the running machine: `trace.py --dump opcodes:FILE`.
+
+## Processors
+
+`z80` (from `../sms`) and `mcs48`. A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
+resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. Banked ROM is not handled yet: a
+processor's program is one stretch from address 0.
