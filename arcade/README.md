@@ -68,7 +68,7 @@ is 6123 in bank 3. An instruction outside the window that names an address insid
 Every form of a 6809 and a 6309 instruction (130,880 and 216,220, undocumented ones left out) goes to text and back,
 and its text was compared with MAME's `unidasm`: no difference. That is a check against MAME only: for the order of
 bits in the 6309's bit instructions no second source was used. The 6301 was first used on
-a whole game with Double Dragon (its second processor: 318 instructions that ran, all proper ones). Contra and Double Dragon
+a whole game with Double Dragon (its second processor: 319 instructions that ran, all proper ones). Contra and Double Dragon
 have a 6309 and list whole, but both programs use only instructions that the 6809 has too, so the 6309's own instructions are
 still unchecked on a game.
 A 6809 reads once more than it needs at the end of a stack instruction and in `clr`; those reads are not taken for
