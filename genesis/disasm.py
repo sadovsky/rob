@@ -32,8 +32,10 @@ Labels file (hand edited, or by lab.py):
     {"_meta": {"title": "...", "notes": ["..."],
              "trap_tables": {"1": "00161C"},      (trap #1 + word = call through a table of longs;
                                                    only needed where disasm.py does not find it itself)
-             "trap_words": [0, 1]},               (these traps are followed by a word of data; found by itself
+             "trap_words": [0, 1],                (these traps are followed by a word of data; found by itself
                                                    where the trace or the handler shows it)
+             "numbers": ["018000"]},              (these long immediates are numbers, a speed or a score, where
+                                                   they do not go straight into an address register)
      "rom": {"00A2F4": {"name": "Battle_RollDamage", "comment": "...", "pre": ["lines above"]}},
      "ram": {"FFC100": {"name": "Gold", "size": 4, "comment": "..."}}}
 
@@ -702,8 +704,16 @@ class Listing:
 
     def _numbers(self):
         """Small long immediates that go into a data register (a sound number, a count) are numbers, unless the
-        code then uses the register as an address. They get no name and point nowhere."""
+        code then uses the register as an address. They get no name and point nowhere. So are the values that
+        the labels file lists under _meta.numbers, of any size and wherever they go but an address register."""
+        mine = {int(str(n), 16) for n in self.labels.get("_meta", {}).get("numbers", ())}
         for a, ins in self.ins.items():
+            if mine and a not in self._numbered and len(ins.ops) == 2 and ins.ops[0].kind == "imm" and \
+                    ins.ops[0].size == "l" and ins.ops[0].value in mine and ins.ops[1].kind != "an":
+                self._numbered.add(a)
+                ins.ops[0].number = True
+                ins.refs = [r for r in ins.refs if r[1] != "i"]
+                continue
             if len(ins.ops) != 2 or ins.ops[0].kind != "imm" or ins.ops[1].kind != "dn" or a in self._numbered:
                 continue
             self._numbered.add(a)
@@ -1176,18 +1186,22 @@ def render(listing_json, lo=0, hi=None, rom=None):
 def _test_numbers():
     """What the listing makes of a small long in a data register: (code, is it a number?) for each case."""
     bad = []
-    for number, code in ((True, ["move.l  #$428,d0", "jsr     ($000400).l", "rts"]), (True, ["andi.l  #$FFFF,d3", "rts"]),
+    listed = {"_meta": {"numbers": ["018000"]}}          # the labels file says so
+    for number, code, *labels in ((True, ["move.l  #$428,d0", "jsr     ($000400).l", "rts"]), (True, ["andi.l  #$FFFF,d3", "rts"]),
                          (True, ["addi.l  #$4000,d1", "move.l  d1,$2A(a2)", "rts"]),
                          (True, ["move.l  #$2000,d4", "add.l   d4,$8(a0)", "rts"]),
                          (True, ["move.l  #$2000,d4", "move.w  d4,d2", "movea.l d4,a1", "rts"]),
                          (False, ["move.l  #$2000,d4", "add.l   d2,d4", "movea.l d4,a1", "rts"]),
                          (False, ["addi.l  #$2000,d0", "movea.l d0,a0", "rts"]), (False, ["move.l  #$2000,d4", "rts"]),
-                         (False, ["move.l  #$2000,d0", "adda.l  d0,a3", "rts"]), (False, ["move.l  #$12000,d0", "jsr     ($000400).l", "rts"])):
+                         (False, ["move.l  #$2000,d0", "adda.l  d0,a3", "rts"]), (False, ["move.l  #$12000,d0", "jsr     ($000400).l", "rts"]),
+                         (False, ["move.l  #$18000,$2C(a0)", "rts"]), (True, ["move.l  #$18000,$2C(a0)", "rts"], listed),
+                         (True, ["cmpi.l  #$18000,d1", "rts"], listed), (False, ["movea.l #$18000,a0", "rts"], listed),
+                         (False, ["move.l  #$18004,$2C(a0)", "rts"], listed)):
         lst, pc, rom = object.__new__(Listing), 0x200, bytes(0x200)
         for text in code:
             rom += m68k.assemble(text, pc, lambda n: None)
             pc = len(rom)
-        lst.ins, lst._numbered, pc = {}, set(), 0x200
+        lst.ins, lst._numbered, lst.labels, pc = {}, set(), labels[0] if labels else {}, 0x200
         while pc < len(rom):
             lst.ins[pc] = m68k.decode(rom + bytes(8), pc)
             pc += lst.ins[pc].size
