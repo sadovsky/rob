@@ -45,7 +45,10 @@ while its entries still lead to code. A board with a 68000 at 10 MHz, a Z80 and 
 percent of its real speed.
 
 Some boards rearrange their address map while they run (Sega's System 16B does, through its 315-5195 chip).
-MAME drops the taps with the old map, so the trace puts them back after each change. The MCS-51 reports `CURPC`
+MAME drops the taps with the old map, so the trace puts them back after each change. Known problem: with taps put
+back this way, MAME 0.289 crashes now and then, mostly at the exit, when the trace is already saved (Altered Beast:
+4 of 7 long traces, 1 of 6 short ones). Cause not found; putting them back at the next frame instead did not help.
+Check that each run reports its instructions, and play it again if not. The MCS-51 reports `CURPC`
 after the byte it has just read; there the trace counts the bytes of each instruction instead. A protection chip
 that adds up a ROM at the start makes all of it look like data: drop those reads before listing.
 
