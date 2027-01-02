@@ -412,11 +412,12 @@ was taken from it.
 reads from the code of SMPS on the 68000 (Golden Axe II, Shinobi III, Phantasy
 Star IV), its older relative (`smpsold.py`: The Revenge of Shinobi, Streets of Rage), SMPS on the Z80 or GEMS how to start a number and which numbers there are
 (the borders are those the code tests; a table may end earlier, and the numbers after its end play whatever bytes follow), `try` plays each number alone,
-`callers` finds constant numbers in the listing, `played` says which ones a
+`callers` finds constant numbers in the listing (it walks back from a call through every way there: from above, by each branch to a label,
+by each call of the routine around it; a call with one way that brings no constant is printed as open, also when other ways bring one), `played` says which ones a
 movie started (it takes the core that fits the movie's BizHawk version, if there is one beside the usual folder, and warns when the
 movie may have lost step), and `section` puts it all into a table. For other drivers
 driver.json is written by hand. A number without a caller is not proven unused:
-the places that take the number from a table are printed too.
+the open places, where a table or a variable can bring the number, are counted and printed too.
 
 Decoded songs, logs and samples are the game's: keep them out of public places.
 

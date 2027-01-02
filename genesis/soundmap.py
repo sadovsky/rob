@@ -19,9 +19,9 @@ driver.json is that of songplay.py (how to start a number), and for this tool:
     "request": "FF000A", "request_bytes": 3                      or the bytes the game writes it to
     "empty": "1F"               a number that plays nothing: `try` takes away what the chips get from it, the start of the driver itself
 
-Nothing here says that a number is unused. `callers` sees constants only; it
-prints the places where the number comes from a table or a variable, and those
-are to be read by hand. `played` knows only the run it was given. It warns when the core
+Nothing here says that a number is unused. `callers` sees constants only. It walks back from each
+call through every way that leads there (from above, by a branch, by a call of the routine around it), and a
+call is printed as open when one of them brings no constant, also when others do. Those are to be read by hand. `played` knows only the run it was given. It warns when the core
 is not the one the movie was made with, and when the last third of a movie starts
 no sound that was not heard before: then it may have lost step. Look at its ending.
 """
@@ -51,6 +51,8 @@ from retro import Core  # noqa: E402
 BACK = 6                # rows looked at before a call for the number
 DEPTH = 3               # branches followed back from there
 WRAP = 24               # rows looked at for the start of a routine that hands a number on
+ROWS = 3000             # rows looked at on all ways back from one call with the number in a register
+CALLS = 3               # calls followed back from there, when the routine around it got the number from its own callers
 HELD = 900              # rows looked at for the routine an address register holds
 
 
@@ -92,14 +94,99 @@ def stacked(cfg):
 LEAVES = ("rts", "jmp", "bra", "rte")
 
 
-def branches(rows, by_name):
-    """{address: [rows with a branch to it]}"""
+JUMP = re.compile(r"(?:b(?!sr|tst|set|clr|chg)[a-z]{2}|jmp|db[a-z]{1,2} *d\d,|db[a-z]{1,2}\.w +d\d,)(?:\.[a-z])? *(\S+)$")
+CALL = re.compile(r"[jb]sr(?:\.[a-z])? +(\S+)$")
+
+
+def branches(rows, by_name, form=JUMP):
+    """{address: [rows with a branch (or with form=CALL a call) to it]}"""
     out = {}
     for i, row in enumerate(rows):
-        m = re.match(r"b(?!sr|tst|set|clr|chg)[a-z]{2}(?:\.[a-z])? +(\S+)$", row[3]) if row[2][0] == "c" else None
-        if m:
+        m = form.match(row[3]) if row[2][0] == "c" else None
+        if m and not re.search(r"\(a\d|,[ad]\d", m[1]):           # not jmp (a0), not jmp table(pc,d0.w)
             out.setdefault(address(m[1], by_name), []).append(i)
     return out
+
+
+def mentions(rows, by_name):
+    """{address: [rows that name it without going there]}: tables of routines, lea, pea."""
+    out = {}
+    for i, row in enumerate(rows):
+        text = re.sub(r'"[^"]*"', "", row[3])
+        if row[2][0] == "c" and (JUMP.match(text) or CALL.match(text)) and not re.search(r"\(pc,", text):
+            continue
+        for h, name in re.findall(r"\$([0-9A-Fa-f]{5,8})\b|\b([A-Za-z_]\w{2,})", text.partition(" ")[2]):
+            at = int(h, 16) & 0xFFFFFF if h else by_name.get(name)
+            if at is not None:
+                out.setdefault(at, []).append(i)
+    return out
+
+
+def changes(o, r, wanted, size):
+    """What an instruction does to a data register: None (nothing), a number, another register, or "?" (not known)."""
+    o = o.split(".")[0]
+    if o in ("jsr", "bsr", "trap"):
+        return "?"
+    if o.startswith("db") and r.startswith(wanted + ","):
+        return "?"
+    if o == "movem":
+        for part in r.rpartition(",")[2].split("/"):
+            m = re.match(r"d(\d)(?:-d(\d))?$", part)
+            if m and int(m[1]) <= int(wanted[1]) <= int(m[2] or m[1]):
+                return "?"
+        return None
+    if o == "exg":
+        return "?" if wanted in r.split(",") else None
+    if o.startswith(("cmp", "tst", "btst", "chk")) or r != wanted and not r.endswith("," + wanted):
+        return None
+    source = r.rpartition(",")[0]
+    if o == "clr":
+        return 0
+    if size == 0xFF and (o == "ext" or o in ("and", "andi") and re.match(r"#\$(00)*FF$", source)):
+        return None
+    if o in ("move", "moveq"):
+        v = constant(source, size)
+        return v if v is not None else source if re.match(r"d\d$", source) else "?"
+    return "?"
+
+
+def ways(rows, i, wanted, size, refs, subs, named, calls, register):
+    """Every way back from row i to what was put into the register wanted: ([(number, address of the call it belongs to)],
+    [addresses where a way ends without a constant]). Ways are the row above, branches to a label, and calls of the
+    routine around it; a label that a table or a lea names can be reached by a way not seen, so it counts as open.
+    Where a way comes to the start of one of the known routines it ends: that one's callers are looked at on their own."""
+    found, ends, seen, todo = [], [], set(), [(i, wanted, "%06X" % rows[i][0], 0)]
+    while todo:
+        i, wanted, site, depth = todo.pop()
+        if (i, wanted) in seen:
+            continue
+        seen.add((i, wanted))
+        here, before = rows[i][0], []
+        if len(seen) > ROWS:
+            ends.append("%06X" % here)
+            break
+        if here in calls and wanted == register:        # its own callers are read anyway
+            continue
+        if i and rows[i - 1][2][0] == "c" and rows[i - 1][3].partition(" ")[0].split(".")[0] not in LEAVES:
+            before.append((i - 1, site, depth))
+        before += [(j, site, depth) for j in refs.get(here, ())]
+        before += [(j, "%06X" % rows[j][0], depth + 1) for j in subs.get(here, ())]
+        if not before or here in named:
+            ends.append("%06X" % here)
+        for j, place, deep in before:
+            if deep > CALLS:
+                ends.append("%06X" % rows[j][0])
+                continue
+            o, _, r = rows[j][3].partition(" ")
+            # a call that the way comes through has not run yet; one in the row above has
+            what = None if deep > depth else changes(o, r.strip(), wanted, size)
+            if what == "?":
+                ends.append("%06X" % rows[j][0])
+            elif isinstance(what, int):
+                found.append((what, place))
+            else:
+                todo.append((j, what or wanted, place, deep))
+    return sorted(set(found)), sorted(set(ends))
 
 
 def pushed(rows, i, size, by_name, refs, wanted=None, depth=0):
@@ -206,18 +293,20 @@ def constant(text, size=0xFF):
     return (-v if m[1] else v) & size
 
 
-def callers(listing, cfg, rom=b""):
-    """{number: [address]}, [(address, text) where the number is no constant]. A routine that only hands on the number it was
-    given is followed to its own callers; cfg["calls"] grows by it."""
+def callers(listing, cfg, rom=b"", ends=None):
+    """{number: [address]}, [(address, text) where at least one way to the call brings no constant]. A call can stand in both. A routine that only hands on the number it was
+    given is followed to its own callers; cfg["calls"] grows by it. ends, a dictionary: gets {address: [where its open ways end]}."""
     while True:
-        out, other, more = calls_of(listing, cfg, rom)
+        if ends is not None:
+            ends.clear()
+        out, other, more = calls_of(listing, cfg, rom, ends)
         if not more:
             return out, other
         cfg = dict(cfg, calls=cfg["calls"] + more)
         print("  follows", ", ".join(c["at"] for c in more), "too: they hand on the number they get on the stack")
 
 
-def calls_of(listing, cfg, rom):
+def calls_of(listing, cfg, rom, ends=None):
     by_name = targets(listing["names"])
     calls = entries(cfg)
     request = int(cfg["request"], 16) if "request" in cfg else None
@@ -225,18 +314,34 @@ def calls_of(listing, cfg, rom):
     register = cfg.get("register", "d0")
     size = 0xFFFF if any(int(hi, 16) > 0xFF for _, _, hi in cfg["ranges"]) else 0xFF
     rows, out, other, stacks, more = listing["items"], {}, [], stacked(cfg), {}
-    refs = branches(rows, by_name) if stacks else {}
+    refs, subs, named = branches(rows, by_name), branches(rows, by_name, CALL), mentions(rows, by_name)
+    start = {row[0]: i for i, row in enumerate(rows)}
+    by_register = set()                                 # routines that a call through an address register reaches
+
+    def note(i, place, table=None, wanted=register):
+        values, open_ = ways(rows, i, wanted, size, refs, subs, named, {c for c in calls if c not in stacks}, register)
+        for v, where in values:
+            k = out.setdefault("%X" % through(rom, table, v), [])
+            if where not in k:
+                k.append(where)
+        if open_:
+            other.append((place, rows[i][3]))
+            if ends is not None:
+                ends[place] = open_
+
     for i, (at, _, tier, text, *_rest) in enumerate(rows):
         if tier[0] != "c":
             continue
         op, _, rest = text.partition(" ")
         rest = rest.strip()
         routine = None
-        if op.split(".")[0] in ("jsr", "bsr", "jmp", "bra") and calls:
+        m = (JUMP.match(text) or CALL.match(text)) if calls else None
+        if m:
             m = re.match(r"\((a\d)\)$", rest)
-            routine = held(rows, i, m[1], by_name) if m and stacks else address(rest, by_name)
+            routine = held(rows, i, m[1], by_name) if m else address(JUMP.match(text)[1] if JUMP.match(text) else rest, by_name)
+            if m:
+                by_register.add(routine)
         if routine is not None and routine in calls:
-            value = None
             if routine in stacks:
                 values, sure = pushed(rows, i, size, by_name, refs)
                 for v in values:
@@ -250,28 +355,35 @@ def calls_of(listing, cfg, rom):
                         continue
                     other.append(("%06X" % at, text))
                 continue
-            for b in range(i - 1, max(-1, i - 1 - BACK), -1):
-                o, _, r = rows[b][3].partition(" ")
-                r = r.strip()
-                if rows[b][2][0] != "c" or o.split(".")[0] in ("rts", "jmp", "bra", "rte"):
-                    break
-                if r.endswith("," + register) or (r == register and o.split(".")[0] in ("clr", "not", "neg", "swap", "ext")):
-                    value = constant(r[:-3], size) if o.split(".")[0] in ("move", "moveq") else None
-                    break
-                if o.split(".")[0] in ("jsr", "bsr"):
-                    break
-            if value is not None:
-                value = through(rom, calls[routine], value)
+            note(i, "%06X" % at, calls[routine])
         elif op.startswith("move") and "," in rest and address(rest.rpartition(",")[2], by_name) in spots \
                 and "(" in rest.rpartition(",")[2] + "(" and not re.search(r",[ad]\d$", rest):
-            value = constant(rest.rpartition(",")[0], size)
-        else:
+            source = rest.rpartition(",")[0]
+            value = constant(source, size)
+            if value is not None:
+                out.setdefault("%X" % value, []).append("%06X" % at)
+            elif re.match(r"d\d$", source):
+                note(i, "%06X" % at, None, source)
+            else:
+                other.append(("%06X" % at, text))
+    for routine in calls:
+        i = start.get(routine)
+        if routine in stacks or i is None:
             continue
-        if value is None:
-            other.append(("%06X" % at, text))
-        else:
-            out.setdefault("%X" % value, []).append("%06X" % at)
-    return out, other, list(more.values())
+        o = rows[i - 1][3].partition(" ")[0].split(".")[0] if i else "rts"
+        if i and rows[i - 1][2][0] == "c" and o not in LEAVES and not CALL.match(rows[i - 1][3]):    # the row above runs into the routine
+            what = changes(o, rows[i - 1][3].partition(" ")[2].strip(), register, size)
+            if isinstance(what, int):
+                out.setdefault("%X" % through(rom, calls[routine], what), []).append("%06X" % rows[i - 1][0])
+            elif what is None:
+                note(i - 1, "%06X" % rows[i - 1][0], calls[routine])
+            else:
+                other.append(("%06X" % rows[i - 1][0], rows[i - 1][3]))
+    for spot in [c for c in calls if c not in stacks and c not in by_register] + list(spots):     # its address is taken: what happens there is not seen
+        for i in named.get(spot, ()):
+            if rows[i][2][0] != "c" or re.match(r"lea|pea|movea", rows[i][3]) or "#" in rows[i][3] and spot in spots and not rows[i][3].startswith("move"):
+                other.append(("%06X" % rows[i][0], rows[i][3]))
+    return out, sorted(set(other)), list(more.values())
 
 
 # ---- what a run played -----------------------------------------------------------
@@ -400,7 +512,7 @@ def section(cfg, tried, calls, plays, labels):
     out.append("")
     if tried:
         out.append("Numbers that gave no note when we played them alone: %s." % (", ".join(silent) or "none"))
-    out.append("No constant found and not played in our runs: %s. %d places take the number from a table or a variable%s" % (
+    out.append("No constant found and not played in our runs: %s. %d places can take the number from a table or a variable%s" % (
         ", ".join(quiet) or "none", len(other), ", so this list does not prove that a sound is unused." if other else "."))
     return "\n".join(out)
 
@@ -418,6 +530,32 @@ def _test():
     got, other = callers(listing, cfg)
     assert got == {"E3": ["000102"], "85": ["000110"]}, got
     assert [a for a, _ in other] == ["00010A", "000118", "000124"], other
+    # the number is loaded before a branch to a shared call, on two paths that meet, before a call of the routine around it
+    def rowed(*texts, **names):
+        """Rows of two bytes from 000100 on. names: label = index of its row."""
+        at = {"%06X" % (0x100 + 2 * n): k for k, n in names.items()}
+        return {"names": dict(at, **{"000200": "Play", "FF000A": "Request"}), "items": [[0x100 + 2 * n, 2, "d" if t.startswith("dc") else "c ", t, ""] for n, t in enumerate(texts)]}
+    only = {"calls": ["000200"], "ranges": [["song", "1", "7F"]]}
+    for texts, names, want in (
+            (("moveq   #$26,d0", "bra.s   Common", "moveq   #$27,d0", "Common", "rts"), {"Common": 3}, ({"26": ["000106"], "27": ["000106"]}, [])),
+            (("rts", "moveq   #$26,d0", "bra.s   Common", "rts", "Common", "rts"), {"Common": 4}, ({"26": ["000108"]}, [])),
+            (("moveq   #$11,d0", "tst.b   (a0)", "beq.s   Common", "moveq   #$12,d0", "Common"), {"Common": 4}, ({"11": ["000108"], "12": ["000108"]}, [])),
+            (("moveq   #$11,d0", "tst.b   (a0)", "beq.s   Common", "move.b  (a1),d0", "Common"), {"Common": 4}, ({"11": ["000108"]}, ["000108"])),
+            (("moveq   #$11,d0", "bra.s   Common", "dc.w    Common-$0100", "rts", "Common"), {"Common": 4}, ({"11": ["000108"]}, ["000108"])),
+            (("moveq   #$11,d0", "bsr.s   Helper", "rts", "Helper"), {"Helper": 3}, ({"11": ["000102"]}, [])),
+            (("moveq   #$11,d1", "move.b  d1,d0", "nop", "nop", "nop", "nop", "nop", "nop", "Common"), {}, ({"11": ["000110"]}, [])),
+            (("moveq   #$11,d0", "movem.l (sp)+,d0-d3/a0", "Common"), {}, ({}, ["000104"])),
+            (("moveq   #$11,d0", "bsr.s   Helper", "Common", "rts", "Helper", "rts"), {"Helper": 4}, ({"11": ["000102"]}, ["000104"])),     # after the call d0 is not known
+            (("moveq   #$11,d0", "Again", "dbf     d0,Again", "Common"), {"Again": 1}, ({"11": ["000102"]}, ["000102", "000106"])),
+            (("moveq   #$11,d0", "tst.b   (a0)", "beq.w   Play"), {}, ({"11": ["000104"]}, []))):
+        listing = rowed(*["jsr     (Play).l" if t in names or t == "Common" else t for t in texts], **names)
+        got, other = callers(listing, only)
+        assert (got, [a for a, _ in other]) == want, (texts, got, other)
+    # the request written from a register, and the routine itself, whose callers count once
+    listing = rowed("moveq   #$11,d2", "move.b  d2,(Request).l", "rts", "moveq   #$12,d0", "Helper", "move.b  d0,(Request).l", "rts", "lea     (Request).l,a0", Helper=4)
+    listing["items"][4][3] = "nop"
+    got, other = callers(listing, {"calls": ["000108"], "request": "FF000A", "ranges": [["song", "1", "7F"]]})
+    assert got == {"11": ["000102"], "12": ["000106"]} and [a for a, _ in other] == ["00010E"], (got, other)
     # compiled C: two branches share a call, and a routine in a register
     listing = {"names": {"000200": "PlaySound", "000112": "loc_000112", "000012": "dat_000012"}, "items": [
         [0x100, 4, "c ", "link    a6,#$0", ""], [0x104, 6, "c ", "movea.l #PlaySound,a2", ""], [0x108, 2, "d", "dc.w    loc_000112-jtbl_000108", ""], [0x10A, 4, "c ", "beq.s   loc_000112", ""],
@@ -495,11 +633,16 @@ def main():
         return None
     cfg = load(a.driver)
     if a.what == "callers":
-        got, other = callers(load(a.file), cfg, open(a.rom, "rb").read() if a.rom else b"")
-        save(a.out, {"numbers": got, "other": other})
-        print("%d numbers with constant callers, %d places without a constant" % (len(got), len(other)))
+        ends = {}
+        got, other = callers(load(a.file), cfg, open(a.rom, "rb").read() if a.rom else b"", ends)
+        save(a.out, {"numbers": got, "other": other, "ends": ends})
+        some = {x for v in got.values() for x in v}
+        print("%d numbers with constant callers. %d OPEN places, where at least one way brings no constant (%d of them have constants on other ways)"
+              % (len(got), len(other), sum(1 for at, _ in other if at in some)))
         for at, text in other[:40]:
-            print("  ", at, text)
+            print("  ", at, text, "   open at " + " ".join(ends[at][:6]) + (" ..." if len(ends[at]) > 6 else "") if at in ends else "")
+        if len(other) > 40:
+            print("   and %d more: see \"other\" in the file" % (len(other) - 40))
     elif a.what == "played":
         old = load(a.out) if os.path.exists(a.out) else {}
         begun, (core, six, said) = {}, fitting(a.script, a.core)
