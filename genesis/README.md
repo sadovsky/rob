@@ -282,7 +282,8 @@ scores, JSON, MIDI and the samples as WAV; `songcheck.py` lays the model's
 writes beside the game's, frame by frame, and `--break` changes single notes,
 lengths and volumes to see that the check notices. In Streets of Rage 2, 28 of
 28 songs (to 10 seconds after the last channel's loop) and 55 of 55 effects,
-each played alone, have the same writes in the same order. Of the changes, the
+each played alone, have the same writes in the same order (songs 0C and 10 hold only rests;
+`songcheck.py` says so when neither side plays a note). Of the changes, the
 unnoticed ones were volumes replaced before a note, and pitches of noise.
 `--mix SEED` plays what a game would do over a song, at random moments: effects
 on both FM channels and on the noise, voices, pauses, fades. Two rounds over

@@ -137,7 +137,7 @@ def main():
     if getattr(drv, "on_z80", False):
         return check_z80(a, cfg, drv, rom, numbers)
     player = None
-    failed = 0
+    failed = silent = 0
     for n in numbers:
         frames = a.frames or songs.play(drv, n)["frames"] + 600
         later = mixed(drv, cfg["effects"], frames, a.mix + n, cfg.get("samples", 0)) if a.mix is not None else []
@@ -150,6 +150,7 @@ def main():
             else:
                 player.play(cfg.get("song", 0) + n, 0, frames + 4 + songplay.FIRST, path, dac=False, later=later)
         rows = chiplog.read(path)
+        heard = sounds(rows, songplay.first(cfg), z80=False)
         for what, data in songs.spoiled(drv, n) if a.spoil else [("", rom)]:
             seq = songs.find(data).sequencer()
             start = seq.start_effect(n) if a.effects else seq.start(n)
@@ -157,11 +158,13 @@ def main():
                 start = player_silence(drv)
             k, w, bad = compare((start, seq), rows, frames, later)
             failed += bool(bad)
-            print("%02X %-30s %5d frames %6d writes: %s" % (n, what, k, w, "all the same" if not bad else
+            silent += not heard and not bad
+            print("%02X %-30s %5d frames %6d writes: %s" % (n, what, k, w, ("all the same" if heard else "silent in both") if not bad else
                                                              "%d frames differ; %s" % (len(bad), bad[0])), flush=True)
         if not a.logs:
             os.remove(path)
-    print("%d of %d without a difference" % (len(numbers) - failed, len(numbers)) if not a.spoil else "%d changes noticed" % failed)
+    print("%d of %d without a difference%s" % (
+        len(numbers) - failed, len(numbers), ", but %d of them silent in both" % silent if silent else "") if not a.spoil else "%d changes noticed" % failed)
     return 0 if a.spoil else bool(failed)
 
 
@@ -280,10 +283,13 @@ def streamed(data, rom, loop, buffer):
     return None
 
 
-def sounds(rows, lines=262):
-    """Does the log have a note, a level of a tone channel above silence, or a sample? Without one, equal logs prove nothing."""
-    return any(chip == "fm" and (reg == 0x28 and value & 0xF0 or reg == 0x2A) or chip == "psg" and value & 0x90 == 0x90 and value & 15 < 15
-               for clock, chip, reg, value, who, _ in chiplog.registers(rows) if who and clock >= songplay.FIRST * lines * chiplog.LINE)
+def sounds(rows, first, lines=262, z80=True):
+    """Does the log have a note, a level of a tone channel above silence, or a sample from frame `first` on? Without one,
+    equal logs prove nothing. z80: count only what the Z80 writes."""
+    return any(chip == "fm" and (reg == 0x28 and value & 0xF0 or reg == 0x2A) or chip == "mailbox" and value
+               or chip == "psg" and value & 0x90 == 0x90 and value & 15 < 15
+               for clock, chip, reg, value, who, _ in chiplog.registers(rows)
+               if (who or not z80) and clock >= first * lines * chiplog.LINE)
 
 
 def check_z80(a, cfg, drv, rom, numbers):
@@ -319,7 +325,7 @@ def check_z80(a, cfg, drv, rom, numbers):
                     seq.start(n)
                 return seq
             count, hits, bad, offsets, ends, placed = compare_z80(model, rows, songplay.FIRST, frames, drv.turn, drv.silenced, drv.pace, drv.early, drv.opening, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
-            heard = sounds(rows, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
+            heard = sounds(rows, songplay.FIRST, int.from_bytes(memory[0x2000:0x2002], "big") or 262)
             failed += bool(bad)
             silent += not heard and not bad
             tried += 1
