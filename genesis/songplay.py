@@ -104,7 +104,7 @@ class Player:
         calls = [(int(r, 16), 0, 0) for r in cfg.get("setup", [])] if setup else []
         request = int(cfg["request"], 16) if "request" in cfg else None
         if request is None and ("stop" in cfg or not cfg["frame"]):     # all on the Z80: started while it runs, as the game does
-            later = [(0, cfg["stop"], 0)] * ("stop" in cfg) + [(FIRST, number, d1)] + list(later)
+            later = ([(0, cfg["stop"], 0)] if "stop" in cfg else []) + [(FIRST, number, d1)] + list(later)
         elif request is None:
             calls += [(int(cfg["play"], 16), n, d) for n, d in list(before) + [(number, d1)]]
         else:                               # silence first, then the number, each through the byte the game uses
