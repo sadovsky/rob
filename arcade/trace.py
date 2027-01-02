@@ -17,6 +17,7 @@ listing of a trace agrees with itself; a processor with a fetch queue (68000) ne
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -67,12 +68,13 @@ def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     try:
         r = subprocess.run([os.path.abspath(exe), m["set"], "-rompath", "roms", "-sound", "none", "-video", "none", "-nothrottle",
                             "-skip_gameinfo", "-noreadconfig", "-nonvram_save", "-seconds_to_run", str(seconds),
-                            "-autoboot_delay", "0", "-autoboot_script", script, "-snapshot_directory", "snap"] + list(more),
+                            "-autoboot_delay", "0", "-autoboot_script", script, "-snapshot_directory", "snap", "-cfg_directory", script + ".cfg"] + list(more),
                            cwd=work, stdout=open(out_path, "w"), stderr=subprocess.STDOUT, timeout=limit)
     finally:
         os.unlink(os.path.join(work, script))
         text = open(out_path).read()
         os.unlink(out_path)
+        shutil.rmtree(os.path.join(work, script + ".cfg"), ignore_errors=True)   # MAME keeps switches there: every run starts from the defaults
     raw = os.path.join(work, name + ".raw")
     if out and os.path.exists(raw):
         text += "instructions seen so far: %s\n" % merge(out, raw, m)
