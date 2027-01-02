@@ -37,8 +37,14 @@ inputs use `manager.machine:save` and `:load` with a `wait(1)` after them: these
 
 A program that the board decrypts can be taken from the running machine: `trace.py --dump opcodes:FILE`.
 
+A 68000 reads ahead, so an address alone doesn't tell an instruction from data. But during every access
+`CURPC` names the instruction at work: each one seen there ran, and the lister drops what was only read ahead.
+Longs that hold addresses are found in the trace (`dl` rows), and a table of routines is followed to both sides
+while its entries still lead to code. A board with a 68000 at 10 MHz, a Z80 and a voice chip ran at about 40
+percent of its real speed.
+
 ## Processors
 
-`z80` (from `../sms`), `mcs48` and `6502`. A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
+`z80` (from `../sms`), `mcs48`, `6502` and `68000` (from `../genesis`, by way of `m68000.py`). A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
 resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. Banked ROM is not handled yet: a
 processor's program is one stretch, from address 0 or from `base`.

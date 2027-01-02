@@ -60,7 +60,7 @@ def run(name, mame, body, out=None, seconds=3600, more=(), limit=1800):
     work = os.path.join(mame, "work") if os.path.isdir(os.path.join(mame, "work")) else mame
     cfg = "CFG = {out = %s, trace = %s, cpus = {%s}}\n" % (
         json.dumps(name + ".raw"), "true" if out else "false",
-        ", ".join('{tag = "%s", mame = "%s"}' % (c["tag"], c["mame"]) for c in m["cpus"]))
+        ", ".join('{tag = "%s", mame = "%s", wide = %s}' % (c["tag"], c["mame"], "true" if c["cpu"] == "68000" else "false") for c in m["cpus"]))
     lua = cfg + open(os.path.join(HERE, "trace.lua")).read() + "\nstart(function()\n" + body + "\nend)\n"
     script = "%s.%d.lua" % (name, os.getpid())
     open(os.path.join(work, script), "w").write(lua)
