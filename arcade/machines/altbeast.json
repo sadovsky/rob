@@ -1,0 +1,20 @@
+{
+ "set": "altbeast",
+ "title": "Altered Beast (arcade, 1988, set 8, System 16B, 8751 317-0078)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/sega/segas16b.cpp (BSD-3-Clause, Aaron Giles); where the 68000 sees its parts is set by the 8751 at the start",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "68000", "clock": 10000000, "start": "400",
+   "roms": [["epr-11907.a7", "0", "29e0c3ad", {"step": 2}], ["epr-11906.a5", "1", "4c9e9cd8", {"step": 2}]],
+   "map": [["000000", "03FFFF", "program ROM"], ["3F0000", "3FFFFF", "tile banks (written by the 8751)"], ["400000", "40FFFF", "tile maps"], ["410000", "410FFF", "text screen"],
+           ["440000", "4407FF", "sprite list"], ["840000", "840FFF", "colors"], ["C40000", "C43FFF", "inputs, switches, control bits"], ["FF0000", "FFFFFF", "work RAM (16 KB, mirrored)"]]},
+  {"tag": "sound", "mame": ":soundcpu", "cpu": "z80", "clock": 5000000,
+   "roms": [["epr-11671.a10", "0", "2b71343b"]],
+   "entries": {"0000": "Reset", "0038": "Int", "0066": "Nmi"},
+   "map": [["0000", "7FFF", "program ROM"], ["8000", "DFFF", "window on the speech ROMs (A11, A12)"], ["E800", "E800", "sound command"], ["F800", "FFFF", "work RAM"]],
+   "hw": {"E800": "SoundCommand"}},
+  {"tag": "mcu", "mame": ":mcu", "cpu": "mcs51", "clock": 8000000,
+   "roms": [["317-0078.c2", "0", "8101925f"]],
+   "entries": {"0000": "Reset", "0003": "Int_Vblank", "000B": "Int_Timer0", "0013": "Int_External1", "001B": "Int_Timer1", "0023": "Int_Serial"},
+   "map": [["0000", "0FFF", "program ROM inside the chip (8751)"]]}
+ ]
+}

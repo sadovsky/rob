@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(HERE, "..", "sms"))
 import machine  # noqa: E402
 
-CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502", "68000": "m68000"}
+CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502", "68000": "m68000", "mcs51": "mcs51"}
 RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
 TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 WORD = (("c", "called from"), ("j", "jumped to from"), ("t", "table entry at"), ("d", "dispatched from"),
