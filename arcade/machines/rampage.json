@@ -1,0 +1,16 @@
+{
+ "set": "rampage",
+ "title": "Rampage (Bally Midway, 1986; Rev 3, 8/27/86)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/bally/mcr3.cpp (BSD-3-Clause, Aaron Giles)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "z80", "clock": 5000000,
+   "roms": [["pro-0_3b_rev_3_8-27-86.3b", "0000", "2f7ca03c"], ["pro-1_5b_rev_3_8-27-86.5b", "8000", "d89bd9a4"]],
+   "entries": {"0000": "Reset"}, "checksums": ["DF60", "DE4C"],
+   "map": [["0000", "DFFF", "program ROM (the chip's last 8 KB are not wired)"], ["E000", "E7FF", "work RAM with a battery"], ["E800", "E9FF", "sprites, four bytes each"], ["EA00", "EBFF", "RAM"],
+           ["EC00", "EC7F", "64 colors, nine bits each"], ["F000", "F7FF", "screen: two bytes for each 16 by 16 tile"]]},
+  {"tag": "sound", "mame": ":sg:cpu", "cpu": "68000", "clock": 8000000, "checksums": ["271C", "275E", "27A2", "27E6"],
+   "roms": [["u-7_rev.2_8-14-86.u7", "00000", "cffd7fa5", {"step": 2}], ["u-17_rev.2_8-14-86.u17", "00001", "e92c596b", {"step": 2}],
+            ["u-8_rev.2_8-14-86.u8", "10000", "11f787e4", {"step": 2}], ["u-18_rev.2_8-14-86.u18", "10001", "6b8bf5e1", {"step": 2}]],
+   "map": [["000000", "01FFFF", "program ROM"], ["060000", "060007", "6821 parallel chip: commands in, samples out to a 10-bit converter"], ["070000", "070FFF", "work RAM"]]}
+ ]
+}
