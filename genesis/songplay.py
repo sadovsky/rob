@@ -18,6 +18,9 @@ driver.json says how the driver is called (68000 side):
 A driver that has no such routine but a byte in work RAM for the next number has
 "request": "FF000A" and "stop": 227 (the number that silences all) in place of "play".
 
+"register": "d7" puts the number into that register as well, for a routine that takes it there; "lifts_mask": true is for
+a routine that lets the interrupts in when it ends.
+
 "stack_argument": true puts the number on the stack for the call as well (GEMS). A driver that
 runs on the Z80 alone has an empty "frame" list, or only the routine that hands the numbers over; its "stop" is played
 first.
@@ -54,12 +57,16 @@ def stub(cfg, calls, at):
         out.extend(m68k.assemble(text, at + len(out), None))
 
     def jsr(routine):
+        if "register" in cfg:
+            put("move.l  d0,%s" % cfg["register"])
         if cfg.get("stack_argument"):       # C code: the number is the long above the return address
             put("move.l  d0,-(sp)")
         put("jsr     ($%08X).l" % routine)
         put("addq.l  #4,sp" if cfg.get("stack_argument") else "nop")
     put("move    #$2700,sr")
     put("move.w  #$8004,($C00004).l")        # a game may have frozen the line counter
+    if cfg.get("lifts_mask"):
+        put("move.w  #$8144,($C00004).l")    # no vertical blank interrupt
     for routine, d0, d1 in calls:
         put("move.l  #$%08X,d0" % d0)
         put("move.l  #$%08X,d1" % d1)
@@ -70,12 +77,13 @@ def stub(cfg, calls, at):
     put("cmpi.b  #$%02X,($C00008).l" % LINE_OF_CALL)
     put("bne.s   $%06X" % loop)
     put("tst.w   ($%08X).l" % call)
-    put("beq.s   $%06X" % (at + len(out) + 2 + (30 if cfg.get("stack_argument") else 28)))
+    put("beq.s   $%06X" % (at + len(out) + 2 + (30 if cfg.get("stack_argument") else 28) +
+                              2 * ("register" in cfg) + 2 * bool(cfg.get("lifts_mask"))))
     put("clr.w   ($%08X).l" % call)
     put("move.l  ($%08X).l,d0" % (call + 2))
     put("move.l  ($%08X).l,d1" % (call + 6))
     jsr(int(cfg.get("play", "0"), 16))
-    put("nop")
+    put("move    #$2700,sr" if cfg.get("lifts_mask") else "nop")
     for r in cfg["frame"]:
         put("jsr     ($%08X).l" % int(r, 16))
     wait = at + len(out)

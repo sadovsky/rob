@@ -25,11 +25,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gems  # noqa: E402
 import mucom  # noqa: E402
 import smps  # noqa: E402
+import smpsga1  # noqa: E402
 import smpsga3  # noqa: E402
 import smpsgh  # noqa: E402
+import smpsquack  # noqa: E402
 import smpsz80  # noqa: E402
 
-FAMILIES = [mucom, smps, smpsgh, smpsga3, gems, smpsz80]
+FAMILIES = [mucom, smps, smpsgh, smpsga3, gems, smpsz80, smpsquack, smpsga1]
 SEMI = ("C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-")
 
 
