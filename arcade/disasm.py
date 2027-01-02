@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(HERE, "..", "sms"))
 import machine  # noqa: E402
 
-CPUS = {"z80": "z80", "mcs48": "mcs48"}
+CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502"}
 RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
 TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 WORD = (("c", "called from"), ("j", "jumped to from"), ("t", "table entry at"), ("d", "dispatched from"),
@@ -44,6 +44,7 @@ class Listing:
         self.meta = (labels or {}).get("_meta", {})
         self.title = mac["title"]
         self.mirror = int(cpu.get("mirror", "FFFFFF"), 16)
+        self.base = int(cpu.get("base", "0"), 16)   # where the ROM starts; RAM and registers lie below
         t = (trace or {}).get("cpus", {}).get(self.tag, {})
         self.frames = (trace or {}).get("frames", 0)
         n = len(mem)
@@ -64,10 +65,10 @@ class Listing:
                     continue
                 size = self.code[pc][0].size
                 for a in v:
-                    if kind == "rd" and pc <= (a & self.mirror) < pc + size:
+                    if kind == "rd" and pc <= (a & self.mirror) < pc + size + (cpu["cpu"] == "6502"):   # it reads one byte ahead
                         continue
                     b = a & self.mirror
-                    if b < n and kind == "rd":
+                    if self.base <= b < n and kind == "rd":
                         self.isread.setdefault(b, set()).add(pc)
                     elif not any(lo <= a <= hi for lo, hi in ign):
                         self.touch.setdefault(a, {}).setdefault(out, set()).add(pc)
@@ -79,7 +80,7 @@ class Listing:
                     ins = self.code[a][0]
                     if b in self.code and ins.flow == "jphl":
                         self.ref(b, "d", a)
-        self.follow([(s, REACH) for a in ran for s in self.succ(a)])
+        self.follow([(s, REACH) for a in ran if a in self.code for s in self.succ(a)])   # code run from RAM is not in the ROM
         for k in cpu.get("entries", {}):
             self.follow([(int(k, 16), FLOW)])
         for k, v in self.labels.get("rom", {}).items():
@@ -98,7 +99,7 @@ class Listing:
 
     def put(self, a, tier):
         """Make the instruction at `a` code. None if it cannot be."""
-        if not 0 <= a < len(self.mem):
+        if not self.base <= a < len(self.mem):
             return None
         if a in self.code:
             return self.code[a][0]
@@ -142,7 +143,7 @@ class Listing:
         n, stop = 0, len(self.mem)
         while a + 2 * n + 1 < stop and not self.owner[a + 2 * n] and not self.owner[a + 2 * n + 1]:
             w = self.word(a + 2 * n)
-            if w >= len(self.mem) or (w and w < 8):
+            if w >= len(self.mem) or (w and w < max(8, self.base)):
                 break
             if w > a:
                 stop = min(stop, w)
@@ -153,7 +154,7 @@ class Listing:
         out = []
         for i in range(self.tables[a]):
             w = self.word(a + 2 * i)
-            if w and w < len(self.mem):
+            if w and self.base <= w < len(self.mem):
                 self.ref(w, "t", a + 2 * i)
                 out.append(w)
         return out
@@ -169,7 +170,7 @@ class Listing:
 
     def guess(self):
         """Stretches nobody reached that decode cleanly to an end and only jump to known code."""
-        n, a = len(self.mem), 0
+        n, a = len(self.mem), self.base
         while a < n:
             if self.owner[a] or a in self.isread or any(t <= a < t + 2 * c for t, c in self.tables.items()) or \
                     any(int(k, 16) <= a < int(k, 16) + v.get("size", 1) for k, v in self.labels.get("rom", {}).items() if v.get("data")):
@@ -206,7 +207,7 @@ class Listing:
                 self.ref(ins.target & self.mirror, "c" if ins.flow in ("call", "callc", "rst") else "j", a)
             m = ins.mem
             if m is not None:
-                if m < n:
+                if self.base <= m < n:
                     self.ref(m, "r", a)
                 else:
                     self.touch.setdefault(m, {}).setdefault(ins.rw or "r", set()).add(a)
@@ -245,7 +246,7 @@ class Listing:
         if v in self.hw:
             h = self.hw[v]
             return h if isinstance(h, str) else h.get(rw or "w")
-        if v < len(self.mem):
+        if self.base <= v < len(self.mem):
             if kind == "m" or v in self.refs and "i" in self.refs[v] or "%04X" % v in self.labels.get("rom", {}):
                 return self.names.get(v)
             return None
@@ -264,7 +265,7 @@ class Listing:
         return "".join(cs["chars"][b - f] if 0 <= b - f < len(cs["chars"]) else "~" for b in chunk)
 
     def build(self):
-        items, a, n = [], 0, len(self.mem)
+        items, a, n = [], self.base, len(self.mem)
         lab = self.labels.get("rom", {})
         forced = {int(k, 16): v for k, v in lab.items() if v.get("data")}
         words = {}
@@ -338,7 +339,7 @@ class Listing:
             ram.append(["%04X" % x, nm, self.ram.get(x, {}).get("size", 1), self.ram.get(x, {}).get("comment", ""),
                         ["%04X" % q for q in sorted(t["r"])], ["%04X" % q for q in sorted(t["w"])]])
         return {"_meta": {"title": self.title, "processor": self.tag, "cpu": self.cpu["cpu"], "machine": self.meta.get("machine", ""),
-                          "size": n, "frames": self.frames, "code_bytes": code, "data_read": sum(x in self.isread for x in range(n)),
+                          "size": n - self.base, "base": self.base, "frames": self.frames, "code_bytes": code, "data_read": sum(x in self.isread for x in range(n)),
                           "never_seen": unseen, "mirror": self.cpu.get("mirror"), "map": self.cpu.get("map", []),
                           "notes": self.meta.get("notes", []) + self.labels.get("notes", [])},
                 "hw": self.cpu.get("hw", {}), "names": {"%04X" % a: x for a, x in sorted(self.names.items())},
@@ -374,7 +375,7 @@ def check(j, mem):
     def resolve(x):
         b, plus, k = x.partition("+")
         return sym[b] + (int(k) if plus else 0) if b in sym else None
-    pos, bad = 0, []
+    pos, bad = j["_meta"].get("base", 0), []
     for a, size, kind, text, _ in j["items"]:
         if a != pos:
             bad.append("%04X: rows do not join (expected %04X)" % (a, pos))

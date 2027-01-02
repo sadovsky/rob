@@ -39,6 +39,6 @@ A program that the board decrypts can be taken from the running machine: `trace.
 
 ## Processors
 
-`z80` (from `../sms`) and `mcs48`. A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
+`z80` (from `../sms`), `mcs48` and `6502`. A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
 resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. Banked ROM is not handled yet: a
-processor's program is one stretch from address 0.
+processor's program is one stretch, from address 0 or from `base`.
