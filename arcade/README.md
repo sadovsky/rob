@@ -12,6 +12,8 @@ disasm.py --listing main.json show MoveBarrels -n 60
 disasm.py --listing main.json refs 6229
 mcs48.py --test
 mcs51.py --test
+m6809.py --test [UNIDASM]                           # 6809 and 6309; with MAME's unidasm, compared with it
+m6800.py --test [UNIDASM]                           # 6800, 6801, 6301
 ```
 
 `disasm.py` assembles every row of the listing and compares it with the ROM each time it writes one.
@@ -56,6 +58,16 @@ that adds up a ROM at the start makes all of it look like data: drop those reads
 
 ## Processors
 
-`z80` (from `../sms`), `mcs48`, `mcs51`, `6502` and `68000` (from `../genesis`, by way of `m68000.py`). A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
+`z80` (from `../sms`), `mcs48`, `mcs51`, `6502`, `6809`, `6309`, `6800` (also 6802 and 6808), `6801`, `6301` and `68000` (from `../genesis`, by way of `m68000.py`). A new one needs a module with `decode(rom, offset, pc)`, `assemble(text, pc,
 resolve)` and `ENDS`, as in `mcs48.py`, and a line in `CPUS` of `disasm.py`. Banked ROM is not handled yet: a
 processor's program is one stretch, from address 0 or from `base`.
+
+Every form of a 6809 and a 6309 instruction (130,880 and 216,220, undocumented ones left out) goes to text and back,
+and its text was compared with MAME's `unidasm`: no difference. That is a check against MAME only: for the order of
+bits in the 6309's bit instructions no second source was used. The 6309 and the 6801 types have not listed a whole game yet.
+A 6809 reads once more than it needs at the end of a stack instruction and in `clr`; those reads are not taken for
+data. The 6800 reports `CURPC` at each byte it reads, so the trace counts the bytes of each instruction.
+
+On the first Williams boards (`machines/stargate.json`) the program lies over the screen memory: reads come from the
+ROM or from the RAM, as a switch says, and writes always go to the RAM. "overlay" in the machine file describes it; the
+RAM under the ROM gets a 1 in front of its address.

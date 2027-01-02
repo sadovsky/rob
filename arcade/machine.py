@@ -7,10 +7,13 @@ lies at which address. ROMs come from the set's zip (and its parent's) and are c
 
 Per processor: "roms" [[file, place, crc]...], "entries" (start and interrupt addresses), "map", "hw"
 (names of registers; {"r":..,"w":..} where reading and writing differ), "inline" (calls followed by data:
-"jumptable" for a list of addresses after the call), "mirror" (address bits that count), "extra" (ROMs
+"jumptable" for a list of addresses after the call, a number for so many bytes that the routine skips), "mirror" (address bits that count), "extra" (ROMs
 the program reads through a port), "charset" (the game's own letters), "ignore_reads" (areas a DMA
-chip reads, which the trace would put down to the processor), "opcodes" ({"bits": "32147650", "plain": ["0000"]}:
-only the opcodes of a Z80 are scrambled, but not at the addresses under "plain"). A ROM entry may carry a fourth field,
+chip reads, which the trace would put down to the processor), "checksums" (instructions that add up a ROM: what they read is not taken for data), "opcodes" ({"bits": "32147650", "plain": ["0000"]}:
+only the opcodes of a Z80 are scrambled, but not at the addresses under "plain"). "dp" ([[from, to, high byte]...]: the direct page of a 6809 in that part of the program), "holes" (places
+between the ROMs), "overlay" ({"lo", "hi", "bit", "size"}: RAM under the ROM at 0-size; a write to lo-hi with that
+bit set lays the ROM over it, and the addresses of that RAM get a 1 in front in traces and listings).
+A ROM entry may carry a fourth field,
 {"bits": "76543210", "xor": "00", "step": 1}: data lines in another order, inverted bits, every n-th byte.
 Programs that only the board itself can decrypt are taken from the emulator instead: trace.py --dump.
 """

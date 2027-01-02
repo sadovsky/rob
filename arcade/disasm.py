@@ -29,7 +29,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(HERE, "..", "sms"))
 import machine  # noqa: E402
 
-CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502", "68000": "m68000", "mcs51": "mcs51"}
+CPUS = {"z80": "z80", "mcs48": "mcs48", "6502": "m6502", "68000": "m68000", "mcs51": "mcs51",
+        "6809": "m6809", "6309": "m6309", "6800": "m6800", "6801": "m6801", "6301": "m6301"}
 RAN, REACH, FLOW, GUESS = 1, 2, 3, 4
 TIER = {RAN: " ", REACH: "+", FLOW: ".", GUESS: "?"}
 WORD = (("c", "called from"), ("j", "jumped to from"), ("t", "table entry at"), ("d", "dispatched from"),
@@ -59,6 +60,11 @@ class Listing:
                 image[int(a, 16)] = mem[int(a, 16)]
             self.opcodes = bytes(image)
         self.big = getattr(self.core, "BIG", False)
+        self.longs68 = getattr(self.core, "LONGS", False)
+        self.dp = [(int(lo, 16), int(hi, 16), int(v, 16)) for lo, hi, v in cpu.get("dp", [])]    # direct page of a 6809
+        self.holes = [(int(lo, 16), int(hi, 16)) for lo, hi in cpu.get("holes", [])]             # places between the ROMs
+        over = cpu.get("overlay")           # RAM under a ROM: the trace and this listing give its addresses a 1 in front
+        self.under = int(over["size"], 16) if over else 0
         self.labels = (labels or {}).get(self.tag, {})
         self.meta = (labels or {}).get("_meta", {})
         self.title = mac["title"]
@@ -80,19 +86,21 @@ class Listing:
         self.mark(ran, RAN)
         self.touch = {}                         # RAM or register -> {"r": set, "w": set}
         ahead = getattr(self.core, "AHEAD", 1 if cpu["cpu"] == "6502" else 0)
+        dummy = getattr(self.core, "DUMMY", ())
+        adders = {int(k, 16) for k in cpu.get("checksums", [])}
         pairs = {}                              # words read by one instruction: two in a row may be a long
         for kind, out in (("rd", "r"), ("rw", "r"), ("wr", "w")):
             for k, v in t.get(kind, {}).items():
                 pc = int(k, 16) & self.mirror
-                if pc not in self.code:
+                if pc not in self.code or out == "r" and (getattr(self.code[pc][0], "mnem", None) in dummy or pc in adders):
                     continue
                 size = self.code[pc][0].size
                 for a in v:
                     if out == "r" and pc <= (a & self.mirror) < pc + size + ahead:
                         continue
                     b = a & self.mirror
-                    if self.base <= b < n and out == "r":
-                        if self.big and (self.owner[b] or b < self.start or self.code[pc][0].flow != "seq"):
+                    if self.rom(b) and out == "r":
+                        if self.longs68 and (self.owner[b] or b < self.start or self.code[pc][0].flow != "seq"):
                             # the next instruction fetched, a vector, or what stands at the other end of a branch
                             continue
                         self.isread.setdefault(b, set()).add(pc)
@@ -129,16 +137,22 @@ class Listing:
             if v.get("data") in ("lc", "ld"):   # a table of longs: addresses of code, or of data
                 for a in range(int(k, 16), int(k, 16) + v.get("size", 4), 4):
                     self.pointer(a, v["data"][1])
-        if self.big:
+        if self.longs68:
             self.find_longs(pairs)
         self.guess()
         self.collect()
+
+    def rom(self, a):
+        return self.base <= a < len(self.mem) and not any(lo <= a <= hi for lo, hi in self.holes)
 
     def ref(self, a, kind, src):
         self.refs.setdefault(a, {}).setdefault(kind, set()).add(src)
 
     def decode(self, a):
         if self.opcodes is None:
+            for lo, hi, v in self.dp:
+                if lo <= a <= hi:
+                    return self.core.decode(self.mem, a, a, v)
             return self.core.decode(self.mem, a, a)
         b = bytearray(self.mem[a:a + 8])
         n = opcode_bytes(self.opcodes[a])
@@ -147,7 +161,7 @@ class Listing:
 
     def put(self, a, tier):
         """Make the instruction at `a` code. None if it cannot be."""
-        if not self.base <= a < len(self.mem):
+        if not self.rom(a):
             return None
         if a in self.code:
             return self.code[a][0]
@@ -155,7 +169,7 @@ class Listing:
         if ins is None or ins.flow == "odd":
             return None
         span = range(a, a + ins.size)
-        if any(self.owner[b] for b in span) or (tier != RAN and not (self.big and tier == REACH) and any(b in self.isread for b in span)):
+        if any(self.owner[b] for b in span) or (tier != RAN and not (self.longs68 and tier == REACH) and any(b in self.isread for b in span)):
             self.clash.append((a, tier))
             return None
         self.code[a] = (ins, tier)
@@ -179,6 +193,8 @@ class Listing:
             if nxt not in self.tables:
                 self.tables[nxt] = self.measure(nxt)
             out += self.table(nxt)
+        elif isinstance(special, int):          # so many bytes of data behind the call, which the routine skips
+            out.append(nxt + special)
         elif ins.flow not in self.core.ENDS:
             out.append(nxt)
         return out
@@ -310,12 +326,14 @@ class Listing:
             if ins.target is not None and ins.target & self.mirror < n:
                 self.ref(ins.target & self.mirror, "c" if ins.flow in ("call", "callc", "rst") else "j", a)
             for m, rw in ins.refs if hasattr(ins, "refs") else [(ins.mem, ins.rw)] if ins.mem is not None else []:
-                if self.base <= m < n:
+                if self.under and m < self.under and rw in ("w", "m"):
+                    m += 0x10000
+                if self.rom(m):
                     self.ref(m, "r", a)
                 else:
                     for k in {"m": "rw", "p": ""}.get(rw, rw or "r"):
                         self.touch.setdefault(m, {}).setdefault(k, set()).add(a)
-            if ins.imm16 is not None and ins.imm16 < n and not self.labels.get("rom", {}).get("%04X" % a, {}).get("plain") and (ins.imm16 in self.isread or ins.imm16 in self.code and ins.imm16 > 0x100 and
+            if ins.imm16 is not None and self.rom(ins.imm16) and not self.labels.get("rom", {}).get("%04X" % a, {}).get("plain") and (ins.imm16 in self.isread or ins.imm16 in self.code and ins.imm16 > 0x100 and
                                                           tier != GUESS and "%04X" % ins.imm16 in self.labels.get("rom", {})):
                 if ins.imm16 >= self.start and (not self.owner[ins.imm16] or ins.imm16 in self.code):
                     self.ref(ins.imm16, "i", a)
@@ -326,7 +344,7 @@ class Listing:
             if v.get("name"):
                 self.names[int(k, 16)] = v["name"]
         for a, k in self.refs.items():
-            if a in self.names or a >= n or (self.owner[a] and a not in self.code):
+            if a in self.names or not self.rom(a) or (self.owner[a] and a not in self.code):
                 continue
             self.names[a] = ("sub_%04X" if "c" in k else "loc_%04X" if a in self.code else "dat_%04X") % a
         lost = [k for k in self.labels.get("rom", {}) if int(k, 16) >= n or self.owner[int(k, 16)] and int(k, 16) not in self.code]
@@ -350,7 +368,9 @@ class Listing:
         if v in self.hw:
             h = self.hw[v]
             return h if isinstance(h, str) else h.get(rw or "w")
-        if self.base <= v < len(self.mem):
+        if self.under and v < self.under and kind == "m" and rw in ("w", "m"):
+            v += 0x10000
+        if self.rom(v):
             if kind == "m" or v in self.refs and "i" in self.refs[v] or "%04X" % v in self.labels.get("rom", {}):
                 return self.names.get(v)
             return None
@@ -381,6 +401,11 @@ class Listing:
         words.update({a: True for a in longs})
         while a < n:
             note = lab.get("%04X" % a, {}).get("comment", "")
+            hole = next((hi for lo, hi in self.holes if lo <= a <= hi), None)
+            if hole is not None:
+                items.append([a, hole + 1 - a, "h", "ds   %d, $00" % (hole + 1 - a), "no ROM here"])
+                a = hole + 1
+                continue
             if a in self.code:
                 ins, tier = self.code[a]
                 plain = lab.get("%04X" % a, {}).get("plain")
@@ -406,12 +431,12 @@ class Listing:
             end = f + forced[f].get("size", 1) if f is not None else n
             row = forced[f].get("row", 16) if f is not None else 16
             b = a
-            while b < end and b - a < row and not self.owner[b] and b not in words and \
+            while b < end and self.rom(b) and b - a < row and not self.owner[b] and b not in words and \
                     (b == a or not (b in self.names or "%04X" % b in lab or f is None and b in forced)):
                 b += 1
             chunk = self.mem[a:b]
             if f is None and len(set(chunk)) == 1 and not (b in self.names):
-                while b < n and not self.owner[b] and b not in words and b not in self.names and self.mem[b] == chunk[0] and b not in forced:
+                while b < n and self.rom(b) and not self.owner[b] and b not in words and b not in self.names and self.mem[b] == chunk[0] and b not in forced:
                     b += 1
             if b - a > 16 and len(set(self.mem[a:b])) == 1:
                 text = "ds   %d, $%02X" % (b - a, chunk[0])
@@ -454,7 +479,7 @@ class Listing:
                         ["%04X" % q for q in sorted(t["r"])], ["%04X" % q for q in sorted(t["w"])]])
         extra = {"opcodes": self.cpu["opcodes"]} if self.cpu.get("opcodes") else {}
         return {"_meta": {**extra, "title": self.title, "processor": self.tag, "cpu": self.cpu["cpu"], "machine": self.meta.get("machine", ""),
-                          "size": n - self.base, "base": self.base, "frames": self.frames, "code_bytes": code, "data_read": sum(x in self.isread for x in range(n)),
+                          "size": n - self.base - sum(hi + 1 - lo for lo, hi in self.holes), "base": self.base, "frames": self.frames, "code_bytes": code, "data_read": sum(x in self.isread for x in range(n)),
                           "never_seen": unseen, "mirror": self.cpu.get("mirror"), "map": self.cpu.get("map", []),
                           "notes": self.meta.get("notes", []) + self.labels.get("notes", [])},
                 "hw": self.cpu.get("hw", {}), "names": {"%04X" % a: x for a, x in sorted(self.names.items())},
@@ -633,6 +658,27 @@ def test68():
     print("disasm: 68000 test OK (%d rows)" % rows)
 
 
+def test6809():
+    """A made-up 6809 program: direct page, data that a call skips, a place without ROM, RAM under the ROM, a dummy read, a ROM sum."""
+    z = bytearray(b"\xFF" * 0x50)
+    z[0:0x10] = bytes.fromhex("BD0020" "1234" "9610" "B70030" "3602" "A684" "20FE")
+    z[0x40:0x48] = bytes(8)
+    z[0x20:0x26] = bytes.fromhex("3262" "AB84" "39" "FF")
+    mem = bytes(z)
+    cpu = {"tag": "main", "cpu": "6809", "entries": {"0000": "Reset"}, "inline": {"0020": 2}, "dp": [["0", "4F", "9C"]], "holes": [["40", "47"]],
+           "overlay": {"lo": "C900", "hi": "C9FF", "bit": 0, "size": "50"}, "checksums": ["0022"]}
+    trace = {"frames": 1, "cpus": {"main": {"ran": [0, 5, 7, 0xA, 0xC, 0xE, 0x20, 0x22, 0x24], "rd": {"000A": [0x31], "0022": [0x32], "000C": [0x33]}, "wr": {"0007": [0x10030]}}}}
+    lab = {"main": {"ram": {"9C10": {"name": "Wave"}, "10030": {"name": "Dot"}}}}
+    j = Listing({"title": "test"}, cpu, mem, trace, lab).build()
+    rows, bad = check(j, mem)
+    text = "\n".join(render(j, mem))
+    assert not bad, bad
+    for want in ("db   $12, $34", "lda   <Wave", "sta   Dot", "no ROM here"):
+        assert want in text, want + "\n" + text
+    assert j["_meta"]["data_read"] == 1, "only the lda at 000C reads data"
+    print("disasm: 6809 test OK (%d rows)" % rows)
+
+
 def query():
     ap = argparse.ArgumentParser()
     ap.add_argument("--listing")
@@ -660,4 +706,4 @@ def query():
 
 
 if __name__ == "__main__":
-    sys.exit((test() or test68()) if sys.argv[1:] == ["--test"] else query() if "--listing" in sys.argv else main())
+    sys.exit((test() or test68() or test6809()) if sys.argv[1:] == ["--test"] else query() if "--listing" in sys.argv else main())

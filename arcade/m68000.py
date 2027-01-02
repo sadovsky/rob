@@ -9,6 +9,7 @@ import m68k  # noqa: E402
 
 ENDS = ("jp", "ret", "jphl", "odd")
 BIG = True              # byte order of words in tables
+LONGS = True            # it reads ahead, and its tables may hold longs
 AHEAD = 4               # bytes read past the end of an instruction
 FLOW = {"jmp": "jp", "bra": "jp", "jsr": "call", "bsr": "call", "ret": "ret", "stop": "odd", "bcc": "bcc", "seq": "seq"}
 
