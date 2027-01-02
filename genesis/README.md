@@ -309,12 +309,11 @@ game's log, because they depend on how busy the Z80 is: when a sample ends, and 
 order frames and ticks of the music are worked off. For the second the log also notes when
 the Z80 writes its clock (`chip_log(watch=...)`); logs made before that have to be made again.
 
-Ten games are compared with logs made by this version: Toy Story, Vectorman 1 and 2, Taz in
-Escape from Mars, Donald in Maui Mallard (a 50 Hz game), Earthworm Jim, Kid Chameleon,
-Shadowrun, ToeJam & Earl in Panic on Funkotron and Aladdin. Of their 1,263 songs and effects
-1,262 have no difference; number 28 of Donald in Maui Mallard goes another way after 68
-seconds, and we don't know why. The others
-with a known program were not all tried: run `songcheck.py` on yours. The two later versions
+Fifteen games are compared with logs made by this version: Toy Story, Vectorman 1 and 2, Taz in
+Escape from Mars, Donald in Maui Mallard (a 50 Hz game), Aero the Acro-Bat 1 and 2, Ballz 3D,
+Sonic Spinball, NBA Jam Tournament Edition, Earthworm Jim, Kid Chameleon, Shadowrun, ToeJam & Earl in Panic on
+Funkotron and Aladdin. All their 1,884 songs and effects, each played alone, have no difference. The
+other games with a known program were not all tried: run `songcheck.py` on yours. The two later versions
 have a flaw that the model copies: every noise takes the third tone channel away, also those that do
 not use its pitch (`NOISE_ALONE`), which costs Toy Story notes of its chords.
 

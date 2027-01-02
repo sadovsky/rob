@@ -204,7 +204,7 @@ def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, earl
             elif pc != silenced:
                 ends.append([len(got), len(events), .1])
         got.append((t, chip, reg if chip == "fm" else None, value))
-    best, tries = None, 0
+    best, tries, changed = None, 0, None
     while True:
         seq = model(events)
         seq.sample_ends = [tuple(e) for e in ends]
@@ -214,13 +214,17 @@ def compare_z80(model, rows, first, frames, turn, silenced=None, pace=None, earl
             want += [(seq.t,) + w for w in writes]
         k = next((i for i, (x, y) in enumerate(zip(want, got)) if x[1:] != y[1:]), min(len(want), len(got)))
         if best and k <= best[0]:
-            k, want, seq = best                         # the change did not help
+            if changed[2] == 1:                         # the change did not help
+                changed[2] = 2
+                continue
+            k, want, seq = best
             break
         best, tries = (k, want, seq), tries + 1
         near = [e for e in ends if e[0] <= k]
         if not near or k >= min(len(want), len(got)):
             break
-        near[-1][2] = .1 if near[-1][2] == 1 else 1     # before this tick's countdown, not after it, or the reverse
+        changed = near[-1]
+        changed[2] = .1 if changed[2] != .1 else 1      # before this tick's countdown, not after it, or the reverse; or (2) after all its work
     offsets, bad = [y[0] - x[0] for x, y in zip(want[:k], got[:k])], []
     # at the end of the log the last writes may fall on either side
     if k < min(len(want), len(got)) or any(x[0] < frames - LATE for x in want[k:] + got[k:]):
@@ -243,10 +247,11 @@ def streamed(data, rom, loop, buffer):
     """Are the values sent to the DAC those of the ROM, through the player's two blocks of 128? A block that was not
     loaded in time is played with what it held. Returns the first difference, or None. buffer = what each half may hold;
     it is brought up to date."""
-    at, size = 0, len(rom)
+    at, size = 0, len(rom)                              # 0: a planted error can ask for bytes behind the ROM
+    loop = min(loop, size)
 
     def block(k):
-        if loop:                                        # the last `loop` bytes come again and again
+        if loop and size:                               # the last `loop` bytes come again and again
             return bytes(rom[p if p < size else size - loop + (p - size) % loop] for p in range(128 * k, 128 * k + 128))
         return rom[128 * k:128 * k + 128]
     for b in range(0, len(data), 128):

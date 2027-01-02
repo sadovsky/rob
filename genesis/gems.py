@@ -272,7 +272,7 @@ class Sequencer:
         self.tracks, self.effects, self.by_channel = [], [], {}
         self.left = 0                                   # of a sample, in frames
         self.played, self.played_loop = [], []          # the bytes of each sample started, how many at its end repeat
-        self.sample_ends = None                         # [(writes before it, events before it, 1 = a tick earlier)]
+        self.sample_ends = None                         # [(writes before it, events before it, 1 = a tick earlier, 2 = after the tick's work)]
         self.turns, self.done = None, 0                 # [(writes before it, time, (what, low byte of the clock))], if known
         self.ticked = None
         self.sent, self.ticks = 0, 0                    # writes and ticks so far
@@ -349,7 +349,7 @@ class Sequencer:
         ticks: how many frames have come when a tick is due depends on how long the work before took."""
         z, turns = self.z, self.turns
         while True:
-            self.ended()
+            self.ended(True)
             due = turns[self.done] if self.done < len(turns) else None
             if z[self.CLOCK + 1]:
                 if due and due[2][0] == "frame":        # they came during the work before this tick
@@ -401,7 +401,7 @@ class Sequencer:
                 self.odd.append(self.t)
             self.done += 1
         self.setw(self.CLOCK, self.w(self.CLOCK) + tempo)
-        self.z[self.FRAMES] += 1
+        self.z[self.FRAMES] = self.z[self.FRAMES] + 1 & 0xFF
 
     def round(self, tick):
         """Once through the main loop: bit 0 of ticks a frame (the clock of the effects), bit 1 a tick of the music."""
@@ -876,15 +876,17 @@ class Sequencer:
         self.left = self.size + .6
         self.looping = bool(h[0] & 0x10)
 
-    def ended(self):
+    def ended(self, between=False):
         """The main loop, every channel and every note look whether a block of the sample is done; the last one ends it. Whether
-        that is before or after the tick's countdown of silent voices decides who gets channel 6 later."""
+        that is before or after the tick's countdown of silent voices decides who gets channel 6 later. between = no tick is being
+        worked off; a 2 in sample_ends waits for that."""
         if self.sample_ends and self.ticked is None:
             self.ticked = [0]                           # ticks before each of the turns
             for x in self.turns:
                 self.ticked.append(self.ticked[-1] + (x[2][0] == "tick"))
         while self.sample_ends and self.sent >= self.sample_ends[0][0] and \
-                self.ticks >= self.ticked[self.sample_ends[0][1]] - (self.sample_ends[0][2] == 1):
+                self.ticks >= self.ticked[self.sample_ends[0][1]] - (self.sample_ends[0][2] == 1) and \
+                (between or self.sample_ends[0][2] != 2):
             self.sample_ends.pop(0)
             self.looping = False
             self.sample_over()
