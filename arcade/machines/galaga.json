@@ -1,0 +1,24 @@
+{
+ "set": "galaga",
+ "title": "Galaga (arcade, 1981, Namco rev. B)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/namco/galaga.cpp (BSD-3-Clause, Nicola Salmoria)",
+ "cpus": [
+  {"tag": "main", "mame": ":maincpu", "cpu": "z80", "clock": 3072000,
+   "roms": [["gg1_1b.3p", "0000", "ab036c9f"], ["gg1_2b.3m", "1000", "d9232240"], ["gg1_3.2m", "2000", "753ce503"], ["gg1_4b.2l", "3000", "499fcc76"]],
+   "entries": {"0000": "Reset", "0038": "IRQ_Frame", "0066": "NMI_Custom"},
+   "map": [["0000", "3FFF", "program ROM, each processor has its own"], ["8000", "87FF", "screen: tile numbers, then colors"], ["8800", "8BFF", "shared RAM 1"], ["9000", "93FF", "shared RAM 2"], ["9800", "9BFF", "shared RAM 3"]],
+   "hw": {"6800": "DSW0", "6801": "DSW1", "6802": "DSW2", "6803": "DSW3", "6804": "DSW4", "6805": "DSW5", "6806": "DSW6", "6807": "DSW7",
+          "6820": "IRQ1_Enable", "6821": "IRQ2_Enable", "6822": "NMI3_Disable", "6823": "SubCPUs_Run", "6830": "Watchdog",
+          "7000": "Custom_Data", "7100": "Custom_Ctrl", "A000": "Stars_Speed0", "A001": "Stars_Speed1", "A002": "Stars_Speed2", "A003": "Stars_SetA", "A004": "Stars_SetB", "A005": "Stars_On", "A007": "FlipScreen"}},
+  {"tag": "sub", "mame": ":sub", "cpu": "z80", "clock": 3072000,
+   "roms": [["gg1_5b.3f", "0000", "bb5caae3"]],
+   "entries": {"0000": "Reset", "0038": "IRQ_Frame"},
+   "map": [["0000", "0FFF", "program ROM"], ["8000", "87FF", "screen: tile numbers, then colors"], ["8800", "8BFF", "shared RAM 1"], ["9000", "93FF", "shared RAM 2"], ["9800", "9BFF", "shared RAM 3"]],
+   "hw": {"6800": "DSW0", "6820": "IRQ1_Enable", "6821": "IRQ2_Enable", "6822": "NMI3_Disable", "6823": "SubCPUs_Run", "6830": "Watchdog"}},
+  {"tag": "sub2", "mame": ":sub2", "cpu": "z80", "clock": 3072000,
+   "roms": [["gg1_7b.2c", "0000", "d016686b"]],
+   "entries": {"0000": "Reset", "0066": "NMI_Sound"},
+   "map": [["0000", "0FFF", "program ROM"], ["8800", "8BFF", "shared RAM 1"], ["9000", "93FF", "shared RAM 2"], ["9800", "9BFF", "shared RAM 3"]],
+   "hw": {"6800": "WSG_0", "6820": "IRQ1_Enable", "6821": "IRQ2_Enable", "6822": "NMI3_Disable", "6823": "SubCPUs_Run", "6830": "Watchdog"}}
+ ]
+}

@@ -1,0 +1,128 @@
+{
+ "set": "commando",
+ "title": "Commando (arcade, 1985, Capcom, World)",
+ "source": "memory map and ROM places checked with MAME 0.289, src/mame/capcom/commando.cpp (BSD-3-Clause)",
+ "cpus": [
+  {
+   "tag": "main",
+   "mame": ":maincpu",
+   "cpu": "z80",
+   "clock": 3000000,
+   "opcodes": {
+    "bits": "32147650",
+    "plain": [
+     "0000"
+    ]
+   },
+   "roms": [
+    [
+     "cm04.9m",
+     "0000",
+     "8438b694"
+    ],
+    [
+     "cm03.8m",
+     "8000",
+     "35486542"
+    ]
+   ],
+   "entries": {
+    "0000": "Reset",
+    "0008": "Rst08",
+    "0010": "Rst10"
+   },
+   "map": [
+    [
+     "0000",
+     "BFFF",
+     "program ROM, opcodes scrambled"
+    ],
+    [
+     "C000",
+     "C004",
+     "inputs and switches"
+    ],
+    [
+     "D000",
+     "D7FF",
+     "text screen: letters, colors"
+    ],
+    [
+     "D800",
+     "DFFF",
+     "ground: tiles, colors"
+    ],
+    [
+     "E000",
+     "FDFF",
+     "work RAM"
+    ],
+    [
+     "FE00",
+     "FF7F",
+     "sprite list"
+    ],
+    [
+     "FF80",
+     "FFFF",
+     "work RAM"
+    ]
+   ],
+   "hw": {
+    "C000": "In_System",
+    "C001": "In_P1",
+    "C002": "In_P2",
+    "C003": "DSW1",
+    "C004": "DSW2",
+    "C800": "SoundCommand",
+    "C804": "Control",
+    "C806": "SpriteDMA",
+    "C808": "ScrollX_Lo",
+    "C809": "ScrollX_Hi",
+    "C80A": "ScrollY_Lo",
+    "C80B": "ScrollY_Hi"
+   }
+  },
+  {
+   "tag": "sound",
+   "mame": ":audiocpu",
+   "cpu": "z80",
+   "clock": 3000000,
+   "roms": [
+    [
+     "cm02.9f",
+     "0000",
+     "f9cc4a74"
+    ]
+   ],
+   "entries": {
+    "0000": "Reset",
+    "0038": "IRQ_Tick"
+   },
+   "map": [
+    [
+     "0000",
+     "3FFF",
+     "program ROM"
+    ],
+    [
+     "4000",
+     "47FF",
+     "work RAM"
+    ],
+    [
+     "8000",
+     "8003",
+     "two YM2203 sound chips"
+    ]
+   ],
+   "hw": {
+    "6000": "SoundCommand",
+    "8000": "YM1_Reg",
+    "8001": "YM1_Data",
+    "8002": "YM2_Reg",
+    "8003": "YM2_Data"
+   }
+  }
+ ]
+}
