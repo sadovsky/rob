@@ -13,7 +13,8 @@ chip reads, which the trace would put down to the processor), "checksums" (instr
 only the opcodes of a Z80 are scrambled, but not at the addresses under "plain"). "dp" ([[from, to, high byte]...]: the direct page of a 6809 in that part of the program), "holes" (places
 between the ROMs), "overlay" ({"lo", "hi", "bit", "size"}: RAM under the ROM at 0-size; a write to lo-hi with that
 bit set lays the ROM over it, and the addresses of that RAM get a 1 in front in traces and listings).
-"banks" ({"lo", "hi": the window, "reg": the address that picks the bank, "mask": the bits that count, "count": how many
+"banks" ({"lo", "hi": the window, "reg": the address that picks the bank, "mask": the bits that count, "shift": how far
+to move them down (0 if not given), "count": how many
 banks are listed, "fixed": [address, place in the ROMs]}): "roms" then gives places in the ROMs, bank n of the window
 starts at n times its size, and traces and listings put the number of the bank in front of an address in the
 window: 36123 is 6123 in bank 3. How an address in the window gets its bank: "Banks" in disasm.py.
