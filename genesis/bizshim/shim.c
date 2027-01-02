@@ -26,6 +26,9 @@ void _debug_puts(const char *s) { (void)s; }
 /* ---- the hook of trace.c ---- */
 void (*rob_cpu_hook)(int type, int width, unsigned int addr, unsigned int value);
 EX void set_cpu_hook(void *f) { rob_cpu_hook = f; }
+void (*rob_chip)(int who, int port, unsigned int cycles, unsigned int value);
+static void (*frame_end)(unsigned int cycles);
+EX void rob_set_chip_hooks(void *chip, void *end) { rob_chip = chip; frame_end = end; }
 
 /* ---- cinterface.c ---- */
 #ifdef ROB_OLD_INIT                        /* up to BizHawk 2.4.2 */
@@ -142,6 +145,7 @@ EX void retro_run(void)
     }
     lagged = 1;
     gpgx_advance();
+    if (frame_end) frame_end(lines_per_frame * MCYCLES_PER_LINE);
     gpgx_get_video(&w, &h, &pitch, &buf);
     video_cb(buf, w, h, pitch);
 }
